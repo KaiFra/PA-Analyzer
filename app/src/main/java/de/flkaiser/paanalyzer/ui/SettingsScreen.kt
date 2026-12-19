@@ -117,8 +117,9 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
     }
 }
 
+/** Theme, wallpaper colours and the key of curve colours. */
 @Composable
-private fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) -> Unit) {
+internal fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) -> Unit) {
     Choice("Theme", ThemeMode.entries, appearance.theme, { it.label }, enabled = true) { onChange(appearance.copy(theme = it)) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Row(verticalAlignment = Alignment.CenterVertically) {
