@@ -237,7 +237,8 @@ private fun LiveHeader(
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.fillMaxWidth())
+                // Portrait: Spectrum | BPM sit in the bottom bar; the landscape rail has no room for them.
+                if (compact) LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.fillMaxWidth())
                 Text(
                     statusText(state),
                     style = MaterialTheme.typography.labelSmall,

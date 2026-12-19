@@ -51,7 +51,13 @@ private val DESTINATIONS = listOf(
 private val MEASURE_GROUP = setOf(Page.MEASURE, Page.RESULTS)
 
 /** Bottom bar groups: related tools share one slot. */
-private fun navGroups(page: Page, lastMeasurePage: Page, select: (Page) -> Unit): List<NavGroup> = listOf(
+private fun navGroups(
+    page: Page,
+    lastMeasurePage: Page,
+    liveMode: LiveMode,
+    select: (Page) -> Unit,
+    selectLiveMode: (LiveMode) -> Unit,
+): List<NavGroup> = listOf(
     NavGroup(
         label = "Measure",
         icon = Icons.Filled.PlayArrow,
@@ -63,7 +69,18 @@ private fun navGroups(page: Page, lastMeasurePage: Page, select: (Page) -> Unit)
         onClick = { select(lastMeasurePage) },
     ),
     NavGroup("EQ", EqIcon, page == Page.EQ, listOf(NavSubItem("EQ", true) {}), onClick = { select(Page.EQ) }),
-    NavGroup("Live", LiveIcon, page == Page.LIVE, listOf(NavSubItem("Live", true) {}), onClick = { select(Page.LIVE) }),
+    NavGroup(
+        label = "Live",
+        icon = LiveIcon,
+        selected = page == Page.LIVE,
+        items = LiveMode.entries.map { mode ->
+            NavSubItem(mode.label, page == Page.LIVE && liveMode == mode) {
+                selectLiveMode(mode)
+                select(Page.LIVE)
+            }
+        },
+        onClick = { select(Page.LIVE) },
+    ),
 )
 
 @Composable
@@ -126,7 +143,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 SlimNavBar(
-                    groups = navGroups(state.page, lastMeasurePage, viewModel::selectPage),
+                    groups = navGroups(state.page, lastMeasurePage, state.live.mode, viewModel::selectPage, viewModel::selectLiveMode),
                     settingsSelected = state.page == Page.SETTINGS,
                     onSettings = { viewModel.selectPage(Page.SETTINGS) },
                 )

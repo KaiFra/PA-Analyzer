@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -123,7 +124,8 @@ internal fun BpmScreen(state: UiState, viewModel: AppActions, landscape: Boolean
 
     val header: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.weight(1f))
+            // Portrait: Spectrum | BPM sit in the bottom bar.
+            if (landscape) LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
             if (live.bpmMethod == BpmMethod.LISTEN) {
                 IconButton(onClick = { viewModel.pauseLive(!live.paused) }) {
                     if (live.paused) Icon(Icons.Filled.PlayArrow, contentDescription = "Resume") else Icon(PauseIcon, contentDescription = "Pause")
