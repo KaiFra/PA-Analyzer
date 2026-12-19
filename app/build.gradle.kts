@@ -20,8 +20,7 @@ android {
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.4.1"
 
-        // Only 64-bit ARM is targeted. The app currently has no native code, so this
-        // keeps any native library a future dependency brings in to arm64-v8a.
+        // Only 64-bit ARM is targeted: keeps the native code of dependencies (ARCore) to arm64-v8a.
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -107,6 +106,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    // Camera position tracking for the room map. Optional at runtime: phones without
+    // Google Play Services for AR place the points by hand.
+    implementation(libs.arcore)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

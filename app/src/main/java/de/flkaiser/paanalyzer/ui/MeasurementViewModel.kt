@@ -62,7 +62,7 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-enum class Page { MEASURE, RESULTS, EQ, LIVE, SETTINGS }
+enum class Page { MEASURE, RESULTS, EQ, LIVE, SETTINGS, ROOM }
 
 sealed interface Phase {
     data object Idle : Phase

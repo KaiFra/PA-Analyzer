@@ -90,3 +90,58 @@ class HeatmapTest {
         assertNull(Heatmap.range(listOf(Double.NaN), minSpan = 1.0))
     }
 }
+
+class FloorTransformTest {
+
+    private fun assertClose(expected: FloorPosition, actual: FloorPosition) {
+        assertEquals(expected.x, actual.x, 1e-9)
+        assertEquals(expected.y, actual.y, 1e-9)
+    }
+
+    @Test
+    fun identityChangesNothing() {
+        assertClose(FloorPosition(1.5, -2.0), FloorTransform.IDENTITY.apply(FloorPosition(1.5, -2.0)))
+        assertTrue(FloorTransform.IDENTITY.isIdentity)
+    }
+
+    @Test
+    fun rotatesCounterClockwiseThenShifts() {
+        val t = FloorTransform(Math.PI / 2, 1.0, 0.0)
+        assertClose(FloorPosition(1.0, 1.0), t.apply(FloorPosition(1.0, 0.0)))
+        val (x, y) = t.rotate(0.0, 2.0)
+        assertEquals(-2.0, x, 1e-9)
+        assertEquals(0.0, y, 1e-9)
+    }
+
+    @Test
+    fun onePointShiftsOnly() {
+        val t = FloorTransform.onePoint(FloorPosition(2.0, 3.0), FloorPosition(0.0, 0.0))
+        assertClose(FloorPosition(0.0, 0.0), t.apply(FloorPosition(2.0, 3.0)))
+        assertClose(FloorPosition(1.0, 0.0), t.apply(FloorPosition(3.0, 3.0)))
+    }
+
+    @Test
+    fun onePointKeepsAnEarlierRotation() {
+        val t = FloorTransform.onePoint(FloorPosition(1.0, 0.0), FloorPosition(5.0, 5.0), FloorTransform(Math.PI, 9.0, 9.0))
+        assertClose(FloorPosition(5.0, 5.0), t.apply(FloorPosition(1.0, 0.0)))
+        assertClose(FloorPosition(4.0, 5.0), t.apply(FloorPosition(2.0, 0.0)))
+    }
+
+    @Test
+    fun twoPointsRecoverRotationAndShift() {
+        val truth = FloorTransform(0.7, -3.0, 2.5)
+        val a1 = FloorPosition(0.0, 0.0)
+        val a2 = FloorPosition(4.0, 1.0)
+        val t = FloorTransform.twoPoints(a1, truth.apply(a1), a2, truth.apply(a2))
+        assertEquals(0.7, t.angleRad, 1e-9)
+        val p = FloorPosition(-2.0, 7.0)
+        assertClose(truth.apply(p), t.apply(p))
+    }
+
+    @Test
+    fun twoPointsTooCloseFallBackToAShift() {
+        val t = FloorTransform.twoPoints(FloorPosition(0.0, 0.0), FloorPosition(1.0, 1.0), FloorPosition(0.2, 0.0), FloorPosition(3.0, 3.0))
+        assertEquals(0.0, t.angleRad)
+        assertClose(FloorPosition(3.0, 3.0), t.apply(FloorPosition(0.2, 0.0)))
+    }
+}

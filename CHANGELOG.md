@@ -2,6 +2,13 @@
 
 All notable changes to PA Analyzer. Versions follow [Semantic Versioning](https://semver.org); releases are the `v*` tags on GitHub, each with the signed arm64 APK.
 
+## [Unreleased]
+
+### Added
+- **Room map**: measure at several spots in a room and see level, reverberation time (RT60 from T30/T20, EDT), clarity (C80, C50) and definition (D50) as a heatmap on a floor plan, overall or per octave band (63 Hz-8 kHz). The position comes from camera tracking (Google Play Services for AR, optional) or from a tap on the map; a saved room can be aligned again by standing on measured points.
+- Room modes: low-frequency peaks of the averaged response are listed, and the map shows the level at a mode's frequency (standing waves).
+- Rooms are saved automatically and can be shared as CSV. See [docs/ROOM.md](docs/ROOM.md).
+
 ## [0.4.1] – 2026-10-22
 
 ### Added

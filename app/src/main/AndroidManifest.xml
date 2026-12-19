@@ -7,9 +7,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Room map: the camera tracks where the phone is (ARCore). Not required: points can be placed by hand. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="true" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.ar"
+        android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -20,6 +29,11 @@
         android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.PaAnalyzer">
+
+        <!-- ARCore is optional: the app runs without it and only offers it where it is installed or installable. -->
+        <meta-data
+            android:name="com.google.ar.core"
+            android:value="optional" />
 
         <activity
             android:name=".MainActivity"

@@ -7,6 +7,7 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 - **EQ suggestions**: parametric EQ settings (bells, shelves, a high-pass) to type into your mixer or speaker processor
 - **Live spectrum**: a real-time analyzer with waterfall for the microphone or for what the phone plays
 - **Rub & buzz**: energy far above the excitation frequency (default: above the 10th harmonic), RMS and peak, with a noise-floor reference, to find rattles, rubbing voice coils and loose parts
+- **Room map**: walk through the room and measure at several spots; the app tracks where you are with the camera and draws heatmaps of level, reverberation time (RT60, EDT), clarity (C80, C50, D50) and room modes
 
 <p>
   <img src="docs/screenshots/results-portrait.png" width="200" alt="Results: fundamental and THD">
@@ -49,6 +50,18 @@ The **Live** page is a real-time spectrum analyzer (like Spectroid):
 - Choose the source: **Microphone** (the input from Settings, with its calibration) or **Phone audio**: what the phone itself plays, e.g. music from a streaming app, captured digitally before it goes to the Bluetooth PA. Android 10 or newer is needed; Android asks for permission each time (the dialog talks about recording or casting the screen, only the audio is used) and shows a notification while capturing. Apps that block capture stay silent. The capture stops when you leave the page.
 - The wrench opens the analyzer settings: microphone processing (Android's audio source, as in Spectroid: *Unprocessed* shows what the microphone really picks up, *Default* or *Microphone* often filter the deep bass and adjust the gain; compare apps only with the same source), sample rate, FFT size, decimations (each one halves the sample rate for the lower octaves: twice the resolution there, e.g. 2.9 Hz per point below 4.8 kHz with the defaults), window, update interval, averaging and peak hold.
 - Levels are dBFS for tones: a full-scale sine reads 0 dB. In landscape the spectrum gets the whole screen.
+
+### Room map
+
+Open **Room map** from the Measure page, walk through the audience area and press **Measure here** at 5-10 spots. The phone's position comes from the camera (Google Play Services for AR) or from a tap on the map. Each spot gets its level, reverberation time and clarity per octave band; the map interpolates between the spots and shows where it is too loud or too quiet, where the room is reverberant, and where the low-frequency modes build up or cancel.
+
+<p>
+  <img src="docs/screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
+  <img src="docs/screenshots/room-rt60.png" width="200" alt="Room map: reverberation time">
+  <img src="docs/screenshots/room-mode.png" width="200" alt="Room map: a room mode">
+</p>
+
+See [docs/ROOM.md](docs/ROOM.md) for how to measure, what the quantities mean and how they are computed (ISO 3382-1: Schroeder integration, Lundeby noise truncation, octave bands).
 
 ### Microphone calibration
 
@@ -94,14 +107,16 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 - **Sweep**: synchronized exponential sweep (Novak et al.). Because f₁·L is an integer, the impulse response of harmonic *k* appears exactly L·ln(k) before the linear one.
 - **Deconvolution**: regularized spectral division by the played sweep. The low band edge uses a causal Butterworth high-pass so no pre-ringing gets cut by the window.
 - **Harmonics**: each harmonic impulse response is windowed out and transformed; |H_k(k·f)| / |H₁(f)| is the k-th harmonic distortion at excitation frequency f.
+- **Room acoustics**: octave-band filtering of the impulse response, noise floor detection and truncation after Lundeby, Schroeder backward integration, line fits for EDT, T20 and T30 (ISO 3382-1); clarity from early and late energy; inverse distance weighting for the maps. Details in [docs/ROOM.md](docs/ROOM.md).
 - **Rub & buzz**: a tracking high-pass. The recording is cut into ~85 ms frames; per frame everything above order × instantaneous sweep frequency is compared with the fundamental (RMS and peak), and the same measure applied to the silence before the sweep gives the noise floor.
 
-All signal processing lives in the pure-Kotlin `:dsp` module and is tested on the JVM against simulated systems (linear, low-pass, quadratic/cubic nonlinearity with known harmonic levels, a frequency-limited rattle, latency jitter between averages).
+All signal processing lives in the pure-Kotlin `:dsp` module and is tested on the JVM against simulated systems (linear, low-pass, quadratic/cubic nonlinearity with known harmonic levels, a frequency-limited rattle, latency jitter between averages, rooms with known reverberation time per band).
 
 ## Limitations
 
 - Phone microphones are not calibrated and usually roll off in the deep bass; compare measurements made with the same phone and position, or use a USB measurement mic with its calibration file. The app records with Android's *unprocessed* source when the phone supports it (no AGC/noise suppression); otherwise it falls back to *voice recognition*.
 - Levels are relative (dB re digital full scale), not SPL.
+- Room map camera tracking needs a phone supported by Google Play Services for AR and a lit room with some visual detail; otherwise place the points by tapping.
 - Background noise counts as rub & buzz; check the noise-floor curve before blaming the speaker.
 
 ## Building
@@ -113,7 +128,9 @@ Requires JDK 17 and the Android SDK (compileSdk 36).
 ./gradlew :app:lintRelease :app:assembleRelease
 ```
 
-The app targets arm64-v8a only (`abiFilters`). It currently contains no native code, so the APK itself isn't ABI-specific; the filter keeps any native library a future dependency brings in to arm64, and CI checks that.
+The app targets arm64-v8a only (`abiFilters`): the only native code is ARCore's client library (for the room map's camera tracking), which is kept to arm64, and CI checks that.
+
+The room map uses [ARCore](https://developers.google.com/ar) (`com.google.ar:core`) as an optional dependency: the manifest marks it optional, so the app installs and runs on phones without it. Its use is subject to the [Google APIs Terms of Service](https://developers.google.com/terms) and the [ARCore Additional Terms of Service](https://developers.google.com/ar/develop/terms).
 
 ## CI
 

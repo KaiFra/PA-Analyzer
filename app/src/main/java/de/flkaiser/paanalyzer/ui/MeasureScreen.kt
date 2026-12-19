@@ -107,6 +107,10 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                 }
             }
 
+            OutlinedButton(onClick = { viewModel.selectPage(Page.ROOM) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Room map: level and reverberation across the room")
+            }
+
             if (permissionDenied) {
                 ErrorCard("The microphone permission is needed to record the sweep.") { permissionDenied = false }
             }

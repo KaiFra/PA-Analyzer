@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -67,14 +68,17 @@ private fun navGroups(page: Page, lastMeasurePage: Page, select: (Page) -> Unit)
 )
 
 @Composable
-fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel()) {
+fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel(), roomViewModel: RoomViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    AppScaffold(state, viewModel)
+    AppScaffold(state, viewModel) { landscape ->
+        val roomState by roomViewModel.state.collectAsStateWithLifecycle()
+        RoomScreen(roomState, roomViewModel, state, landscape) { modifier -> ArCameraPreview(roomViewModel.tracker, modifier) }
+    }
 }
 
 /** The whole UI for a given state; separated from the ViewModel so it can be rendered in screenshot tests. */
 @Composable
-fun AppScaffold(state: UiState, viewModel: AppActions) {
+fun AppScaffold(state: UiState, viewModel: AppActions, room: @Composable (landscape: Boolean) -> Unit = {}) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val snackbar = remember { SnackbarHostState() }
@@ -96,6 +100,10 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
             Page.EQ -> EqScreen(state, viewModel, landscape)
             Page.LIVE -> LiveScreen(state, viewModel, landscape)
             Page.SETTINGS -> SettingsScreen(state, viewModel)
+            Page.ROOM -> {
+                BackHandler { viewModel.selectPage(Page.MEASURE) }
+                room(landscape)
+            }
         }
     }
 

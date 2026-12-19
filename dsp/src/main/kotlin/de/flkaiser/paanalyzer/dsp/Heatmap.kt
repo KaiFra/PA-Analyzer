@@ -136,3 +136,52 @@ object Heatmap {
 
     private const val MIN_REACH = 2.0
 }
+
+/**
+ * Rotation by [angleRad] followed by a shift, from tracking coordinates (whose origin and
+ * heading are wherever the camera tracking started) to the coordinates of a saved floor plan.
+ * Needed when a survey is continued after the tracking was restarted.
+ */
+data class FloorTransform(val angleRad: Double = 0.0, val dx: Double = 0.0, val dy: Double = 0.0) {
+
+    fun apply(p: FloorPosition): FloorPosition {
+        val c = kotlin.math.cos(angleRad)
+        val s = kotlin.math.sin(angleRad)
+        return FloorPosition(c * p.x - s * p.y + dx, s * p.x + c * p.y + dy)
+    }
+
+    /** Rotates a direction (no shift). */
+    fun rotate(x: Double, y: Double): Pair<Double, Double> {
+        val c = kotlin.math.cos(angleRad)
+        val s = kotlin.math.sin(angleRad)
+        return (c * x - s * y) to (s * x + c * y)
+    }
+
+    val isIdentity: Boolean get() = angleRad == 0.0 && dx == 0.0 && dy == 0.0
+
+    companion object {
+        val IDENTITY = FloorTransform()
+
+        /** Keeps the rotation of [current] and shifts so that [tracked] lands on [onPlan]. */
+        fun onePoint(tracked: FloorPosition, onPlan: FloorPosition, current: FloorTransform = IDENTITY): FloorTransform {
+            val rotated = current.copy(dx = 0.0, dy = 0.0).apply(tracked)
+            return FloorTransform(current.angleRad, onPlan.x - rotated.x, onPlan.y - rotated.y)
+        }
+
+        /**
+         * Rotation and shift that map the tracked positions [a1], [a2] onto the plan positions
+         * [b1], [b2] (exactly in direction, in the least-squares sense in distance).
+         * Falls back to [onePoint] when the two spots are less than [minDistance] apart.
+         */
+        fun twoPoints(
+            a1: FloorPosition, b1: FloorPosition, a2: FloorPosition, b2: FloorPosition, minDistance: Double = 1.0,
+        ): FloorTransform {
+            if (a1.distanceTo(a2) < minDistance || b1.distanceTo(b2) < minDistance) return onePoint(a2, b2)
+            val angle = kotlin.math.atan2(b2.y - b1.y, b2.x - b1.x) - kotlin.math.atan2(a2.y - a1.y, a2.x - a1.x)
+            // Shift so that the midpoints coincide.
+            val rotation = FloorTransform(angle)
+            val am = rotation.apply(FloorPosition((a1.x + a2.x) / 2, (a1.y + a2.y) / 2))
+            return FloorTransform(angle, (b1.x + b2.x) / 2 - am.x, (b1.y + b2.y) / 2 - am.y)
+        }
+    }
+}
