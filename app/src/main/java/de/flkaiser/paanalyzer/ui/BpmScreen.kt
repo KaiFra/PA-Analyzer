@@ -123,7 +123,12 @@ internal fun BpmScreen(state: UiState, viewModel: AppActions, landscape: Boolean
 
     val header: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.weight(1f))
+            // In portrait the bottom bar switches between spectrum and BPM; the landscape rail has no room for it.
+            if (landscape) {
+                LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.weight(1f))
+            } else {
+                Text("BPM counter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
             if (live.bpmMethod == BpmMethod.LISTEN) {
                 IconButton(onClick = { viewModel.pauseLive(!live.paused) }) {
                     if (live.paused) Icon(Icons.Filled.PlayArrow, contentDescription = "Resume") else Icon(PauseIcon, contentDescription = "Pause")

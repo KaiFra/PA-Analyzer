@@ -5,7 +5,7 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 ## [0.5.0] - unreleased
 
 ### Added
-- **BPM counter** on the Live page (switch Spectrum / BPM), ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
+- **BPM counter** on the Live page (Spectrum / BPM in the Live group of the bottom bar), ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
 
 ### Changed
 - The app is now called **Audio Analyzer**, with the new application ID `de.flkaiser.audioanalyzer`. It installs as a new app next to PA Analyzer; measurements and settings of PA Analyzer are not taken over (export them as CSV/WAV and import them).

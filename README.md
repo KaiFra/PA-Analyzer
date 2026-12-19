@@ -56,7 +56,7 @@ The **Live** page is a real-time spectrum analyzer (like Spectroid):
 
 ### BPM counter
 
-Switch the **Live** page from **Spectrum** to **BPM**:
+Switch the **Live** group in the bottom bar from **Spectrum** to **BPM** (in landscape: the switch at the top of the Live page):
 
 - **Listen** detects the tempo from the microphone or from **Phone audio** (what other apps play, Android 10+). After about 3 seconds the tempo appears; it updates twice a second and settles over the next few seconds. The circle flashes on every detected beat, the graph shows the hits the app hears, the level meter shows the filtered signal and the noise gate (white mark).
 - **Tap** the circle along with the music. The big number is the average since your first tap, **Recent** the last five taps, **Peak** the highest average of the session. Taps count when your finger touches the screen. Pause for more than 3 seconds and the next tap starts a new session; the finished one is shown as "Previous". The microphone is off while tapping.

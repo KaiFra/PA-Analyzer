@@ -237,7 +237,12 @@ private fun LiveHeader(
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.fillMaxWidth())
+                // In portrait the bottom bar switches between spectrum and BPM; the landscape rail has no room for it.
+                if (compact) {
+                    LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.fillMaxWidth())
+                } else {
+                    Text("Live spectrum", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
                 Text(
                     statusText(state),
                     style = MaterialTheme.typography.labelSmall,
