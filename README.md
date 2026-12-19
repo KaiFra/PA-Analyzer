@@ -1,4 +1,6 @@
-# PA Analyzer
+# Audio Analyzer
+
+(Formerly PA Analyzer, now with the BPM Counter built in.)
 
 Android app for measuring a PA system with your phone: it plays an exponential sine sweep over Bluetooth, records it with the microphone and shows, in one chart,
 
@@ -6,11 +8,13 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 - **Distortion**: THD and the individual harmonics H2…H10
 - **EQ suggestions**: parametric EQ settings (bells, shelves, a high-pass) to type into your mixer or speaker processor
 - **Live spectrum**: a real-time analyzer with waterfall for the microphone or for what the phone plays
+- **BPM counter**: the tempo of the music, detected from the microphone or the phone's audio, or tapped along
 - **Rub & buzz**: energy far above the excitation frequency (default: above the 10th harmonic), RMS and peak, with a noise-floor reference, to find rattles, rubbing voice coils and loose parts
 
 <p>
   <img src="docs/screenshots/results-portrait.png" width="200" alt="Results: fundamental and THD">
   <img src="docs/screenshots/live.png" width="200" alt="Live spectrum with waterfall">
+  <img src="docs/screenshots/bpm.png" width="200" alt="BPM counter">
   <img src="docs/screenshots/compare.png" width="200" alt="Comparing before and after EQ">
   <img src="docs/screenshots/eq.png" width="200" alt="EQ suggestion">
   <img src="docs/screenshots/measure.png" width="200" alt="Measure page">
@@ -49,6 +53,16 @@ The **Live** page is a real-time spectrum analyzer (like Spectroid):
 - Choose the source: **Microphone** (the input from Settings, with its calibration) or **Phone audio**: what the phone itself plays, e.g. music from a streaming app, captured digitally before it goes to the Bluetooth PA. Android 10 or newer is needed; Android asks for permission each time (the dialog talks about recording or casting the screen, only the audio is used) and shows a notification while capturing. Apps that block capture stay silent. The capture stops when you leave the page.
 - The wrench opens the analyzer settings: microphone processing (Android's audio source, as in Spectroid: *Unprocessed* shows what the microphone really picks up, *Default* or *Microphone* often filter the deep bass and adjust the gain; compare apps only with the same source), sample rate, FFT size, decimations (each one halves the sample rate for the lower octaves: twice the resolution there, e.g. 2.9 Hz per point below 4.8 kHz with the defaults), window, update interval, averaging and peak hold.
 - Levels are dBFS for tones: a full-scale sine reads 0 dB. In landscape the spectrum gets the whole screen.
+
+### BPM counter
+
+Switch the **Live** page from **Spectrum** to **BPM**:
+
+- **Listen** detects the tempo from the microphone or from **Phone audio** (what other apps play, Android 10+). After about 3 seconds the tempo appears; it updates twice a second and settles over the next few seconds. The circle flashes on every detected beat, the graph shows the hits the app hears, the level meter shows the filtered signal and the noise gate (white mark).
+- **Tap** the circle along with the music. The big number is the average since your first tap, **Recent** the last five taps, **Peak** the highest average of the session. Taps count when your finger touches the screen. Pause for more than 3 seconds and the next tap starts a new session; the finished one is shown as "Previous". The microphone is off while tapping.
+- **Filters** (wrench): presets (*Kick & bass*, the default, works for most pop and dance music; *Hi-hats* for music without strong bass; *Full range* for acoustic music), high-pass and low-pass, the tempo range (narrow it if you get half or double the tempo, e.g. 120-240 for drum & bass) and a noise gate. The settings are remembered.
+
+How it works: the signal runs through the selected 4th-order Butterworth high/low pass. Every 5 ms the loudness is measured; sudden rises in loudness, like a drum hit, form an onset envelope. The autocorrelation of the last 8 seconds of that envelope shows which beat period repeats best; a mild preference for tempos around 120 BPM resolves half/double tempo. The display shows the median of the last five confident estimates. Ported from the Flutter app [BPM Counter](https://github.com/KaiFra/bpm-counter) (`TempoDetector`, `TapTracker` in `:dsp`).
 
 ### Microphone calibration
 

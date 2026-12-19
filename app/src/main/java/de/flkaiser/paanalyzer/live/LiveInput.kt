@@ -59,3 +59,20 @@ class LiveInput(private val record: AudioRecord, private val float: Boolean) : A
         record.release()
     }
 }
+
+/** One update of the BPM counter's listen mode for the UI. */
+class BpmFrame(
+    /** Smoothed tempo, null until there is a confident estimate. */
+    val bpm: Double?,
+    /** Confidence of the latest estimate, 0..1. */
+    val confidence: Double,
+    /** 0..1: how much of the audio needed for the first estimate has arrived. */
+    val warmUp: Double,
+    /** Level of the filtered signal in dBFS. */
+    val levelDb: Double,
+    /** Onset envelope of the last two seconds (dB rises), oldest first. */
+    val envelope: DoubleArray,
+    /** Beats detected so far; the beat indicator flashes when it changes. */
+    val beats: Int,
+    val source: LiveSource,
+)

@@ -6,6 +6,10 @@ import de.flkaiser.paanalyzer.live.LiveSource
 import android.media.AudioDeviceInfo
 import de.flkaiser.paanalyzer.dsp.LiveSettings
 import de.flkaiser.paanalyzer.live.LiveFrame
+import de.flkaiser.paanalyzer.live.BpmFrame
+import de.flkaiser.paanalyzer.dsp.TempoSettings
+import de.flkaiser.paanalyzer.ui.BpmMethod
+import de.flkaiser.paanalyzer.ui.LiveMode
 import de.flkaiser.paanalyzer.ui.LiveUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -107,6 +111,15 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun bpm() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        capture("bpm", dark = true) {
+            AppScaffold(state(Page.LIVE).copy(live = LiveUiState(mode = LiveMode.BPM, running = true)), NoActions)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun measure() = capture("measure", dark = false) { AppScaffold(state(Page.MEASURE), NoActions) }
 
     @Test
@@ -150,6 +163,10 @@ class ScreenshotTest {
         override fun selectLiveSource(source: LiveSource) {}
         override fun startPhoneCapture(resultCode: Int, data: Intent) {}
         override fun phoneCaptureDeclined() {}
+        override val bpmFrames: StateFlow<BpmFrame?> by lazy { MutableStateFlow(demoBpmFrame()) }
+        override fun selectLiveMode(mode: LiveMode) {}
+        override fun selectBpmMethod(method: BpmMethod) {}
+        override fun updateTempoSettings(settings: TempoSettings) {}
         override fun importFiles(uris: List<Uri>) {}
         override fun reanalyze(analysis: AnalysisSettings) {}
         override fun updateEqSettings(settings: EqSettings) {}
