@@ -74,7 +74,7 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    TextButton(onClick = { viewModel.selectPage(Page.SETTINGS) }, enabled = !state.busy) { Text("Change in Settings") }
+                    TextButton(onClick = { viewModel.selectPage(Page.SWEEP_SETTINGS) }, enabled = !state.busy) { Text("Change settings") }
                 }
             }
 

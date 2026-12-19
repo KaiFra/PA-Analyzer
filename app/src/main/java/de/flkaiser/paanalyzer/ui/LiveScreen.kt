@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -53,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +106,13 @@ internal val LIVE_Y = -120.0..0.0
 private val TABULAR = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
-fun LiveScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
+fun LiveScreen(
+    state: UiState,
+    viewModel: AppActions,
+    landscape: Boolean,
+    showSettings: Boolean = false,
+    onShowSettings: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasMicPermission(context)) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
@@ -132,13 +136,12 @@ fun LiveScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
         Unit
     }
     if (live.mode == LiveMode.BPM) {
-        BpmScreen(state, viewModel, landscape, askForPhoneAudio)
+        BpmScreen(state, viewModel, landscape, askForPhoneAudio, showSettings, onShowSettings)
         return
     }
     val chart = remember(live.settings.sampleRate) {
         ChartState(WaterfallHistory.MIN_HZ..live.settings.sampleRate / 2.0, defaultY = LIVE_Y)
     }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     if (landscape) {
         Row(Modifier.fillMaxSize()) {
@@ -151,13 +154,13 @@ fun LiveScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
                 Modifier.width(232.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                LiveHeader(state, frame, viewModel, compact = true, onSettings = { showSettings = true }, onPhoneAudio = askForPhoneAudio)
+                LiveHeader(state, frame, viewModel, compact = true, onPhoneAudio = askForPhoneAudio)
                 LiveReadout(frame, chart, vertical = true)
             }
         }
     } else {
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-            LiveHeader(state, frame, viewModel, compact = false, onSettings = { showSettings = true }, onPhoneAudio = askForPhoneAudio)
+            LiveHeader(state, frame, viewModel, compact = false, onPhoneAudio = askForPhoneAudio)
             ChartWithPrompt(state, frame, chart, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.56f))
             LiveReadout(frame, chart, vertical = false)
             ColorBar(chart.yRange ?: LIVE_Y)
@@ -173,9 +176,9 @@ fun LiveScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
             onApply = { settings, micSource ->
                 viewModel.updateLiveSettings(settings)
                 viewModel.selectMicSource(micSource)
-                showSettings = false
+                onShowSettings(false)
             },
-            onDismiss = { showSettings = false },
+            onDismiss = { onShowSettings(false) },
         )
     }
 }
@@ -229,7 +232,6 @@ private fun LiveHeader(
     frame: State<LiveFrame?>,
     viewModel: AppActions,
     compact: Boolean,
-    onSettings: () -> Unit,
     onPhoneAudio: () -> Unit,
 ) {
     val live = state.live
@@ -237,8 +239,6 @@ private fun LiveHeader(
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                // Portrait: Spectrum | BPM sit in the bottom bar; the landscape rail has no room for them.
-                if (compact) LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.fillMaxWidth())
                 Text(
                     statusText(state),
                     style = MaterialTheme.typography.labelSmall,
@@ -252,7 +252,6 @@ private fun LiveHeader(
             IconButton(onClick = viewModel::resetLivePeaks, enabled = s.peakHold != PeakHold.OFF) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Reset peak hold")
             }
-            IconButton(onClick = onSettings) { Icon(Icons.Filled.Build, contentDescription = "Analyzer settings") }
         }
         if (PlaybackCapture.supported) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {

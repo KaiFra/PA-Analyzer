@@ -124,6 +124,14 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun home() = capture("home", dark = false) { AppScaffold(state(Page.HOME), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun sweepSettings() = capture("sweep-settings", dark = false) { AppScaffold(state(Page.SWEEP_SETTINGS), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun settings() = capture("settings", dark = false) { AppScaffold(state(Page.SETTINGS), NoActions) }
 
     private fun capture(name: String, dark: Boolean, content: @Composable () -> Unit) {
