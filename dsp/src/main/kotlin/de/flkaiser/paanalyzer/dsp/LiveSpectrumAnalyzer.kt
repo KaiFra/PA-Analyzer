@@ -81,6 +81,9 @@ class LiveSpectrumAnalyzer(val settings: LiveSettings, calibration: MicCalibrati
     /** Which band (0 = full rate) each point comes from. */
     private val bandOf: IntArray
 
+    /** Width in Hz of the FFT bin behind each point of [frequencies]. */
+    val binWidths: DoubleArray
+
     init {
         val edges = bandEdges(settings.sampleRate, settings.decimations)
         // Lowest band first in the output, so frequencies ascend.
@@ -104,6 +107,7 @@ class LiveSpectrumAnalyzer(val settings: LiveSettings, calibration: MicCalibrati
         levels = built.map { it!! }
         frequencies = freqs.toDoubleArray()
         bandOf = bands.toIntArray()
+        binWidths = DoubleArray(bandOf.size) { fs / (1 shl bandOf[it]) / n }
     }
 
     private val correction: DoubleArray? = calibration?.let { c -> DoubleArray(frequencies.size) { c.deviationAt(frequencies[it]) } }
@@ -129,6 +133,10 @@ class LiveSpectrumAnalyzer(val settings: LiveSettings, calibration: MicCalibrati
         }
 
     fun resetPeaks() = held.fill(Double.NEGATIVE_INFINITY)
+
+    /** Fractional-octave band levels of a spectrum from this analyzer (see [OctaveBands.levels]). */
+    fun bandLevels(spectrum: LiveSpectrum, bands: List<OctaveBand>, curve: DoubleArray = spectrum.levelDb): BandLevels =
+        OctaveBands.levels(bands, spectrum.frequencies, curve, binWidths, settings.window)
 
     /** Adds samples (−1..1); returns a new spectrum when an update interval has passed during them. */
     fun process(samples: FloatArray, offset: Int = 0, count: Int = samples.size - offset): LiveSpectrum? {
