@@ -12,6 +12,7 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 - **Rub & buzz**: energy far above the excitation frequency (default: above the 10th harmonic), RMS and peak, with a noise-floor reference, to find rattles, rubbing voice coils and loose parts
 
 <p>
+  <img src="docs/screenshots/home.png" width="200" alt="Welcome page with the tools">
   <img src="docs/screenshots/results-portrait.png" width="200" alt="Results: fundamental and THD">
   <img src="docs/screenshots/live.png" width="200" alt="Live spectrum with waterfall">
   <img src="docs/screenshots/bpm.png" width="200" alt="BPM counter">
@@ -28,7 +29,9 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 
 ## Using it
 
-1. Connect the phone to the PA's Bluetooth receiver. The app picks the Bluetooth output automatically; choose another output, a USB measurement mic or one stereo channel under **Settings → Devices**.
+The app opens on a welcome page with one tile per tool, grouped into **Tune the PA** and **Live**. Back always returns there. The gear on the welcome page holds the global settings (devices, mic calibration); the gear inside a tool holds that tool's own settings.
+
+1. Connect the phone to the PA's Bluetooth receiver. The app picks the Bluetooth output automatically; choose another output, a USB measurement mic or one stereo channel under **Settings** (gear on the welcome page).
 2. Turn the PA **down** first. Place the phone where you want to measure (on axis, ~1 m from the speaker is a good start).
 3. Press **Start measurement** on the **Measure** page. The sweep plays, the analysis runs on the phone, and the **Results** page opens.
 4. Raise the level until the impulse-response signal-to-noise ratio is comfortably above 40 dB, without input clipping (the app warns about both).
@@ -66,7 +69,7 @@ How it works: the signal runs through the selected 4th-order Butterworth high/lo
 
 ### Microphone calibration
 
-With a USB measurement microphone (e.g. miniDSP UMIK-1/UMIK-2), load its calibration file under **Settings → Devices → Microphone calibration** (for a UMIK: the 90° file when the mic points up, the 0° file when it points at the speaker). Text files with frequency and dB per line are read (tab, space, comma or semicolon separated; phase columns and comment lines are ignored). The calibration is applied to new measurements and when analysing again: the fundamental is corrected by the mic's deviation, each harmonic by the difference between its excitation frequency and the frequency where it is heard. The measurement details show which calibration was used, and it is stored in the CSV.
+With a USB measurement microphone (e.g. miniDSP UMIK-1/UMIK-2), load its calibration file under **Settings → Microphone** (for a UMIK: the 90° file when the mic points up, the 0° file when it points at the speaker). Text files with frequency and dB per line are read (tab, space, comma or semicolon separated; phase columns and comment lines are ignored). The calibration is applied to new measurements and when analysing again: the fundamental is corrected by the mic's deviation, each harmonic by the difference between its excitation frequency and the frequency where it is heard. The measurement details show which calibration was used, and it is stored in the CSV.
 
 Bluetooth latency doesn't matter: the app finds the sweep in the recording itself and reports the measured delay.
 
@@ -87,6 +90,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Settings
 
+Devices, Bluetooth channel and mic calibration are global (gear on the welcome page). The sweep settings belong to the frequency response tool (gear in its top bar).
+
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Start / end frequency | 20 Hz – 20 kHz | End frequency at most 0.475 × sample rate |
@@ -101,7 +106,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 | Smoothing¹ | 1/12 octave | None, 1/24, 1/12, 1/6, 1/3 octave |
 | Bluetooth channel | Both | Play the sweep on left, right or both channels |
 
-¹ Analysis settings: set with the wrench on the Results page, not on the Settings page.
+¹ Analysis settings: set with the wrench on the Results page.
 
 ## How it works
 

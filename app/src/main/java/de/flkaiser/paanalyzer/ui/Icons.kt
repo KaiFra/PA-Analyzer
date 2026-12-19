@@ -91,3 +91,40 @@ val PauseIcon: ImageVector = ImageVector.Builder(
         moveTo(14f, 5f); lineTo(18f, 5f); lineTo(18f, 19f); lineTo(14f, 19f); close()
     }
 }.build()
+
+/** A pulse line, for the BPM counter. */
+val BpmIcon: ImageVector = ImageVector.Builder(
+    name = "Bpm",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2.2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(2f, 12f); lineTo(7f, 12f); lineTo(9.5f, 5f); lineTo(14f, 19f); lineTo(16.5f, 12f); lineTo(22f, 12f)
+    }
+}.build()
+
+/** A left arrow, for going back to the welcome page. */
+val BackIcon: ImageVector = ImageVector.Builder(
+    name = "Back",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2.2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(20f, 12f); lineTo(4f, 12f)
+        moveTo(10f, 5f); lineTo(3.5f, 12f); lineTo(10f, 19f)
+    }
+}.build()
