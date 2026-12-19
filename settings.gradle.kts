@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PA-Analyzer"
+rootProject.name = "Audio-Analyzer"
 include(":app", ":dsp")

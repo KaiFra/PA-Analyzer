@@ -5,7 +5,10 @@ import androidx.core.content.edit
 import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.dsp.LiveSettings
+import de.flkaiser.paanalyzer.dsp.TempoSettings
 import de.flkaiser.paanalyzer.live.LiveSource
+import de.flkaiser.paanalyzer.ui.BpmMethod
+import de.flkaiser.paanalyzer.ui.LiveMode
 
 class SettingsStore(context: Context) {
 
@@ -36,6 +39,16 @@ class SettingsStore(context: Context) {
 
     fun saveLive(settings: LiveSettings, source: LiveSource, micSource: MicSource) = prefs.edit {
         for ((k, v) in LiveSettingsCodec.encode(settings, source, micSource)) putString(k, v)
+    }
+
+    fun loadTempoSettings(): TempoSettings = TempoSettingsCodec.decodeSettings(stringValues())
+
+    fun loadLiveMode(): LiveMode = TempoSettingsCodec.decodeMode(stringValues())
+
+    fun loadBpmMethod(): BpmMethod = TempoSettingsCodec.decodeMethod(stringValues())
+
+    fun saveTempo(settings: TempoSettings, mode: LiveMode, method: BpmMethod) = prefs.edit {
+        for ((k, v) in TempoSettingsCodec.encode(settings, mode, method)) putString(k, v)
     }
 
     private fun stringValues(): Map<String, String> = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()

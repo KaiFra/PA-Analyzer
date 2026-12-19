@@ -5,6 +5,7 @@ Ideas for later versions, roughly in order of value.
 ## Done
 - Average several positions, compare and overlay, microphone calibration (0.3.0).
 - Live spectrum analyzer with waterfall, microphone or phone audio (0.4.0).
+- BPM counter on the Live page, listen or tap; app renamed to Audio Analyzer (0.5.0).
 
 ## Setting up the PA
 4. **Sub/top time alignment and polarity** – arrival time and phase of sub and tops, suggested delay and polarity. Both must play in one sweep sequence (e.g. left = sub, right = top) because Bluetooth latency changes between connections.
