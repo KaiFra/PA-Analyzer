@@ -149,7 +149,7 @@ jobs:
           ./gradlew --console=plain :app:assembleRelease 2>&1 | tee -a gradle.log
           version="${VERSION_NAME:-$(grep -oP '\?: "\K[0-9.]+(?=")' app/build.gradle.kts | head -1)-${GITHUB_RUN_NUMBER}}"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/PA-Analyzer-${version#v}-arm64.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Audio-Analyzer-${version#v}-arm64.apk"
 
       - name: Check APK signature and ABI
         run: |

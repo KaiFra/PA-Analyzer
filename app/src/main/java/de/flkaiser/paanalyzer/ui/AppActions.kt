@@ -7,6 +7,8 @@ import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.dsp.LiveSettings
+import de.flkaiser.paanalyzer.dsp.TempoSettings
+import de.flkaiser.paanalyzer.live.BpmFrame
 import de.flkaiser.paanalyzer.live.LiveFrame
 import de.flkaiser.paanalyzer.live.LiveSource
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +76,15 @@ interface AppActions {
     /** The user allowed capturing the phone's audio in the system dialog. */
     fun startPhoneCapture(resultCode: Int, data: Intent)
     fun phoneCaptureDeclined()
+
+    // ---- BPM counter (a mode of the live page) ----
+
+    /** Tempo readings of the BPM counter's listen mode, about 20 per second. */
+    val bpmFrames: StateFlow<BpmFrame?>
+
+    fun selectLiveMode(mode: LiveMode)
+    fun selectBpmMethod(method: BpmMethod)
+    fun updateTempoSettings(settings: TempoSettings)
 }
 
 /** A measurement ready for sharing: the CSV and, if available, the recording as WAV. */

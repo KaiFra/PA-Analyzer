@@ -136,15 +136,17 @@ private fun About() {
     val uriHandler = LocalUriHandler.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("PA Analyzer ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Audio Analyzer ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Build ${BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "Measures a PA system over Bluetooth with the phone's microphone: frequency response, harmonic distortion " +
-                    "and rub & buzz from an exponential sweep, plus EQ suggestions for your mixer or speaker processor.",
+                    "and rub & buzz from an exponential sweep, plus EQ suggestions for your mixer or speaker processor. " +
+                    "Live: a real-time spectrum analyzer and a BPM counter (detected from the audio or tapped).",
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                "Methods: synchronized exponential sweep (Farina; Novak et al.), RBJ Audio EQ Cookbook filters.",
+                "Methods: synchronized exponential sweep (Farina; Novak et al.), RBJ Audio EQ Cookbook filters, " +
+                    "onset envelope and autocorrelation for the tempo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -131,6 +131,10 @@ fun LiveScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
             .onFailure { viewModel.phoneCaptureDeclined() }
         Unit
     }
+    if (live.mode == LiveMode.BPM) {
+        BpmScreen(state, viewModel, landscape, askForPhoneAudio)
+        return
+    }
     val chart = remember(live.settings.sampleRate) {
         ChartState(WaterfallHistory.MIN_HZ..live.settings.sampleRate / 2.0, defaultY = LIVE_Y)
     }
@@ -186,9 +190,9 @@ private fun PermissionPrompt(onAllow: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Live spectrum", style = MaterialTheme.typography.titleMedium)
+        Text("Live", style = MaterialTheme.typography.titleMedium)
         Text(
-            "The live analyzer shows what the microphone hears, as a spectrum and a waterfall. It needs the microphone permission.",
+            "The live page shows what the microphone hears, as a spectrum and a waterfall, and counts the tempo (BPM). It needs the microphone permission.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -233,11 +237,8 @@ private fun LiveHeader(
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    if (compact) "Live" else "Live spectrum",
-                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                // Portrait: Spectrum | BPM sit in the bottom bar; the landscape rail has no room for them.
+                if (compact) LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.fillMaxWidth())
                 Text(
                     statusText(state),
                     style = MaterialTheme.typography.labelSmall,
