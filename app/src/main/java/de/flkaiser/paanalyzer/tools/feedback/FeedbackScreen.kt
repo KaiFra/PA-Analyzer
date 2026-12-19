@@ -1,0 +1,154 @@
+package de.flkaiser.paanalyzer.tools.feedback
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import de.flkaiser.paanalyzer.dsp.FeedbackFinder
+import de.flkaiser.paanalyzer.dsp.FeedbackSettings
+import de.flkaiser.paanalyzer.dsp.RingingFrequency
+import de.flkaiser.paanalyzer.tools.LabeledSlider
+import de.flkaiser.paanalyzer.tools.SettingsHeading
+import de.flkaiser.paanalyzer.tools.TabularNumbers
+import de.flkaiser.paanalyzer.tools.formatHz
+import de.flkaiser.paanalyzer.tools.shareFile
+import de.flkaiser.paanalyzer.ui.ChartState
+import de.flkaiser.paanalyzer.ui.FrequencyPlot
+import de.flkaiser.paanalyzer.ui.PlotMarker
+import de.flkaiser.paanalyzer.ui.PlotReduce
+import de.flkaiser.paanalyzer.ui.PlotSeries
+
+private val SPECTRUM_COLOR = Color(0xFF4FC3F7)
+private val RING_COLOR = Color(0xFFE53935)
+private val WATCH_COLOR = Color(0xFFFFB300)
+
+/**
+ * Ringing out: the live spectrum with the frequencies that fed back marked, and a list of
+ * notch filters to set on the monitor or PA EQ.
+ */
+@Composable
+fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val chart = remember { ChartState(40.0..20_000.0, defaultY = -110.0..0.0) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Open the microphone on stage, then raise the gain slowly. Frequencies that start to ring are listed with a notch to set; raise the gain again until the next one rings.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val markers = state.found.map { PlotMarker(it.frequencyHz, it.maxLevelDb, formatHz(FeedbackFinder.displayFrequency(it.frequencyHz)), RING_COLOR) } +
+            state.candidates.filter { c -> state.found.none { FeedbackFinder.sameFrequency(it.frequencyHz, c.frequencyHz) } }
+                .map { PlotMarker(it.frequencyHz, it.levelDb, "?", WATCH_COLOR) }
+        val y = chart.yRange ?: (-110.0..0.0)
+        FrequencyPlot(
+            series = if (state.frequencies.isEmpty()) emptyList() else listOf(PlotSeries(state.frequencies, state.levelDb, SPECTRUM_COLOR, fill = true, reduce = PlotReduce.MAX, width = 1.5f)),
+            xRange = chart.xRange,
+            yRange = y,
+            cursorHz = chart.cursorHz,
+            gestures = chart.gestures { y },
+            markers = markers,
+            modifier = Modifier.fillMaxWidth().height(230.dp),
+        )
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Feedback frequencies (${state.found.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = actions::clear, enabled = state.found.isNotEmpty()) { Text("Clear") }
+        }
+        HorizontalDivider()
+        if (state.found.isEmpty()) {
+            Text(
+                if (state.running) "Listening… nothing rings yet." else "Not listening.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        for (r in state.found) FoundRow(r, state.settings.notchQ, highlight = r.frequencyHz == state.latest?.frequencyHz) { actions.remove(r.frequencyHz) }
+        if (state.found.isNotEmpty()) {
+            OutlinedButton(onClick = {
+                shareFile(context, "feedback-notches.txt", "text/plain", notchText(state.found, state.settings.notchQ).toByteArray(), "Share notch filters")
+            }) { Text("Share notch list") }
+        }
+    }
+}
+
+@Composable
+private fun FoundRow(r: RingingFrequency, q: Double, highlight: Boolean, onRemove: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (highlight) RING_COLOR.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                formatHz(FeedbackFinder.displayFrequency(r.frequencyHz)),
+                style = MaterialTheme.typography.titleMedium.merge(TabularNumbers),
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                listOfNotNull(r.note?.toString(), if (r.count > 1) "rang ${r.count}×" else null, "%.0f dB above the rest".format(r.prominenceDb)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("%.1f dB".format(-r.depthDb), style = MaterialTheme.typography.titleMedium.merge(TabularNumbers), color = RING_COLOR)
+            Text("Q %.0f".format(q), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove") }
+    }
+}
+
+fun notchText(found: List<RingingFrequency>, q: Double): String = buildString {
+    append("Feedback notches (peak filters)\n")
+    for (r in found) append("%s  %.1f dB  Q %.0f%s\n".format(formatHz(FeedbackFinder.displayFrequency(r.frequencyHz)), -r.depthDb, q, r.note?.let { "  ($it)" } ?: ""))
+}
+
+@Composable
+fun FeedbackSettingsContent(settings: FeedbackSettings, onChange: (FeedbackSettings) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SettingsHeading("Detection")
+        LabeledSlider(
+            "Prominence", settings.prominenceDb, 6.0..30.0, { "%.0f dB".format(it) }, { onChange(settings.copy(prominenceDb = it)) }, step = 1.0,
+            description = "How far a peak must stand above its surroundings. Lower finds feedback earlier, but also sustained notes.",
+        )
+        LabeledSlider("Hold time", settings.holdSec, 0.1..2.0, { "%.1f s".format(it) }, { onChange(settings.copy(holdSec = it)) }, step = 0.1)
+        LabeledSlider("Minimum level", settings.minLevelDb, -100.0..-20.0, { "%.0f dBFS".format(it) }, { onChange(settings.copy(minLevelDb = it)) }, step = 5.0)
+        SettingsHeading("Notch filters")
+        LabeledSlider("First depth", settings.firstDepthDb, 3.0..12.0, { "%.0f dB".format(it) }, {
+            onChange(settings.copy(firstDepthDb = it, maxDepthDb = maxOf(settings.maxDepthDb, it)))
+        }, step = 1.0)
+        LabeledSlider("Maximum depth", settings.maxDepthDb, settings.firstDepthDb..18.0, { "%.0f dB".format(it) }, { onChange(settings.copy(maxDepthDb = it)) }, step = 1.0,
+            description = "Each time a frequency rings again its notch gets ${settings.stepDb.toInt()} dB deeper, up to this.")
+        LabeledSlider("Q", settings.notchQ, 2.0..20.0, { "%.0f".format(it) }, { onChange(settings.copy(notchQ = it)) }, step = 1.0,
+            description = "10 is about 1/7 octave, the narrowest many mixers offer.")
+    }
+}

@@ -1,0 +1,149 @@
+package de.flkaiser.paanalyzer.tools.align
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import de.flkaiser.paanalyzer.dsp.AlignSource
+import de.flkaiser.paanalyzer.dsp.AlignmentResult
+import de.flkaiser.paanalyzer.tools.ChoiceChips
+import de.flkaiser.paanalyzer.tools.LabeledSlider
+import de.flkaiser.paanalyzer.tools.ReadoutCard
+import de.flkaiser.paanalyzer.tools.SettingsHeading
+import de.flkaiser.paanalyzer.tools.formatHz
+import de.flkaiser.paanalyzer.ui.ChartState
+import de.flkaiser.paanalyzer.ui.FrequencyPlot
+import de.flkaiser.paanalyzer.ui.PlotSeries
+
+val SUB_COLOR = Color(0xFFFB8C00)
+val TOP_COLOR = Color(0xFF2F80ED)
+val SUM_COLOR = Color(0xFF43A047)
+val BEFORE_COLOR = Color(0xFF9E9E9E)
+
+/** Sub/top alignment: start, then the suggested delay and polarity with the summed response. */
+@Composable
+fun AlignScreen(state: AlignUiState, actions: AlignActions, modifier: Modifier = Modifier) {
+    val s = state.settings
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Plays a sweep on the ${if (s.subOnLeft) "left" else "right"} channel (sub), then on the ${if (s.subOnLeft) "right" else "left"} (top). " +
+                "Place the phone where sub and top should add up, e.g. at the mixing desk.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (state.running) OutlinedButton(onClick = actions::cancel) { Text("Cancel") }
+            else Button(onClick = actions::start) { Text(if (state.result == null) "Measure" else "Measure again") }
+            if (state.running) LinearProgressIndicator(progress = { state.progress.toFloat() }, modifier = Modifier.weight(1f))
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        state.result?.let { AlignResultView(it) }
+    }
+}
+
+@Composable
+fun AlignResultView(r: AlignmentResult) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val target = if (r.delaySource == AlignSource.FIRST) "sub" else "top"
+        ReadoutCard(
+            if (r.delayMs < 0.05) "Delay" else "Delay the $target by",
+            "%.2f".format(r.delayMs),
+            Modifier.fillMaxWidth(),
+            unit = "ms  (%.2f m)".format(r.delayMeters),
+            big = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReadoutCard(
+                "Top polarity", if (r.invertSecond) "Invert" else "Normal", Modifier.weight(1f),
+                accent = if (r.invertSecond) Color(0xFFE53935) else null,
+            )
+            ReadoutCard("Crossover", formatHz(r.crossoverHz), Modifier.weight(1f), unit = if (r.crossoverDetected) "found" else "set")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReadoutCard("Summation before", "%.0f".format(100 * r.summationBefore), Modifier.weight(1f), unit = "%")
+            ReadoutCard("After", "%.0f".format(100 * r.summationAfter), Modifier.weight(1f), unit = "%", accent = SUM_COLOR)
+        }
+        Text(
+            "At the crossover the sum is %+.1f dB over the louder source now, %+.1f dB with the suggestion.".format(r.crossoverGainBeforeDb, r.crossoverGainAfterDb),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        val chart = remember(r) { ChartState(20.0..2_000.0) }
+        val series = listOf(
+            PlotSeries(r.frequencies, r.firstDb, SUB_COLOR, width = 2f),
+            PlotSeries(r.frequencies, r.secondDb, TOP_COLOR, width = 2f),
+            PlotSeries(r.frequencies, r.sumBeforeDb, BEFORE_COLOR, dashed = true, width = 2f),
+            PlotSeries(r.frequencies, r.sumAfterDb, SUM_COLOR, width = 3f),
+        )
+        val peak = series.flatMap { s -> s.values.indices.filter { r.frequencies[it] <= 2_000 }.map { s.values[it] } }.filter { it.isFinite() }.maxOrNull() ?: 0.0
+        val y = (Math.ceil(peak / 6) * 6 - 36)..(Math.ceil(peak / 6) * 6 + 6)
+        FrequencyPlot(
+            series = series,
+            xRange = chart.xRange,
+            yRange = chart.yRange ?: y,
+            cursorHz = chart.cursorHz,
+            gestures = chart.gestures { y },
+            modifier = Modifier.fillMaxWidth().height(240.dp),
+        )
+        Legend(listOf("Sub" to SUB_COLOR, "Top" to TOP_COLOR, "Sum now" to BEFORE_COLOR, "Sum aligned" to SUM_COLOR))
+        Text(
+            "Arrival difference of the impulse peaks: %+.2f ms (the sub's peak comes late by its low-pass delay, so the suggestion uses the phase at the crossover).".format(r.arrivalDifferenceMs),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for (w in r.warnings) Text(w, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB8C00))
+    }
+}
+
+@Composable
+fun Legend(items: List<Pair<String, Color>>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((label, color) in items) {
+            Text("■ ", color = color, style = MaterialTheme.typography.labelMedium)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, modifier = Modifier.padding(end = 4.dp))
+        }
+    }
+}
+
+@Composable
+fun AlignSettingsContent(settings: AlignSettings, onChange: (AlignSettings) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SettingsHeading("Channels")
+        ChoiceChips("Sub plays on", listOf(true, false), settings.subOnLeft, { if (it) "Left" else "Right" }) { onChange(settings.copy(subOnLeft = it)) }
+        SettingsHeading("Crossover")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Find automatically", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(checked = settings.crossoverHz == null, onCheckedChange = { onChange(settings.copy(crossoverHz = if (it) null else 100.0)) })
+        }
+        settings.crossoverHz?.let { hz ->
+            LabeledSlider("Crossover", hz, 40.0..300.0, { "%.0f Hz".format(it) }, { onChange(settings.copy(crossoverHz = it)) }, step = 5.0)
+        }
+        LabeledSlider(
+            "Search range", settings.maxDelayMs, 5.0..50.0, { "±%.0f ms".format(it) }, { onChange(settings.copy(maxDelayMs = it)) }, step = 5.0,
+            description = "Largest delay considered (10 ms is about 3.4 m).",
+        )
+        SettingsHeading("Sweep")
+        LabeledSlider("Level", settings.levelDbfs, -40.0..0.0, { "%.0f dBFS".format(it) }, { onChange(settings.copy(levelDbfs = it)) }, step = 1.0)
+        LabeledSlider("Length", settings.sweepSec, 1.0..10.0, { "%.0f s".format(it) }, { onChange(settings.copy(sweepSec = it)) }, step = 1.0)
+    }
+}
