@@ -168,11 +168,36 @@ jobs:
         if: failure()
         run: .github/scripts/report-gradle-errors.sh gradle.log
 
-      - uses: actions/upload-artifact@v6
+      # Uploaded without a zip around it, so the run page's artifact link downloads the .apk itself.
+      - name: Find APK
+        id: apk
+        run: echo "path=$(ls dist/*.apk)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
         with:
-          name: release-apk
-          path: dist/*.apk
+          path: ${{ steps.apk.outputs.path }}
+          archive: false
           if-no-files-found: error
+
+      - name: Download link in summary
+        run: |
+          echo "### APK: [$(basename "${{ steps.apk.outputs.path }}")](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "Latest main build, no login needed: ${{ github.server_url }}/${{ github.repository }}/releases/download/nightly/PA-Analyzer-nightly-arm64.apk" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Rolling pre-release "nightly" with the newest main build under a fixed URL (no GitHub login needed).
+      - name: Publish nightly pre-release (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p nightly
+          cp "${{ steps.apk.outputs.path }}" nightly/PA-Analyzer-nightly-arm64.apk
+          gh release delete nightly --cleanup-tag --yes > /dev/null 2>&1 || true
+          gh release create nightly nightly/PA-Analyzer-nightly-arm64.apk \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Nightly (main)" \
+            --notes "Newest signed build of main: $(basename "${{ steps.apk.outputs.path }}") from ${GITHUB_SHA::7}. Replaced on every push to main."
 
       # Uploads to the release if one already exists for the tag (e.g. created on GitHub), otherwise creates it.
       - name: Publish GitHub release (tags only)

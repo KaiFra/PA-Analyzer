@@ -120,7 +120,8 @@ The app targets arm64-v8a only (`abiFilters`). It currently contains no native c
 `.github/workflows/ci.yml` runs on every branch push and has two jobs. Work happens on branches (e.g. `release/0.2.0`) that are merged into `main` via pull request.
 
 - **Tests**: unit tests (DSP and app), lint, and the screenshot tests. Changed screenshots are committed to `docs/screenshots` on the branch that was pushed.
-- **Release build** (after the tests pass): checks the signing secrets, builds the signed arm64 release APK, verifies signature and ABI, and uploads it as the `release-apk` artifact.
+- **Release build** (after the tests pass): checks the signing secrets, builds the signed arm64 release APK, verifies signature and ABI, and uploads the APK unzipped as a workflow artifact. On the run page, the artifact link (also in the run summary) downloads the `.apk` directly (needs a GitHub login).
+- **Nightly**: every push to `main` also replaces the `nightly` pre-release, so the newest main build is always at a fixed URL that works without login, e.g. on the phone: https://github.com/KaiFra/pa-analyzer/releases/download/nightly/PA-Analyzer-nightly-arm64.apk
 
 Release signing uses these repository secrets; the build job stops with a specific error if one is missing or wrong (bad base64, wrong keystore password, unknown alias, wrong key password):
 
