@@ -14,8 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -26,6 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +46,24 @@ private val DESTINATIONS = listOf(
     Destination(Page.EQ, "EQ", EqIcon),
     Destination(Page.LIVE, "Live", LiveIcon),
     Destination(Page.SETTINGS, "Settings", Icons.Filled.Settings),
+)
+
+private val MEASURE_GROUP = setOf(Page.MEASURE, Page.RESULTS)
+
+/** Bottom bar groups: related tools share one slot. */
+private fun navGroups(page: Page, lastMeasurePage: Page, select: (Page) -> Unit): List<NavGroup> = listOf(
+    NavGroup(
+        label = "Measure",
+        icon = Icons.Filled.PlayArrow,
+        selected = page in MEASURE_GROUP,
+        items = listOf(
+            NavSubItem("Sweep", page == Page.MEASURE) { select(Page.MEASURE) },
+            NavSubItem("Results", page == Page.RESULTS) { select(Page.RESULTS) },
+        ),
+        onClick = { select(lastMeasurePage) },
+    ),
+    NavGroup("EQ", EqIcon, page == Page.EQ, listOf(NavSubItem("EQ", true) {}), onClick = { select(Page.EQ) }),
+    NavGroup("Live", LiveIcon, page == Page.LIVE, listOf(NavSubItem("Live", true) {}), onClick = { select(Page.LIVE) }),
 )
 
 @Composable
@@ -80,6 +99,12 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
         }
     }
 
+    // The measure group reopens on whichever of its pages was used last.
+    var lastMeasurePage by rememberSaveable { mutableStateOf(Page.MEASURE) }
+    LaunchedEffect(state.page) {
+        if (state.page in MEASURE_GROUP) lastMeasurePage = state.page
+    }
+
     if (landscape) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
@@ -100,16 +125,11 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                NavigationBar {
-                    for (d in DESTINATIONS) {
-                        NavigationBarItem(
-                            selected = state.page == d.page,
-                            onClick = { viewModel.selectPage(d.page) },
-                            icon = { Icon(d.icon, contentDescription = d.label) },
-                            label = { Text(d.label) },
-                        )
-                    }
-                }
+                SlimNavBar(
+                    groups = navGroups(state.page, lastMeasurePage, viewModel::selectPage),
+                    settingsSelected = state.page == Page.SETTINGS,
+                    onSettings = { viewModel.selectPage(Page.SETTINGS) },
+                )
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) { content() }
