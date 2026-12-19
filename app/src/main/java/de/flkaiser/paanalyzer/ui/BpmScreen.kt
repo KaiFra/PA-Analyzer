@@ -59,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -86,7 +85,6 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Colour of the BPM counter's beat circle and envelope graph. */
-private val BEAT_COLOR = Color(0xFF66BB6A)
 
 /** Digits of equal width, so the big number doesn't jitter. */
 private val TABULAR = TextStyle(fontFeatureSettings = "tnum")
@@ -280,6 +278,7 @@ private fun listenCaption(state: UiState, f: BpmFrame?): String {
 @Composable
 private fun EnvelopeGraph(envelope: DoubleArray?, modifier: Modifier) {
     val baseline = MaterialTheme.colorScheme.outlineVariant
+    val beat = ChartTheme.palette.color(CurveRole.BEAT)
     Canvas(modifier) {
         drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
         val values = envelope ?: return@Canvas
@@ -292,24 +291,25 @@ private fun EnvelopeGraph(envelope: DoubleArray?, modifier: Modifier) {
             lineTo(size.width, size.height)
             close()
         }
-        drawPath(path, Brush.verticalGradient(listOf(BEAT_COLOR, BEAT_COLOR.copy(alpha = 0.15f))))
+        drawPath(path, Brush.verticalGradient(listOf(beat, beat.copy(alpha = 0.15f))))
     }
 }
 
-/** Level of the filtered signal, with a white mark at the noise gate; green above it. */
+/** Level of the filtered signal, with a mark at the noise gate; in the beat colour above it. */
 @Composable
 private fun LevelMeter(levelDb: Double?, gateDb: Double) {
     fun fraction(db: Double) = ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).coerceIn(0.0, 1.0).toFloat()
     val track = MaterialTheme.colorScheme.surfaceVariant
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val mark = MaterialTheme.colorScheme.onSurface
+    val beat = ChartTheme.palette.color(CurveRole.BEAT)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Level", style = MaterialTheme.typography.labelSmall, color = muted)
         Canvas(Modifier.weight(1f).height(8.dp).padding(horizontal = 12.dp)) {
             drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
             if (levelDb != null && levelDb.isFinite()) {
                 drawRoundRect(
-                    if (levelDb < gateDb) muted else BEAT_COLOR,
+                    if (levelDb < gateDb) muted else beat,
                     size = size.copy(width = size.width * fraction(levelDb)),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
                 )
@@ -336,6 +336,7 @@ private fun BeatCircle(pulse: Int, active: Boolean, label: String, modifier: Mod
         flash.snapTo(1f)
         flash.animateTo(0f, tween(250))
     }
+    val beat = ChartTheme.palette.color(CurveRole.BEAT)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter = minOf(maxWidth, maxHeight, 320.dp)
         Box(
@@ -343,15 +344,15 @@ private fun BeatCircle(pulse: Int, active: Boolean, label: String, modifier: Mod
                 .size(diameter)
                 .scale(1f + 0.04f * flash.value)
                 .aspectRatio(1f)
-                .background(BEAT_COLOR.copy(alpha = 0.08f + 0.3f * flash.value), CircleShape)
-                .border(3.dp, BEAT_COLOR.copy(alpha = if (active) 1f else 0.4f), CircleShape),
+                .background(beat.copy(alpha = 0.08f + 0.3f * flash.value), CircleShape)
+                .border(3.dp, beat.copy(alpha = if (active) 1f else 0.4f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 icon?.invoke()
                 Text(
                     label,
-                    color = BEAT_COLOR,
+                    color = beat,
                     letterSpacing = 4.sp,
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.titleMedium,
@@ -473,7 +474,7 @@ private fun TempoFilterDialog(initial: TempoSettings, onApply: (TempoSettings) -
                     onValueChange = { s = s.copy(noiseGateDb = it.roundToInt().toDouble()) },
                     valueRange = TempoSettings.NOISE_GATE_MIN.toFloat()..TempoSettings.NOISE_GATE_MAX.toFloat(),
                 )
-                Hint("Sounds quieter than this are ignored. Raise it in noisy rooms; the white mark on the level meter shows it.")
+                Hint("Sounds quieter than this are ignored. Raise it in noisy rooms; the line on the level meter shows it.")
                 TextButton(onClick = { s = TempoSettings() }) { Text("Reset to defaults") }
             }
         },

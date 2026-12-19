@@ -25,6 +25,7 @@ import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqDesigner
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.settings.AppSettings
+import de.flkaiser.paanalyzer.settings.Appearance
 import de.flkaiser.paanalyzer.settings.SettingsForm
 import de.flkaiser.paanalyzer.ui.AppActions
 import de.flkaiser.paanalyzer.ui.Comparison
@@ -170,6 +171,7 @@ class ScreenshotTest {
         override fun importFiles(uris: List<Uri>) {}
         override fun reanalyze(analysis: AnalysisSettings) {}
         override fun updateEqSettings(settings: EqSettings) {}
+        override fun updateAppearance(appearance: Appearance) {}
         override fun exportCurrent(): ExportData? = null
     }
 

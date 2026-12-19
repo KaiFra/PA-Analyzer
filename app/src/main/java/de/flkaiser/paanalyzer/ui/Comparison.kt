@@ -11,17 +11,8 @@ class Comparison(val id: String, val name: String, val result: MeasurementResult
 object Compare {
     const val MAX = 6
 
-    /** Distinct from the curve colours of the current measurement. */
-    val COLORS = listOf(
-        Color(0xFF00897B),
-        Color(0xFFF4511E),
-        Color(0xFF5E35B1),
-        Color(0xFFC0CA33),
-        Color(0xFF6D4C41),
-        Color(0xFF039BE5),
-    )
-
-    fun color(c: Comparison): Color = COLORS[c.colorIndex % COLORS.size]
+    /** The measurement's slot colour, distinct from the open measurement's blue fundamental and red THD. */
+    fun color(c: Comparison, palette: ChartPalette): Color = palette.comparison(c.colorIndex)
 
     fun fundamentalId(c: Comparison) = "cmp:${c.id}:${Curves.FUNDAMENTAL}"
     fun thdId(c: Comparison) = "cmp:${c.id}:${Curves.THD}"
