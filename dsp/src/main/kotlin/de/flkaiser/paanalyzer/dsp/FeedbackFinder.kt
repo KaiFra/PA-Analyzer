@@ -67,7 +67,15 @@ data class RingingFrequency(
  * Music also has sustained narrow tones, so it works best with an open microphone and no
  * programme, raising the gain step by step.
  */
-class FeedbackFinder(val settings: FeedbackSettings = FeedbackSettings()) {
+class FeedbackFinder(settings: FeedbackSettings = FeedbackSettings()) {
+
+    /** Can be changed while running; what was found is kept. */
+    var settings: FeedbackSettings = settings
+        set(value) {
+            val errors = value.validate()
+            require(errors.isEmpty()) { errors.first() }
+            field = value
+        }
 
     init {
         val errors = settings.validate()
