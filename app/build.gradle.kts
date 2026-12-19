@@ -14,11 +14,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "de.flkaiser.paanalyzer"
+        applicationId = "de.flkaiser.audioanalyzer"
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.4.1"
+        versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "0.5.0"
 
         // Only 64-bit ARM is targeted. The app currently has no native code, so this
         // keeps any native library a future dependency brings in to arm64-v8a.
