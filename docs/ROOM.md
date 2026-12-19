@@ -15,8 +15,8 @@ The room map shows how a PA covers a room: walk through the audience area, measu
 
 ## Measuring
 
-1. Connect the PA as for a normal measurement (Bluetooth output, see the README) and set the level on the **Measure** page first.
-2. Open **Room map** (from the Measure page).
+1. Connect the PA as for a normal measurement (Bluetooth output, see the README) and set the level with the Frequency response tool first.
+2. Open the **Room map** tile on the welcome page.
 3. Choose how the app knows where you are:
    - **Camera** (default where supported): Google Play Services for AR (ARCore) follows the phone with the camera and the motion sensors. Hold the phone upright with the camera facing into the room and walk slowly. The blue dot and wedge show where you are and where the camera looks; the small camera image shows what the tracking sees.
    - **Tap on map**: tap your position on the grid (1 square = 1 m). Works on every phone.
@@ -27,7 +27,7 @@ Every room is saved automatically after each point. Tap the room's name to open 
 
 ### Alignment
 
-Camera positions are relative to where tracking started. If tracking is restarted (wrench → **Restart tracking**, a new app start, or after opening a saved room), the map and the camera no longer agree. Stand on a measured point, tap it and choose **I'm standing here**: the first point shifts the map, a second point a few metres away also fixes the rotation.
+Camera positions are relative to where tracking started. If tracking is restarted (gear → **Restart tracking**, a new app start, or after opening a saved room), the map and the camera no longer agree. Stand on a measured point, tap it and choose **I'm standing here**: the first point shifts the map, a second point a few metres away also fixes the rotation.
 
 Tracking needs light and some visual detail. Plain walls, darkness and fast movement interrupt it; the status line says what to do. Like any visual odometry it drifts a little over long walks (typically a few percent of the distance), so align again on a known point after long walks.
 
@@ -63,6 +63,6 @@ All signal processing lives in the `:dsp` module and is tested on the JVM: expon
 ## Limitations
 
 - Phone microphones: reverberation times and clarity are ratios within one measurement, so they don't need a calibrated microphone. Absolute levels do; differences between spots measured with the same phone and settings are fine.
-- Reverberation times need dynamic range: 35-45 dB between the decay's start and the background noise. In a noisy room raise the PA, or use a longer or louder sweep (wrench → Sweep). Values that can't be evaluated show as "–".
+- Reverberation times need dynamic range: 35-45 dB between the decay's start and the background noise. In a noisy room raise the PA, or use a longer or louder sweep (gear → Sweep). Values that can't be evaluated show as "–".
 - Very short reverberation (< 0.1 s) and the 63 Hz band in small rooms are at the limit of octave filters (the filter's own ringing).
 - Camera tracking works best in lit rooms with some structure. The positions are good enough for a coverage map (a few tens of centimetres), not for surveying.

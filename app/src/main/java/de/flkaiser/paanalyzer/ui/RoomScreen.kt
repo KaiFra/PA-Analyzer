@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -87,6 +86,7 @@ import java.util.Locale
  * and clarity as a heatmap on the floor plan. The position comes from camera tracking or a tap.
  *
  * @param app the app state, for the sweep settings, devices and microphone calibration
+ * @param showSettings the room settings dialog is open (opened from the gear in the top bar)
  * @param cameraPreview the live camera image that drives the tracking (a placeholder in screenshot tests)
  */
 @Composable
@@ -95,11 +95,12 @@ fun RoomScreen(
     actions: RoomActions,
     app: UiState,
     landscape: Boolean,
+    showSettings: Boolean,
+    onShowSettings: (Boolean) -> Unit,
     cameraPreview: @Composable (Modifier) -> Unit,
 ) {
     val context = LocalContext.current
     val tracking by actions.tracking.collectAsStateWithLifecycle()
-    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSurveys by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<RoomPoint?>(null) }
 
@@ -173,7 +174,7 @@ fun RoomScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Header(state, onSurveys = { showSurveys = true }, onSettings = { showSettings = true }, onShare = { shareMeasurement(context, actions.exportSurvey()) })
+        Header(state, onSurveys = { showSurveys = true }, onShare = { shareMeasurement(context, actions.exportSurvey()) })
         if (landscape) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 plan(Modifier.weight(1f).fillMaxHeight())
@@ -185,7 +186,7 @@ fun RoomScreen(
         }
     }
 
-    if (showSettings) RoomSettingsDialog(state, actions, app) { showSettings = false }
+    if (showSettings) RoomSettingsDialog(state, actions, app) { onShowSettings(false) }
     if (showSurveys) SurveysDialog(state, actions) { showSurveys = false }
     renaming?.let { point ->
         TextDialog("Rename point", point.label, onConfirm = { actions.renamePoint(point.id, it); renaming = null }, onDismiss = { renaming = null })
@@ -275,7 +276,7 @@ private fun displayRotation(context: android.content.Context): Int =
     else @Suppress("DEPRECATION") (context.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
 
 @Composable
-private fun Header(state: RoomUiState, onSurveys: () -> Unit, onSettings: () -> Unit, onShare: () -> Unit) {
+private fun Header(state: RoomUiState, onSurveys: () -> Unit, onShare: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             TextButton(onClick = onSurveys, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
@@ -285,7 +286,6 @@ private fun Header(state: RoomUiState, onSurveys: () -> Unit, onSettings: () -> 
         val n = state.survey.points.size
         Text(if (n == 1) "1 point" else "$n points", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         IconButton(onClick = onShare, enabled = n > 0) { Icon(Icons.Filled.Share, contentDescription = "Share as CSV") }
-        IconButton(onClick = onSettings) { Icon(Icons.Filled.Build, contentDescription = "Room settings") }
     }
 }
 
@@ -423,7 +423,7 @@ private fun MeasureControls(state: RoomUiState, actions: RoomActions, settingsVa
         Button(onClick = onMeasure, enabled = settingsValid, contentPadding = padding, modifier = Modifier.weight(1.2f)) { Text("Measure here", maxLines = 1) }
     }
     if (!settingsValid) {
-        Text("Fix the sweep settings on the Settings page first.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Text("Fix the sweep settings of the Frequency response tool first.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -482,7 +482,7 @@ fun RoomSettingsDialog(state: RoomUiState, actions: RoomActions, app: UiState, o
                 )
                 Text(
                     "Reverberation times need a decay of 35-45 dB above the background noise: in a loud or large room, use a longer or louder sweep. " +
-                        "The silence after the sweep is at least 3 s so the room can decay. Output, input and microphone calibration are the ones from Settings.",
+                        "The silence after the sweep is at least 3 s so the room can decay. The other sweep settings come from the Frequency response tool, output, input and microphone calibration from the global Settings.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

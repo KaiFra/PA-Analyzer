@@ -143,6 +143,14 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun home() = capture("home", dark = false) { AppScaffold(state(Page.HOME), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun sweepSettings() = capture("sweep-settings", dark = false) { AppScaffold(state(Page.SWEEP_SETTINGS), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun settings() = capture("settings", dark = false) { AppScaffold(state(Page.SETTINGS), NoActions) }
 
     private fun roomState(quantity: RoomQuantity, band: BandSelection = BandSelection.Overall, selected: Int? = null) = RoomUiState(
@@ -154,7 +162,9 @@ class ScreenshotTest {
     )
 
     private fun roomApp(room: RoomUiState, landscape: Boolean = false): @Composable () -> Unit = {
-        AppScaffold(state(Page.ROOM), NoActions) { RoomScreen(room, NoRoomActions, state(Page.ROOM), landscape, cameraPreview = { CameraPlaceholder(it) }) }
+        AppScaffold(state(Page.ROOM), NoActions) { _, _, _ ->
+            RoomScreen(room, NoRoomActions, state(Page.ROOM), landscape, showSettings = false, onShowSettings = {}, cameraPreview = { CameraPlaceholder(it) })
+        }
     }
 
     @Test

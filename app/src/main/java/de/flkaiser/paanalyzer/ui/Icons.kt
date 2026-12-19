@@ -91,3 +91,77 @@ val PauseIcon: ImageVector = ImageVector.Builder(
         moveTo(14f, 5f); lineTo(18f, 5f); lineTo(18f, 19f); lineTo(14f, 19f); close()
     }
 }.build()
+
+/** A pulse line, for the BPM counter. */
+val BpmIcon: ImageVector = ImageVector.Builder(
+    name = "Bpm",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2.2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(2f, 12f); lineTo(7f, 12f); lineTo(9.5f, 5f); lineTo(14f, 19f); lineTo(16.5f, 12f); lineTo(22f, 12f)
+    }
+}.build()
+
+/** A left arrow, for going back to the welcome page. */
+val BackIcon: ImageVector = ImageVector.Builder(
+    name = "Back",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2.2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(20f, 12f); lineTo(4f, 12f)
+        moveTo(10f, 5f); lineTo(3.5f, 12f); lineTo(10f, 19f)
+    }
+}.build()
+
+/** A floor plan with a location pin, for the room map tool. */
+val RoomIcon: ImageVector = ImageVector.Builder(
+    name = "Room",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    // Room outline with a door gap at the bottom right.
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(14f, 21f)
+        lineTo(3f, 21f)
+        lineTo(3f, 3f)
+        lineTo(21f, 3f)
+        lineTo(21f, 15f)
+    }
+    // Pin.
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(12f, 17f)
+        curveTo(12f, 17f, 7.5f, 12.6f, 7.5f, 10f)
+        arcTo(4.5f, 4.5f, 0f, false, true, 16.5f, 10f)
+        curveTo(16.5f, 12.6f, 12f, 17f, 12f, 17f)
+        close()
+    }
+    path(fill = SolidColor(Color.White)) {
+        moveTo(12f, 8.3f)
+        arcTo(1.7f, 1.7f, 0f, true, true, 12f, 11.7f)
+        arcTo(1.7f, 1.7f, 0f, true, true, 12f, 8.3f)
+        close()
+    }
+}.build()

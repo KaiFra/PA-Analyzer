@@ -75,8 +75,40 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
             "Microphone processing: ${state.micSource}. Phone microphones are not calibrated; compare measurements " +
                 "made with the same phone and position, or use a USB measurement microphone.",
         )
-        Calibration(state.calibration, enabled, onLoad = { calibrationLauncher.launch(arrayOf("*/*")) }, onClear = viewModel::clearCalibration)
         Choice("Bluetooth channel", OutputChannel.entries, form.channel, { it.label }, enabled) { update(form.copy(channel = it)) }
+
+        Section("Microphone")
+        Calibration(state.calibration, enabled, onLoad = { calibrationLauncher.launch(arrayOf("*/*")) }, onClear = viewModel::clearCalibration)
+
+        Hint("Settings of a single tool (sweep, EQ target, analyzer, tempo filters) are behind the gear inside that tool.")
+
+        Section("About")
+        About()
+    }
+}
+
+/** Settings of the frequency response tool: the sweep and its repetitions. Devices are global. */
+@Composable
+fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
+    val form = state.form
+    val enabled = !state.busy
+    val update = viewModel::updateForm
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for (error in state.formErrors) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Output: ${state.selectedOutput?.label ?: "none"}", style = MaterialTheme.typography.bodyMedium)
+                Text("Input: ${state.selectedInput?.label ?: "none"}", style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { viewModel.selectPage(Page.SETTINGS) }, enabled = enabled) { Text("Change devices") }
+            }
+        }
 
         Section("Sweep")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -103,9 +135,6 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
         Hint("Smoothing, IR window, harmonics and rub & buzz order are set with the wrench on the Results page, after a measurement.")
 
         OutlinedButton(onClick = viewModel::resetSettings, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Reset to defaults") }
-
-        Section("About")
-        About()
     }
 }
 

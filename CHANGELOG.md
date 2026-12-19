@@ -5,12 +5,14 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 ## [0.5.0] - unreleased
 
 ### Added
-- **BPM counter** on the Live page (switch Spectrum / BPM), ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
+- **BPM counter** as its own tool, ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
 - **Room map**: measure at several spots in a room and see level, reverberation time (RT60 from T30/T20, EDT), clarity (C80, C50) and definition (D50) as a heatmap on a floor plan, overall or per octave band (63 Hz-8 kHz). The position comes from camera tracking (Google Play Services for AR, optional) or from a tap on the map; a saved room can be aligned again by standing on measured points.
 - Room modes: low-frequency peaks of the averaged response are listed, and the map shows the level at a mode's frequency (standing waves).
 - Rooms are saved automatically and can be shared as CSV. See [docs/ROOM.md](docs/ROOM.md).
 
 ### Changed
+- **Welcome page instead of the bottom bar**: the app opens on one tile per tool, grouped into *Tune the PA* (Frequency response) and *Live* (Spectrum, BPM counter). Back returns there. Each tool has a top bar with back, title and a gear for its own settings; Sweep, Results and EQ are tabs of the frequency response tool.
+- **Settings split**: the gear on the welcome page holds only global settings (devices, Bluetooth channel, mic calibration, about). Sweep settings moved to the frequency response tool; analyzer settings and tempo filters open from the gear of Spectrum and BPM counter.
 - The app is now called **Audio Analyzer**, with the new application ID `de.flkaiser.audioanalyzer`. It installs as a new app next to PA Analyzer; measurements and settings of PA Analyzer are not taken over (export them as CSV/WAV and import them).
 
 ## [0.4.1] – 2026-10-22

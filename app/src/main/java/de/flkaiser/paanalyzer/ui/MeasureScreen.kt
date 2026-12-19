@@ -74,7 +74,7 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    TextButton(onClick = { viewModel.selectPage(Page.SETTINGS) }, enabled = !state.busy) { Text("Change in Settings") }
+                    TextButton(onClick = { viewModel.selectPage(Page.SWEEP_SETTINGS) }, enabled = !state.busy) { Text("Change settings") }
                 }
             }
 
@@ -105,10 +105,6 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                 if (state.formErrors.isNotEmpty()) {
                     Text("Fix the settings first: ${state.formErrors.first()}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-            }
-
-            OutlinedButton(onClick = { viewModel.selectPage(Page.ROOM) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Room map: level and reverberation across the room")
             }
 
             if (permissionDenied) {
