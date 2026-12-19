@@ -29,6 +29,11 @@ import de.flkaiser.paanalyzer.dsp.MicCalibration
 import de.flkaiser.paanalyzer.dsp.PositionAverage
 import de.flkaiser.paanalyzer.dsp.LiveSettings
 import de.flkaiser.paanalyzer.dsp.LiveSpectrumAnalyzer
+import de.flkaiser.paanalyzer.dsp.TempoDetector
+import de.flkaiser.paanalyzer.dsp.TempoSettings
+import de.flkaiser.paanalyzer.dsp.TempoSmoother
+import de.flkaiser.paanalyzer.live.BpmFrame
+import de.flkaiser.paanalyzer.live.LiveInput
 import de.flkaiser.paanalyzer.audio.AudioException
 import de.flkaiser.paanalyzer.live.LiveFrame
 import de.flkaiser.paanalyzer.live.LiveSource
@@ -86,8 +91,18 @@ data class CurrentMeasurement(
     val curves: List<Curve> by lazy { Curves.build(result) }
 }
 
+/** What the live page shows: the spectrum analyzer or the tempo (BPM) counter. */
+enum class LiveMode(val label: String) { SPECTRUM("Spectrum"), BPM("BPM") }
+
+/** How the BPM counter gets the tempo: detected from the audio, or tapped along by the user. */
+enum class BpmMethod(val label: String) { LISTEN("Listen"), TAP("Tap") }
+
 /** State of the live analyzer page (the spectra themselves come through [AppActions.liveFrames]). */
 data class LiveUiState(
+    val mode: LiveMode = LiveMode.SPECTRUM,
+    val bpmMethod: BpmMethod = BpmMethod.LISTEN,
+    /** Filters, tempo range and noise gate of the BPM detection. */
+    val tempo: TempoSettings = TempoSettings(),
     val settings: LiveSettings = LiveSettings(),
     val source: LiveSource = LiveSource.MICROPHONE,
     /** Android microphone source (processing) for the live analyzer. */
@@ -151,6 +166,9 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             eqSettings = store.loadEq(),
             calibration = calibrationStore.load(),
             live = LiveUiState(
+                mode = store.loadLiveMode(),
+                bpmMethod = store.loadBpmMethod(),
+                tempo = store.loadTempoSettings(),
                 settings = store.loadLiveSettings(),
                 source = store.loadLiveSource(),
                 micSource = store.loadLiveMicSource().takeIf { it in engine.micSources } ?: MicSource.AUTO,
@@ -469,6 +487,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _liveFrames = MutableStateFlow<LiveFrame?>(null)
     override val liveFrames: StateFlow<LiveFrame?> = _liveFrames.asStateFlow()
+    private val _bpmFrames = MutableStateFlow<BpmFrame?>(null)
+    override val bpmFrames: StateFlow<BpmFrame?> = _bpmFrames.asStateFlow()
     private var liveVisible = false
     private var liveJob: Job? = null
     private var liveStop: Job? = null
@@ -503,6 +523,32 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         store.saveLive(settings, _state.value.live.source, _state.value.live.micSource)
         // Averaging and peak hold apply on the fly; everything else needs a new analyzer.
         if (old.copy(averaging = settings.averaging, peakHold = settings.peakHold) != settings) restartLive()
+    }
+
+    override fun selectLiveMode(mode: LiveMode) {
+        if (mode == _state.value.live.mode) return
+        _state.update { it.copy(live = it.live.copy(mode = mode)) }
+        saveTempo()
+        restartLive()
+    }
+
+    override fun selectBpmMethod(method: BpmMethod) {
+        if (method == _state.value.live.bpmMethod) return
+        _state.update { it.copy(live = it.live.copy(bpmMethod = method)) }
+        saveTempo()
+        // Tapping needs no audio: the input is released while the tap pad is shown.
+        restartLive()
+    }
+
+    override fun updateTempoSettings(settings: TempoSettings) {
+        _state.update { it.copy(live = it.live.copy(tempo = settings.normalized())) }
+        saveTempo()
+        // The running detector picks the new settings up itself (see runTempo).
+    }
+
+    private fun saveTempo() {
+        val live = _state.value.live
+        store.saveTempo(live.tempo, live.mode, live.bpmMethod)
     }
 
     private fun restartLive() {
@@ -584,6 +630,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         val s = _state.value
         if (!liveVisible || s.page != Page.LIVE || s.live.paused || s.busy || liveJob?.isActive == true) return
         val live = s.live
+        if (live.mode == LiveMode.BPM && live.bpmMethod == BpmMethod.TAP) return
         val projection = PlaybackCapture.projection.value
         // Phone audio waits for the user to allow the capture (the page shows a button for it).
         if (live.source == LiveSource.PHONE && projection == null) return
@@ -593,7 +640,12 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         liveJob = viewModelScope.launch {
             _state.update { it.copy(live = it.live.copy(running = true, error = null)) }
             try {
-                withContext(Dispatchers.IO) { runLive(live.settings, live.source, input, projection, calibration, history) }
+                withContext(Dispatchers.IO) {
+                    when (live.mode) {
+                        LiveMode.SPECTRUM -> runLive(live.settings, live.source, input, projection, calibration, history)
+                        LiveMode.BPM -> runTempo(live.settings.sampleRate, live.source, input, projection)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -613,15 +665,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         history: WaterfallHistory,
     ) {
         val analyzer = LiveSpectrumAnalyzer(settings, calibration)
-        val audio = when (source) {
-            LiveSource.MICROPHONE -> engine.openLiveMic(settings.sampleRate, input, _state.value.live.micSource)
-            LiveSource.PHONE -> if (projection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                engine.openPlaybackCapture(projection, settings.sampleRate)
-            } else {
-                throw AudioException("Capturing phone audio needs Android 10 or newer.")
-            }
-        }
-        audio.use {
+        openLiveInput(settings.sampleRate, source, input, projection).use {
             val buffer = FloatArray(settings.sampleRate / 100)
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -633,6 +677,66 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 val spectrum = analyzer.process(buffer, 0, n) ?: continue
                 history.add(spectrum)
                 _liveFrames.value = LiveFrame(spectrum, history, settings, source, calibration?.name)
+            }
+        }
+    }
+
+    private fun openLiveInput(sampleRate: Int, source: LiveSource, input: AudioDeviceInfo?, projection: MediaProjection?): LiveInput = when (source) {
+        LiveSource.MICROPHONE -> engine.openLiveMic(sampleRate, input, _state.value.live.micSource)
+        LiveSource.PHONE -> if (projection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            engine.openPlaybackCapture(projection, sampleRate)
+        } else {
+            throw AudioException("Capturing phone audio needs Android 10 or newer.")
+        }
+    }
+
+    /** The BPM counter's listen mode: onset envelope and autocorrelation, an estimate twice a second. */
+    private suspend fun runTempo(sampleRate: Int, source: LiveSource, input: AudioDeviceInfo?, projection: MediaProjection?) {
+        val detector = TempoDetector(sampleRate.toDouble(), _state.value.live.tempo)
+        val smoother = TempoSmoother()
+        val framesPerEstimate = (TEMPO_UPDATE_SECONDS * detector.envelopeRate).toInt()
+        val graphFrames = (TEMPO_GRAPH_SECONDS * detector.envelopeRate).toInt()
+        var nextEstimate = framesPerEstimate
+        var bpm: Double? = null
+        var confidence = 0.0
+        var beats = _bpmFrames.value?.beats ?: 0
+        _bpmFrames.value = null
+        openLiveInput(sampleRate, source, input, projection).use {
+            val buffer = FloatArray(sampleRate / 100)
+            var block = 0
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = it.read(buffer)
+                val wanted = _state.value.live.tempo
+                if (wanted != detector.settings) {
+                    detector.settings = wanted
+                    if (detector.framesProcessed == 0) {
+                        // A new filter restarts the analysis.
+                        smoother.reset()
+                        bpm = null
+                        confidence = 0.0
+                        nextEstimate = framesPerEstimate
+                    }
+                }
+                beats += detector.addSamples(buffer, 0, n)
+                if (detector.framesProcessed >= nextEstimate) {
+                    val estimate = detector.estimate()
+                    confidence = estimate?.confidence ?: 0.0
+                    bpm = smoother.add(estimate)
+                    nextEstimate = detector.framesProcessed + framesPerEstimate
+                }
+                // The level and the graph update about 20 times a second.
+                if (++block % 5 == 0) {
+                    _bpmFrames.value = BpmFrame(
+                        bpm = bpm,
+                        confidence = confidence,
+                        warmUp = detector.warmUp,
+                        levelDb = detector.levelDb,
+                        envelope = detector.recentEnvelope(graphFrames),
+                        beats = beats,
+                        source = source,
+                    )
+                }
             }
         }
     }
@@ -687,5 +791,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
 }
 
 private const val LIVE_STOP_DELAY_MS = 600L
+private const val TEMPO_UPDATE_SECONDS = 0.5
+private const val TEMPO_GRAPH_SECONDS = 2.0
 
 private fun AudioDeviceInfo.toOption() = DeviceOption(id = id, type = type, name = productName?.toString().orEmpty().ifBlank { "Device $id" })

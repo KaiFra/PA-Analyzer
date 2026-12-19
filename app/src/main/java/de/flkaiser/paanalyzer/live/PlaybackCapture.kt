@@ -136,7 +136,7 @@ class PlaybackCaptureService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_live)
             .setContentTitle("Analysing phone audio")
-            .setContentText("The live analyzer shows the spectrum of what this phone plays.")
+            .setContentText("The live page analyses what this phone plays.")
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)

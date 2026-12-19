@@ -281,7 +281,7 @@ class EqDesignerTest {
     fun exportsReadableAndApoText() {
         val s = design(response(EqFilter(FilterType.PEAK, 250.0, 6.0, 3.0)), EqSettings(minHz = 20.0, maxHz = 20_000.0))
         val text = EqExport.toText(s, "Main PA")
-        assertTrue(text.startsWith("PA Analyzer – EQ suggestion for “Main PA”"))
+        assertTrue(text.startsWith("Audio Analyzer – EQ suggestion for “Main PA”"))
         assertTrue(Regex("Filter 1: ON PK Fc \\d+ Hz Gain -\\d+\\.\\d dB Q \\d+\\.\\d+").containsMatchIn(text), text.replace('–', '-'))
         assertEquals(" 1  Peak           250 Hz     -6.0 dB  Q 3.00 (0.48 oct)", EqExport.line(1, EqFilter(FilterType.PEAK, 250.0, -6.0, 3.0)))
     }
