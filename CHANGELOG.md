@@ -5,6 +5,14 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 ## [0.5.0] - unreleased
 
 ### Added
+- **Sub/top alignment**: one sweep on each stereo channel, suggested delay and polarity around the crossover, chart of the sum before and after.
+- **Max level test**: sweeps at rising levels, stops at compression or distortion.
+- **Feedback finder**: detects ringing frequencies and suggests notch filters.
+- **Sound level meter** with A/C weighting, Fast/Slow, LAeq, LCpeak, 30-minute blocks and CSV log after DIN 15905-5, with level calibration.
+- **Live transfer function**: phone audio against microphone with automatic delay, magnitude, phase and coherence.
+- **1/3-octave and octave bars** in the live spectrum.
+- **Send EQ to the mixer** (X32/M32, X Air) over OSC, and a **PDF report** of a measurement, from the EQ tab.
+- docs/ALGORITHMS.md describes the methods.
 - **BPM counter** as its own tool, ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
 
 ### Changed
