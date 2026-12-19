@@ -7,7 +7,7 @@ object EqExport {
 
     fun toText(suggestion: EqSuggestion, measurementName: String): String = buildString {
         val s = suggestion.settings
-        appendLine("PA Analyzer – EQ suggestion for “$measurementName”")
+        appendLine("Audio Analyzer – EQ suggestion for “$measurementName”")
         appendLine(
             "Target: ${s.targetLabel}, corrected ${EqDesigner.formatHz(suggestion.correctedFromHz)} – " +
                 "${EqDesigner.formatHz(suggestion.correctedToHz)}, deviation ±${fmt(suggestion.rmsBeforeDb, 1)} dB → " +
