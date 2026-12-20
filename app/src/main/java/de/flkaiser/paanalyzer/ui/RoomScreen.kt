@@ -149,6 +149,7 @@ fun RoomScreen(
                 onTapFloor = { if (state.source == PositionSource.MANUAL) actions.placeManually(it) else actions.selectPoint(null) },
                 onTapPoint = { actions.selectPoint(if (state.selectedPointId == it) null else it) },
                 modifier = Modifier.fillMaxSize(),
+                scale = state.quantity.colorScale(),
             )
             if (state.survey.points.isEmpty()) {
                 EmptyHint(state.source, Modifier.align(Alignment.Center).padding(24.dp))
@@ -330,7 +331,7 @@ private fun Legend(state: RoomUiState, map: RoomMap) {
         val range = map.range
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(range?.let { RoomPresentation.format(state.quantity, it.start) } ?: "", style = MaterialTheme.typography.labelSmall)
-            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(HeatColors.brush))
+            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(state.quantity.colorScale().brush))
             Text(range?.let { RoomPresentation.format(state.quantity, it.endInclusive) } ?: "", style = MaterialTheme.typography.labelSmall)
         }
         val band = when (val b = state.band) {

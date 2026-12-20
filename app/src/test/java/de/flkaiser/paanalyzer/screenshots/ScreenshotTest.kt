@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import de.flkaiser.paanalyzer.dsp.BandSelection
@@ -196,22 +195,22 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun roomLevel() = capture("room-level", dark = false, roomApp(roomState(RoomQuantity.LEVEL)))
+    fun roomLevel() = captureLightAndDark("room-level", roomApp(roomState(RoomQuantity.LEVEL)))
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun roomReverberation() = capture("room-rt60", dark = true, roomApp(roomState(RoomQuantity.RT60, selected = 11)))
+    fun roomReverberation() = captureLightAndDark("room-rt60", roomApp(roomState(RoomQuantity.RT60, selected = 11)))
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun roomMode() {
         val mode = DemoRoom.survey.modes().first()
-        capture("room-mode", dark = false, roomApp(roomState(RoomQuantity.LEVEL, BandSelection.Tone(mode.frequencyHz))))
+        captureLightAndDark("room-mode", roomApp(roomState(RoomQuantity.LEVEL, BandSelection.Tone(mode.frequencyHz))))
     }
 
     @Test
     @Config(qualifiers = "w860dp-h400dp-land-xhdpi")
-    fun roomLandscape() = capture("room-landscape", dark = true, roomApp(roomState(RoomQuantity.C80), landscape = true))
+    fun roomLandscape() = captureLightAndDark("room-landscape", roomApp(roomState(RoomQuantity.C80), landscape = true))
 
     private fun capture(name: String, dark: Boolean, content: @Composable () -> Unit) {
         val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }

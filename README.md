@@ -133,7 +133,7 @@ Open the **Room map** tile on the welcome page, walk through the audience area a
 
 <p>
   <img src="docs/screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
-  <img src="docs/screenshots/room-rt60.png" width="200" alt="Room map: reverberation time">
+  <img src="docs/screenshots/room-rt60-dark.png" width="200" alt="Room map: reverberation time">
   <img src="docs/screenshots/room-mode.png" width="200" alt="Room map: a room mode">
 </p>
 

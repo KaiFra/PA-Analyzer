@@ -8,7 +8,9 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
@@ -147,16 +149,34 @@ internal val HARMONIC_COLORS = listOf(GOLD, AQUA, ORANGE, CYAN, GREEN, BROWN, IN
  */
 internal val COMPARISON_COLORS = listOf(OLIVE, AQUA, ORANGE, GOLD, BROWN, PINK)
 
-/** Colour scales for values on a map or over time (heatmaps, waterfall). */
-object ColorScales {
-    /** Levels in dB: "inferno", dark = quiet, pale yellow = loud. Used by the live waterfall ([de.flkaiser.paanalyzer.live.ColorMap]). */
-    val LEVEL: List<Color> = de.flkaiser.paanalyzer.live.ColorMap.STOPS.map { Color(it) }
+/** A sequential colour scale from low (0) to high (1). */
+@Immutable
+class ColorScale(val stops: List<Color>) {
+    /** Colour for [t] in 0..1 (clamped). */
+    fun at(t: Double): Color {
+        val x = t.coerceIn(0.0, 1.0) * (stops.size - 1)
+        val i = x.toInt().coerceAtMost(stops.size - 2)
+        return lerp(stops[i], stops[i + 1], (x - i).toFloat())
+    }
 
-    /** Times (reverberation time RT60, decay) and other non-level quantities: "viridis", violet = short, yellow = long. */
-    val TIME: List<Color> = listOf(
-        0xFF440154, 0xFF482878, 0xFF3E4A89, 0xFF31688E, 0xFF26828E,
-        0xFF1F9E89, 0xFF35B779, 0xFF6DCD59, 0xFFB4DE2C, 0xFFFDE725,
-    ).map { Color(it) }
+    val brush: Brush get() = Brush.horizontalGradient(stops)
+}
+
+/**
+ * Colour scales for values on a map or over time. One quantity, one scale: a level looks the
+ * same in the live waterfall and on the room map.
+ */
+object ColorScales {
+    /** Levels in dB: "inferno", dark = quiet, pale yellow = loud. Live waterfall ([de.flkaiser.paanalyzer.live.ColorMap]) and level maps. */
+    val LEVEL = ColorScale(de.flkaiser.paanalyzer.live.ColorMap.STOPS.map { Color(it) })
+
+    /** Times (RT60, EDT) and other values that aren't a level (clarity, definition): "viridis", violet = low, yellow = high. */
+    val TIME = ColorScale(
+        listOf(
+            0xFF440154, 0xFF482878, 0xFF3E4A89, 0xFF31688E, 0xFF26828E,
+            0xFF1F9E89, 0xFF35B779, 0xFF6DCD59, 0xFFB4DE2C, 0xFFFDE725,
+        ).map { Color(it) },
+    )
 }
 
 /** Chart colours resolved for one theme. Get it with [ChartTheme.palette] inside the UI, or [Light] for print (PDF). */

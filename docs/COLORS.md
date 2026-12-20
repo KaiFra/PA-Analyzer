@@ -67,7 +67,10 @@ text in both themes.
 - **Levels** (live waterfall): *inferno*, dark = quiet, pale yellow = loud.
 - **Times** (reverberation time) and other non-level values on a map: *viridis*.
 
-Both are in `ColorScales`; a map of levels uses the same scale as the waterfall.
+Both are in `ColorScales`; a map of levels uses the same scale as the waterfall. On the room map
+the level uses *inferno*, reverberation time, EDT, C80, C50 and D50 use *viridis*. Measured spots
+are filled with their value's colour, the phone's position is drawn in the text colour; both have a
+ring in the background colour, so they stay visible on every colour of the map.
 
 ## Theme
 
