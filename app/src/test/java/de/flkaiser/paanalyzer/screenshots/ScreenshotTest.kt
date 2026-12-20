@@ -134,15 +134,23 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun home() = captureLightAndDark("home") { AppScaffold(state(Page.HOME), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun sweepSettings() = captureLightAndDark("sweep-settings") { AppScaffold(state(Page.SWEEP_SETTINGS), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun settings() = captureLightAndDark("settings") { AppScaffold(state(Page.SETTINGS), NoActions) }
 
-    /** The theme switch and the key of curve colours (Settings → Appearance). */
+    /** Settings → Appearance: the theme switch and which colour means what. */
     @Test
-    @Config(qualifiers = "w400dp-h400dp-xhdpi")
+    @Config(qualifiers = "w400dp-h420dp-xhdpi")
     fun appearance() = captureLightAndDark("appearance") {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppearanceSettings(Appearance(ThemeMode.DARK), onChange = {})
+                AppearanceSettings(Appearance(ThemeMode.SYSTEM), onChange = {})
             }
         }
     }

@@ -29,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -52,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,43 +90,31 @@ private val TABULAR = TextStyle(fontFeatureSettings = "tnum")
 /** Lowest level of the level meter, in dBFS. */
 private const val METER_FLOOR_DB = -90.0
 
-/** Switch between the two tools of the live page. */
-@Composable
-internal fun LiveModeSwitch(mode: LiveMode, onSelect: (LiveMode) -> Unit, modifier: Modifier = Modifier) {
-    SingleChoiceSegmentedButtonRow(modifier) {
-        LiveMode.entries.forEachIndexed { i, m ->
-            SegmentedButton(
-                selected = mode == m,
-                onClick = { onSelect(m) },
-                shape = SegmentedButtonDefaults.itemShape(i, LiveMode.entries.size),
-                icon = {},
-                label = { Text(m.label, maxLines = 1) },
-            )
-        }
-    }
-}
-
 /**
  * The BPM counter, a mode of the live page: the tempo detected from the microphone or the phone's
  * audio (listen), or tapped along with the music (tap).
  */
 @Composable
-internal fun BpmScreen(state: UiState, viewModel: AppActions, landscape: Boolean, onPhoneAudio: () -> Unit) {
+internal fun BpmScreen(
+    state: UiState,
+    viewModel: AppActions,
+    landscape: Boolean,
+    onPhoneAudio: () -> Unit,
+    showFilters: Boolean,
+    onShowFilters: (Boolean) -> Unit,
+) {
     val live = state.live
-    var showFilters by rememberSaveable { mutableStateOf(false) }
     val tracker = remember { TapTracker() }
     var taps by remember { mutableIntStateOf(0) } // changes on every tap, so the readouts recompose
     val tapCount = taps
 
     val header: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            // Portrait: Spectrum | BPM sit in the bottom bar.
-            if (landscape) LiveModeSwitch(live.mode, viewModel::selectLiveMode, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             if (live.bpmMethod == BpmMethod.LISTEN) {
                 IconButton(onClick = { viewModel.pauseLive(!live.paused) }) {
                     if (live.paused) Icon(Icons.Filled.PlayArrow, contentDescription = "Resume") else Icon(PauseIcon, contentDescription = "Pause")
                 }
-                IconButton(onClick = { showFilters = true }) { Icon(Icons.Filled.Build, contentDescription = "Tempo filters") }
             } else {
                 IconButton(onClick = { tracker.reset(); taps++ }, enabled = tapCount >= 0 && tracker.taps > 0) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Reset taps")
@@ -151,7 +137,7 @@ internal fun BpmScreen(state: UiState, viewModel: AppActions, landscape: Boolean
     val info: @Composable () -> Unit
     val pad: @Composable (Modifier) -> Unit
     if (live.bpmMethod == BpmMethod.LISTEN) {
-        info = { ListenInfo(state, frame, viewModel, onPhoneAudio, onFilters = { showFilters = true }) }
+        info = { ListenInfo(state, frame, viewModel, onPhoneAudio, onFilters = { onShowFilters(true) }) }
         pad = { m -> BeatCircle(pulse = frame.value?.beats ?: 0, active = live.running, label = "LISTEN", modifier = m) }
     } else {
         info = { TapInfo(tracker, tapCount) }
@@ -182,9 +168,9 @@ internal fun BpmScreen(state: UiState, viewModel: AppActions, landscape: Boolean
             initial = live.tempo,
             onApply = {
                 viewModel.updateTempoSettings(it)
-                showFilters = false
+                onShowFilters(false)
             },
-            onDismiss = { showFilters = false },
+            onDismiss = { onShowFilters(false) },
         )
     }
 }

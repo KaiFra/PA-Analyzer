@@ -119,9 +119,10 @@ internal val HARMONIC_COLORS = listOf(GOLD, AQUA, ORANGE, CYAN, GREEN, BROWN, IN
 /**
  * Saved measurements drawn on top of the open one (measurement B, C, …). The open measurement keeps
  * the colours of its curves (blue fundamental, red THD); a compared one draws its fundamental solid
- * and its THD dashed in its slot colour. Slot 1 is the most distinct from blue and red.
+ * and its THD dashed in its slot colour. Slot 1 is far from blue and red and from the harmonics
+ * usually shown (H2…H5).
  */
-internal val COMPARISON_COLORS = listOf(AQUA, ORANGE, GOLD, BROWN, OLIVE, PINK)
+internal val COMPARISON_COLORS = listOf(OLIVE, AQUA, ORANGE, GOLD, BROWN, PINK)
 
 /** Colour scales for values on a map or over time (heatmaps, waterfall). */
 object ColorScales {

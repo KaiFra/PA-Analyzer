@@ -68,7 +68,8 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-enum class Page { MEASURE, RESULTS, EQ, LIVE, SETTINGS }
+/** Screens of the app. [HOME] is the welcome page with the tool tiles; back goes there from every tool. */
+enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS }
 
 sealed interface Phase {
     data object Idle : Phase
@@ -118,7 +119,7 @@ data class LiveUiState(
 )
 
 data class UiState(
-    val page: Page = Page.MEASURE,
+    val page: Page = Page.HOME,
     val form: SettingsForm,
     val formErrors: List<String> = emptyList(),
     val outputs: List<DeviceOption> = emptyList(),
