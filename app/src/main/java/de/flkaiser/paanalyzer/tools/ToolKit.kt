@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import de.flkaiser.paanalyzer.audio.AudioEngine
 import de.flkaiser.paanalyzer.audio.DeviceOption
+import de.flkaiser.paanalyzer.ui.InfoButton
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -107,8 +109,11 @@ fun ReadoutCard(label: String, value: String, modifier: Modifier = Modifier, uni
 
 /** A heading inside a settings page. */
 @Composable
-fun SettingsHeading(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+fun SettingsHeading(text: String, help: WikiTopic? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (help == null) 12.dp else 4.dp, bottom = if (help == null) 4.dp else 0.dp)) {
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (help != null) InfoButton(help)
+    }
 }
 
 /** Slider with its label and the value shown on the right. */

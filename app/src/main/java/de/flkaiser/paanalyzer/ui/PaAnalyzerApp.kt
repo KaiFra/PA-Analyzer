@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 
 /** The pages of the frequency response tool, shown as its tabs. */
 private val FREQUENCY_RESPONSE = listOf(Page.MEASURE to "Sweep", Page.RESULTS to "Results", Page.EQ to "EQ")
@@ -58,8 +60,29 @@ internal fun backTarget(page: Page, settingsOpenedFrom: Page, lastMeasurePage: P
     else -> Page.HOME
 }
 
-/** Title, tabs and settings action of the bar above a page. */
-private class Chrome(val title: String, val tabs: List<ToolTab> = emptyList(), val settingsLabel: String? = null, val onSettings: (() -> Unit)? = null)
+/** Title, tabs, settings action and wiki article ([help]) of the bar above a page. */
+private class Chrome(
+    val title: String,
+    val tabs: List<ToolTab> = emptyList(),
+    val settingsLabel: String? = null,
+    val onSettings: (() -> Unit)? = null,
+    val help: WikiTopic? = null,
+)
+
+/** The wiki article that explains what [page] shows. */
+internal fun helpTopic(page: Page, liveMode: LiveMode): WikiTopic? = when (page) {
+    Page.MEASURE, Page.SWEEP_SETTINGS -> WikiTopic.SWEEP
+    Page.RESULTS -> WikiTopic.RESULTS
+    Page.EQ -> WikiTopic.EQ_SUGGESTION
+    Page.LIVE -> if (liveMode == LiveMode.BPM) WikiTopic.BPM else WikiTopic.LIVE_SPECTRUM
+    Page.SPL -> WikiTopic.SOUND_LEVEL
+    Page.ALIGN -> WikiTopic.TIME_ALIGNMENT
+    Page.FEEDBACK -> WikiTopic.FEEDBACK
+    Page.MAX_LEVEL -> WikiTopic.MAX_LEVEL
+    Page.TRANSFER -> WikiTopic.TRANSFER_FUNCTION
+    Page.ROOM -> WikiTopic.ROOM_MAP
+    Page.HOME, Page.SETTINGS, Page.WIKI -> null
+}
 
 @Composable
 fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel(), roomViewModel: RoomViewModel = viewModel()) {
@@ -75,9 +98,12 @@ fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel(), roomViewModel: 
 /** Content of the room map tool: (landscape, settings dialog open, open or close the dialog). */
 typealias RoomContent = @Composable (landscape: Boolean, settingsOpen: Boolean, onSettingsOpen: (Boolean) -> Unit) -> Unit
 
-/** The whole UI for a given state; separated from the ViewModel so it can be rendered in screenshot tests. */
+/**
+ * The whole UI for a given state; separated from the ViewModel so it can be rendered in screenshot tests.
+ * [initialWikiPath] opens the wiki at an article (see [WikiStack]) when the page is [Page.WIKI].
+ */
 @Composable
-fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, _, _ -> }) {
+fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String = "", room: RoomContent = { _, _, _ -> }) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val snackbar = remember { SnackbarHostState() }
@@ -105,14 +131,34 @@ fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, 
     // Tools with their own ViewModel show their settings in place of the tool; back closes them.
     var toolSettingsOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(page) { toolSettingsOpen = false }
-    val back = backTarget(page, settingsOpenedFrom, lastMeasurePage)
-    val onBack: () -> Unit = { if (toolSettingsOpen) toolSettingsOpen = false else back?.let(viewModel::selectPage) }
+    // The wiki keeps its own back stack (see WikiStack) and returns to the page it was opened from.
+    var wikiPath by rememberSaveable { mutableStateOf(initialWikiPath) }
+    var wikiReturn by rememberSaveable { mutableStateOf(Page.HOME) }
+    val openWiki: (WikiTopic?) -> Unit = { topic ->
+        val id = topic?.id ?: WikiStack.CONTENTS
+        if (page == Page.WIKI) {
+            wikiPath = WikiStack.push(wikiPath, id)
+        } else {
+            wikiReturn = page
+            wikiPath = id
+            viewModel.selectPage(Page.WIKI)
+        }
+    }
+    val back = if (page == Page.WIKI) wikiReturn else backTarget(page, settingsOpenedFrom, lastMeasurePage)
+    val onBack: () -> Unit = {
+        when {
+            toolSettingsOpen -> toolSettingsOpen = false
+            page == Page.WIKI && WikiStack.depth(wikiPath) > 1 -> wikiPath = WikiStack.pop(wikiPath)
+            else -> back?.let(viewModel::selectPage)
+        }
+    }
     BackHandler(enabled = back != null || toolSettingsOpen, onBack = onBack)
 
     // The live tools keep their settings in a dialog, opened from the gear in the top bar.
     var liveSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var roomSettingsOpen by rememberSaveable { mutableStateOf(false) }
 
+    val help = helpTopic(page, state.live.mode)
     val chrome: Chrome? = when (page) {
         Page.HOME -> null
         Page.MEASURE, Page.RESULTS, Page.EQ -> Chrome(
@@ -120,36 +166,45 @@ fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, 
             tabs = FREQUENCY_RESPONSE.map { (p, label) -> ToolTab(label, page == p) { viewModel.selectPage(p) } },
             settingsLabel = "Frequency response settings",
             onSettings = { viewModel.selectPage(Page.SWEEP_SETTINGS) },
+            help = help,
         )
         Page.LIVE -> if (state.live.mode == LiveMode.BPM) {
-            Chrome("BPM counter", settingsLabel = "Tempo filters", onSettings = { liveSettingsOpen = true })
+            Chrome("BPM counter", settingsLabel = "Tempo filters", onSettings = { liveSettingsOpen = true }, help = help)
         } else {
-            Chrome("Spectrum", settingsLabel = "Analyzer settings", onSettings = { liveSettingsOpen = true })
+            Chrome("Spectrum", settingsLabel = "Analyzer settings", onSettings = { liveSettingsOpen = true }, help = help)
         }
         Page.SETTINGS -> Chrome("Settings")
-        Page.SWEEP_SETTINGS -> Chrome("Frequency response settings")
+        Page.SWEEP_SETTINGS -> Chrome("Frequency response settings", help = help)
         Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> {
             val title = TOOL_PAGES.getValue(page)
-            if (toolSettingsOpen) Chrome("$title settings") else Chrome(title, settingsLabel = "$title settings", onSettings = { toolSettingsOpen = true })
+            if (toolSettingsOpen) {
+                Chrome("$title settings", help = help)
+            } else {
+                Chrome(title, settingsLabel = "$title settings", onSettings = { toolSettingsOpen = true }, help = help)
+            }
         }
-        Page.ROOM -> Chrome("Room map", settingsLabel = "Room map settings", onSettings = { roomSettingsOpen = true })
+        Page.ROOM -> Chrome("Room map", settingsLabel = "Room map settings", onSettings = { roomSettingsOpen = true }, help = help)
+        Page.WIKI -> Chrome("Wiki")
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { chrome?.let { TopChrome(it, landscape, onBack) } },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (page) {
-                Page.HOME -> HomeScreen(state, viewModel)
-                Page.MEASURE -> MeasureScreen(state, viewModel)
-                Page.RESULTS -> ResultsScreen(state, viewModel, landscape)
-                Page.EQ -> EqScreen(state, viewModel, landscape)
-                Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
-                Page.SETTINGS -> SettingsScreen(state, viewModel)
-                Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
-                Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, toolSettingsOpen)
-                Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
+    CompositionLocalProvider(LocalWikiOpener provides openWiki) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = { chrome?.let { TopChrome(it, landscape, onBack) } },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when (page) {
+                    Page.HOME -> HomeScreen(state, viewModel)
+                    Page.MEASURE -> MeasureScreen(state, viewModel)
+                    Page.RESULTS -> ResultsScreen(state, viewModel, landscape)
+                    Page.EQ -> EqScreen(state, viewModel, landscape)
+                    Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
+                    Page.SETTINGS -> SettingsScreen(state, viewModel)
+                    Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
+                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, toolSettingsOpen)
+                    Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
+                    Page.WIKI -> WikiScreen(wikiPath.ifEmpty { WikiStack.CONTENTS }) { id -> wikiPath = WikiStack.push(wikiPath, id) }
+                }
             }
         }
     }
@@ -173,6 +228,12 @@ private fun TopChrome(chrome: Chrome, landscape: Boolean, onBack: () -> Unit) {
                 modifier = if (inlineTabs) Modifier.padding(start = 4.dp).widthIn(max = 200.dp) else Modifier.weight(1f).padding(start = 4.dp),
             )
             if (inlineTabs) ToolTabs(chrome.tabs, Modifier.weight(1f))
+            chrome.help?.let { topic ->
+                val openWiki = LocalWikiOpener.current
+                IconButton(onClick = { openWiki(topic) }) {
+                    Icon(HelpIcon, contentDescription = "Explanation", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             chrome.onSettings?.let { open ->
                 IconButton(onClick = open) {
                     Icon(Icons.Filled.Settings, contentDescription = chrome.settingsLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -55,6 +55,7 @@ import de.flkaiser.paanalyzer.tools.shareFile
 import de.flkaiser.paanalyzer.ui.ChartTheme
 import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.Status
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -198,12 +199,12 @@ fun SplSettingsContent(state: SplUiState, actions: SplActions, modifier: Modifie
     val s = state.settings
     var reference by remember { mutableStateOf("94.0") }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        SettingsHeading("Meter")
+        SettingsHeading("Meter", help = WikiTopic.SOUND_LEVEL)
         ChoiceChips("Time weighting", TimeWeighting.entries, s.timeWeighting, { "${it.label} (${(it.tauSec * 1000).toInt()} ms)" }) {
             actions.updateSettings(s.copy(timeWeighting = it))
         }
 
-        SettingsHeading("Calibration")
+        SettingsHeading("Calibration", help = WikiTopic.SOUND_LEVEL)
         Text(
             if (s.calibration.calibrated) "Calibrated: full scale = %.1f dB SPL".format(s.calibration.offsetDb)
             else "Not calibrated (full scale assumed at %.0f dB SPL)".format(LevelCalibration.DEFAULT_OFFSET_DB),
@@ -234,7 +235,7 @@ fun SplSettingsContent(state: SplUiState, actions: SplActions, modifier: Modifie
         )
         TextButton(onClick = actions::resetCalibration) { Text("Reset calibration") }
 
-        SettingsHeading("DIN 15905-5 log")
+        SettingsHeading("DIN 15905-5 log", help = WikiTopic.DIN_15905)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Log levels while the meter runs", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Switch(checked = s.logging, onCheckedChange = { actions.updateSettings(s.copy(logging = it)) })

@@ -179,6 +179,22 @@ class ScreenshotTest {
         capture("$name-dark", dark = true, content)
     }
 
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun wiki() = captureLightAndDark("wiki") { AppScaffold(state(Page.WIKI), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun wikiArticle() = captureLightAndDark("wiki-article") {
+        AppScaffold(state(Page.WIKI), NoActions, initialWikiPath = "harmonic-distortion")
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun wikiSweep() = captureLightAndDark("wiki-sweep") {
+        AppScaffold(state(Page.WIKI), NoActions, initialWikiPath = "sweep")
+    }
+
     private fun roomState(quantity: RoomQuantity, band: BandSelection = BandSelection.Overall, selected: Int? = null) = RoomUiState(
         survey = DemoRoom.survey,
         surveyId = "room-1.csv",

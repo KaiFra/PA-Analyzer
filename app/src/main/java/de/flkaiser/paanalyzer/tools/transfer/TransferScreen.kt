@@ -36,6 +36,7 @@ import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.ui.FrequencyPlot
 import de.flkaiser.paanalyzer.ui.PlotSeries
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 
 /**
  * Live transfer function: play music on the phone (to the PA) and hold it towards the PA; the
@@ -129,7 +130,7 @@ fun TransferCharts(e: TransferEstimate, minCoherence: Double) {
 @Composable
 fun TransferSettingsContent(settings: TransferSettings, onChange: (TransferSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        SettingsHeading("Analysis")
+        SettingsHeading("Analysis", help = WikiTopic.TRANSFER_FUNCTION)
         ChoiceChips("FFT size", TransferSettings.FFT_SIZES, settings.fftSize, { "${it / 1024}k" }) { onChange(settings.copy(fftSize = it)) }
         Text(
             "%.1f Hz resolution, %.0f ms per block. Larger is finer in the bass but slower.".format(48_000.0 / settings.fftSize, settings.fftSize * 1000.0 / 48_000),

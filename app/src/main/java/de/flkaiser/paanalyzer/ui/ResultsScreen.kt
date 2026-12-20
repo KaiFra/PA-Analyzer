@@ -69,6 +69,7 @@ import de.flkaiser.paanalyzer.data.SavedEntry
 import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.Smoothing
 import de.flkaiser.paanalyzer.settings.SettingsForm
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.text.DateFormat
 import java.util.Date
 
@@ -488,9 +489,11 @@ private fun DetailsDialog(current: CurrentMeasurement, micSource: String, onDism
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes Bluetooth latency)".format(r.delayMs))
                 if (!r.inputPeakDbfs.isNaN()) Text("Input peak: %.1f dBFS".format(r.inputPeakDbfs))
-                if (!r.irSnrDb.isNaN()) Text("Impulse response signal-to-noise: %.0f dB".format(r.irSnrDb))
-                if (current.savedId == null) Text("Microphone processing: $micSource")
-                Text("Microphone calibration: ${r.calibration ?: "none"}")
+                if (!r.irSnrDb.isNaN()) {
+                    LabelWithInfo("Impulse response signal-to-noise: %.0f dB".format(r.irSnrDb), WikiTopic.MEASUREMENT_QUALITY, MaterialTheme.typography.bodyMedium, onDismiss)
+                }
+                if (current.savedId == null) LabelWithInfo("Microphone processing: $micSource", WikiTopic.MIC_PROCESSING, MaterialTheme.typography.bodyMedium, onDismiss)
+                LabelWithInfo("Microphone calibration: ${r.calibration ?: "none"}", WikiTopic.MIC_CALIBRATION, MaterialTheme.typography.bodyMedium, onDismiss)
                 for (w in r.warnings) Text("⚠ $w", color = MaterialTheme.colorScheme.error)
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 Text(
@@ -532,7 +535,7 @@ private fun AnalysisDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 } else {
-                    Text("Smoothing: ${smoothing.label}", style = MaterialTheme.typography.labelLarge)
+                    LabelWithInfo("Smoothing: ${smoothing.label}", WikiTopic.SMOOTHING, beforeOpen = onDismiss)
                     Slider(
                         value = SMOOTHING_STEPS.indexOf(smoothing).coerceAtLeast(0).toFloat(),
                         onValueChange = { smoothing = SMOOTHING_STEPS[it.roundToInt().coerceIn(0, SMOOTHING_STEPS.lastIndex)] },
@@ -545,16 +548,19 @@ private fun AnalysisDialog(
                         Text("1/3 octave", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(irWindow, { irWindow = it }, label = { Text("IR window") }, suffix = { Text("ms") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        trailingIcon = { InfoButton(WikiTopic.IR_WINDOW, beforeOpen = onDismiss) })
                     Text(
                         "A short IR window (e.g. 10 ms) removes room reflections but loses resolution below about 1 / window length.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(harmonics, { harmonics = it }, label = { Text("Harmonics up to") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        trailingIcon = { InfoButton(WikiTopic.HARMONIC_DISTORTION, beforeOpen = onDismiss) })
                     OutlinedTextField(order, { order = it }, label = { Text("Rub & buzz from order") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        trailingIcon = { InfoButton(WikiTopic.RUB_AND_BUZZ, beforeOpen = onDismiss) })
                     for (error in parsed.second) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { asDefault = !asDefault }) {
                         Checkbox(checked = asDefault, onCheckedChange = { asDefault = it })

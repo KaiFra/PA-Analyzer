@@ -77,6 +77,7 @@ import de.flkaiser.paanalyzer.room.ArCoreTracker
 import de.flkaiser.paanalyzer.room.CameraPreviewRenderer
 import de.flkaiser.paanalyzer.room.PositionSource
 import de.flkaiser.paanalyzer.room.TrackingStatus
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -339,7 +340,20 @@ private fun Legend(state: RoomUiState, map: RoomMap) {
             is BandSelection.Tone -> if (state.quantity == RoomQuantity.LEVEL) b.label else BandSelection.Octave(b.octave).label + " octave"
             is BandSelection.Octave -> b.label + " octave"
         }
-        Text("${state.quantity.description} ($band).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val topic = when (state.quantity) {
+            RoomQuantity.LEVEL -> if (state.band is BandSelection.Tone) WikiTopic.ROOM_MODES else WikiTopic.ROOM_MAP
+            RoomQuantity.RT60, RoomQuantity.EDT -> WikiTopic.REVERBERATION
+            RoomQuantity.C80, RoomQuantity.C50, RoomQuantity.D50 -> WikiTopic.CLARITY
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${state.quantity.description} ($band).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            InfoButton(topic)
+        }
     }
 }
 
