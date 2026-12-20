@@ -203,7 +203,7 @@ object ChartTheme {
 
 /** Legend key of a curve: a short line in its colour and pattern, used by every chart's chips and legend. */
 @Composable
-fun CurveSwatch(color: Color, dash: Dash = Dash.SOLID, modifier: Modifier = Modifier) {
+fun CurveSwatch(color: Color, modifier: Modifier = Modifier, dash: Dash = Dash.SOLID) {
     Canvas(modifier.size(width = 18.dp, height = 10.dp)) {
         val y = size.height / 2
         drawLine(
@@ -218,4 +218,4 @@ fun CurveSwatch(color: Color, dash: Dash = Dash.SOLID, modifier: Modifier = Modi
 }
 
 @Composable
-fun CurveSwatch(style: CurveStyle, modifier: Modifier = Modifier) = CurveSwatch(style.color, style.dash, modifier)
+fun CurveSwatch(style: CurveStyle, modifier: Modifier = Modifier) = CurveSwatch(style.color, modifier, style.dash)
