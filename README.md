@@ -17,6 +17,7 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 - **RTA bars**: the live spectrum in 1/3-octave or octave bands
 - **Send EQ to the mixer** (Behringer X32 / X Air over Wi-Fi) and a **PDF report**
 - **Rub & buzz**: energy far above the excitation frequency (default: above the 10th harmonic), RMS and peak, with a noise-floor reference, to find rattles, rubbing voice coils and loose parts
+- **Room map**: walk through the room and measure at several spots; the app tracks where you are with the camera and draws heatmaps of level, reverberation time (RT60, EDT), clarity (C80, C50, D50) and room modes
 
 <p>
   <img src="docs/screenshots/home.png" width="200" alt="Welcome page with the tools">
@@ -113,6 +114,18 @@ On the **EQ** tab, **Send to mixer** writes the suggested EQ to a Behringer **X3
 
 See [docs/ALGORITHMS.md](docs/ALGORITHMS.md) for how these tools measure.
 
+### Room map
+
+Open the **Room map** tile on the welcome page, walk through the audience area and press **Measure here** at 5-10 spots. The phone's position comes from the camera (Google Play Services for AR) or from a tap on the map. Each spot gets its level, reverberation time and clarity per octave band; the map interpolates between the spots and shows where it is too loud or too quiet, where the room is reverberant, and where the low-frequency modes build up or cancel.
+
+<p>
+  <img src="docs/screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
+  <img src="docs/screenshots/room-rt60.png" width="200" alt="Room map: reverberation time">
+  <img src="docs/screenshots/room-mode.png" width="200" alt="Room map: a room mode">
+</p>
+
+See [docs/ROOM.md](docs/ROOM.md) for how to measure, what the quantities mean and how they are computed (ISO 3382-1: Schroeder integration, Lundeby noise truncation, octave bands).
+
 ### Microphone calibration
 
 With a USB measurement microphone (e.g. miniDSP UMIK-1/UMIK-2), load its calibration file under **Settings → Microphone** (for a UMIK: the 90° file when the mic points up, the 0° file when it points at the speaker). Text files with frequency and dB per line are read (tab, space, comma or semicolon separated; phase columns and comment lines are ignored). The calibration is applied to new measurements and when analysing again: the fundamental is corrected by the mic's deviation, each harmonic by the difference between its excitation frequency and the frequency where it is heard. The measurement details show which calibration was used, and it is stored in the CSV.
@@ -159,6 +172,7 @@ Devices, Bluetooth channel and mic calibration are global (gear on the welcome p
 - **Sweep**: synchronized exponential sweep (Novak et al.). Because f₁·L is an integer, the impulse response of harmonic *k* appears exactly L·ln(k) before the linear one.
 - **Deconvolution**: regularized spectral division by the played sweep. The low band edge uses a causal Butterworth high-pass so no pre-ringing gets cut by the window.
 - **Harmonics**: each harmonic impulse response is windowed out and transformed; |H_k(k·f)| / |H₁(f)| is the k-th harmonic distortion at excitation frequency f.
+- **Room acoustics**: octave-band filtering of the impulse response, noise floor detection and truncation after Lundeby, Schroeder backward integration, line fits for EDT, T20 and T30 (ISO 3382-1); clarity from early and late energy; inverse distance weighting for the maps. Details in [docs/ROOM.md](docs/ROOM.md).
 - **Sub/top alignment**: delay and polarity for sub and tops from one stereo sweep sequence
 - **Max level test**: sweeps at rising levels until the PA compresses or distorts
 - **Feedback finder**: ring out monitors, with notch filters to set
@@ -168,12 +182,13 @@ Devices, Bluetooth channel and mic calibration are global (gear on the welcome p
 - **Send EQ to the mixer** (Behringer X32 / X Air over Wi-Fi) and a **PDF report**
 - **Rub & buzz**: a tracking high-pass. The recording is cut into ~85 ms frames; per frame everything above order × instantaneous sweep frequency is compared with the fundamental (RMS and peak), and the same measure applied to the silence before the sweep gives the noise floor.
 
-All signal processing lives in the pure-Kotlin `:dsp` module and is tested on the JVM against simulated systems (linear, low-pass, quadratic/cubic nonlinearity with known harmonic levels, a frequency-limited rattle, latency jitter between averages).
+All signal processing lives in the pure-Kotlin `:dsp` module and is tested on the JVM against simulated systems (linear, low-pass, quadratic/cubic nonlinearity with known harmonic levels, a frequency-limited rattle, latency jitter between averages, rooms with known reverberation time per band).
 
 ## Limitations
 
 - Phone microphones are not calibrated and usually roll off in the deep bass; compare measurements made with the same phone and position, or use a USB measurement mic with its calibration file. The app records with Android's *unprocessed* source when the phone supports it (no AGC/noise suppression); otherwise it falls back to *voice recognition*.
 - Levels are relative (dB re digital full scale), except in the sound level meter after calibration. A phone microphone is no class 1 meter: use the SPL readings as a guide, not as evidence.
+- Room map camera tracking needs a phone supported by Google Play Services for AR and a lit room with some visual detail; otherwise place the points by tapping.
 - Background noise counts as rub & buzz; check the noise-floor curve before blaming the speaker.
 
 ## Building
@@ -185,7 +200,9 @@ Requires JDK 17 and the Android SDK (compileSdk 36).
 ./gradlew :app:lintRelease :app:assembleRelease
 ```
 
-The app targets arm64-v8a only (`abiFilters`). It currently contains no native code, so the APK itself isn't ABI-specific; the filter keeps any native library a future dependency brings in to arm64, and CI checks that.
+The app targets arm64-v8a only (`abiFilters`): the only native code is ARCore's client library (for the room map's camera tracking), which is kept to arm64, and CI checks that.
+
+The room map uses [ARCore](https://developers.google.com/ar) (`com.google.ar:core`) as an optional dependency: the manifest marks it optional, so the app installs and runs on phones without it. Its use is subject to the [Google APIs Terms of Service](https://developers.google.com/terms) and the [ARCore Additional Terms of Service](https://developers.google.com/ar/develop/terms).
 
 ## CI
 

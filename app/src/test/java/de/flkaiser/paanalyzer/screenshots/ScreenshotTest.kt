@@ -36,6 +36,25 @@ import de.flkaiser.paanalyzer.ui.Curves
 import de.flkaiser.paanalyzer.ui.PaAnalyzerTheme
 import de.flkaiser.paanalyzer.ui.Page
 import de.flkaiser.paanalyzer.ui.UiState
+import android.app.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import de.flkaiser.paanalyzer.dsp.BandSelection
+import de.flkaiser.paanalyzer.dsp.FloorPosition
+import de.flkaiser.paanalyzer.dsp.RoomQuantity
+import de.flkaiser.paanalyzer.room.PositionSource
+import de.flkaiser.paanalyzer.room.TrackingStatus
+import de.flkaiser.paanalyzer.ui.RoomActions
+import de.flkaiser.paanalyzer.ui.RoomMeasureRequest
+import de.flkaiser.paanalyzer.ui.RoomScreen
+import de.flkaiser.paanalyzer.ui.RoomSweep
+import de.flkaiser.paanalyzer.ui.RoomUiState
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -134,11 +153,79 @@ class ScreenshotTest {
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun settings() = capture("settings", dark = false) { AppScaffold(state(Page.SETTINGS), NoActions) }
 
+    private fun roomState(quantity: RoomQuantity, band: BandSelection = BandSelection.Overall, selected: Int? = null) = RoomUiState(
+        survey = DemoRoom.survey,
+        surveyId = "room-1.csv",
+        quantity = quantity,
+        band = band,
+        selectedPointId = selected,
+    )
+
+    private fun roomApp(room: RoomUiState, landscape: Boolean = false): @Composable () -> Unit = {
+        AppScaffold(state(Page.ROOM), NoActions) { _, _, _ ->
+            RoomScreen(room, NoRoomActions, state(Page.ROOM), landscape, showSettings = false, onShowSettings = {}, cameraPreview = { CameraPlaceholder(it) })
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun roomLevel() = capture("room-level", dark = false, roomApp(roomState(RoomQuantity.LEVEL)))
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun roomReverberation() = capture("room-rt60", dark = true, roomApp(roomState(RoomQuantity.RT60, selected = 11)))
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun roomMode() {
+        val mode = DemoRoom.survey.modes().first()
+        capture("room-mode", dark = false, roomApp(roomState(RoomQuantity.LEVEL, BandSelection.Tone(mode.frequencyHz))))
+    }
+
+    @Test
+    @Config(qualifiers = "w860dp-h400dp-land-xhdpi")
+    fun roomLandscape() = capture("room-landscape", dark = true, roomApp(roomState(RoomQuantity.C80), landscape = true))
+
     private fun capture(name: String, dark: Boolean, content: @Composable () -> Unit) {
         val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
         captureRoboImage(File(dir, "$name.png").path) {
             PaAnalyzerTheme(dark = dark, dynamicColor = false) { content() }
         }
+    }
+
+    /** Stands in for the camera image, which needs a real camera. */
+    @Composable
+    private fun CameraPlaceholder(modifier: Modifier) {
+        Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFF3A3F47), Color(0xFF1C1F24)))), contentAlignment = Alignment.Center) {
+            Text("Camera", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+
+    private object NoRoomActions : RoomActions {
+        override val tracking: StateFlow<TrackingStatus> =
+            MutableStateFlow(TrackingStatus.Tracking(FloorPosition(1.6, 0.6), headingX = -0.45, headingY = -0.89))
+        override fun setPositionSource(source: PositionSource) {}
+        override fun resumeTracking(activity: Activity) {}
+        override fun pauseTracking() {}
+        override fun restartTracking() {}
+        override fun placeManually(position: FloorPosition) {}
+        override fun selectPoint(id: Int?) {}
+        override fun measure(request: RoomMeasureRequest) {}
+        override fun cancel() {}
+        override fun dismissError() {}
+        override fun markSpeaker() {}
+        override fun deletePoint(id: Int) {}
+        override fun renamePoint(id: Int, label: String) {}
+        override fun alignToPoint(id: Int) {}
+        override fun selectQuantity(quantity: RoomQuantity) {}
+        override fun selectBand(band: BandSelection) {}
+        override fun updateSweep(sweep: RoomSweep) {}
+        override fun newSurvey(name: String) {}
+        override fun openSurvey(id: String) {}
+        override fun renameSurvey(name: String) {}
+        override fun deleteSurvey(id: String) {}
+        override fun exportSurvey() = ExportData("", "", null)
+        override fun messageShown() {}
     }
 
     private object NoActions : AppActions {

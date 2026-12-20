@@ -128,3 +128,40 @@ val BackIcon: ImageVector = ImageVector.Builder(
         moveTo(10f, 5f); lineTo(3.5f, 12f); lineTo(10f, 19f)
     }
 }.build()
+
+/** A floor plan with a location pin, for the room map tool. */
+val RoomIcon: ImageVector = ImageVector.Builder(
+    name = "Room",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    // Room outline with a door gap at the bottom right.
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(14f, 21f)
+        lineTo(3f, 21f)
+        lineTo(3f, 3f)
+        lineTo(21f, 3f)
+        lineTo(21f, 15f)
+    }
+    // Pin.
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(12f, 17f)
+        curveTo(12f, 17f, 7.5f, 12.6f, 7.5f, 10f)
+        arcTo(4.5f, 4.5f, 0f, false, true, 16.5f, 10f)
+        curveTo(16.5f, 12.6f, 12f, 17f, 12f, 17f)
+        close()
+    }
+    path(fill = SolidColor(Color.White)) {
+        moveTo(12f, 8.3f)
+        arcTo(1.7f, 1.7f, 0f, true, true, 12f, 11.7f)
+        arcTo(1.7f, 1.7f, 0f, true, true, 12f, 8.3f)
+        close()
+    }
+}.build()

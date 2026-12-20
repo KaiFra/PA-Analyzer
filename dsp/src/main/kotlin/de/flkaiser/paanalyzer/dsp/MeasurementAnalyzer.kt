@@ -143,6 +143,21 @@ class PreparedMeasurement internal constructor(
         )
     }
 
+    /**
+     * The linear (fundamental) impulse response, starting [preMs] before its peak and
+     * ending where the harmonic responses, which wrap around to the end of the circular
+     * buffer, would begin. Used for room acoustics (reverberation time, clarity).
+     */
+    fun impulseResponse(preMs: Double = 5.0): ImpulseResponse {
+        val n = ir.size
+        val pre = (preMs / 1000.0 * fs).roundToInt()
+        val start = peak.roundToInt() - pre
+        // Harmonic k sits L·ln(k) before the peak, at most one sweep length: stop a little earlier.
+        val clean = (n - (sweep.durationSec + HARMONIC_GUARD_SEC) * fs).toInt() + pre
+        val length = clean.coerceIn(pre + 1, n)
+        return ImpulseResponse(DoubleArray(length) { ir[Math.floorMod(start + it, n)] }, settings.sampleRate, pre)
+    }
+
     private class ImpulseNoise(val rms: Double, val max: Double)
 
     /** Noise statistics of the impulse response between the linear response's tail and the wrapped harmonics. */
@@ -168,6 +183,7 @@ class PreparedMeasurement internal constructor(
         /** 1/6 octave: the 1/12-octave fade-out plus room for smoothing. */
         val HARMONIC_TOP_MARGIN = Math.pow(2.0, 1.0 / 6.0)
         const val NOISE_GUARD_SEC = 0.02
+        const val HARMONIC_GUARD_SEC = 0.05
         const val CLIP_LEVEL = 0.99f
         const val LOW_INPUT_DBFS = -60.0
         const val NO_SIGNAL_PROMINENCE_DB = 6.0
