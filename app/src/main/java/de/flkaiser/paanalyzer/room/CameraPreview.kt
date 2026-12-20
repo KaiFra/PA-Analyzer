@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.util.Log
 import android.view.Surface
 import com.google.ar.core.Coordinates2d
+import com.google.ar.core.Session
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -31,6 +32,8 @@ class CameraPreviewRenderer(
     private var rotation = Surface.ROTATION_0
     private var geometryDirty = true
     private var texCoordsReady = false
+    /** The session of the last frame; a new one (after restarting the tracking) needs the geometry again. */
+    private var lastSession: Session? = null
 
     private val quad: FloatBuffer = floatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
     private val texCoords: FloatBuffer = floatBuffer(FloatArray(8))
@@ -62,7 +65,16 @@ class CameraPreviewRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        val session = tracker.activeSession() ?: return
+        tracker.withSession { session -> drawFrame(session) }
+    }
+
+    /** Updates the session and draws the camera image; the tracker can't close the session meanwhile. */
+    private fun drawFrame(session: Session) {
+        if (session !== lastSession) {
+            lastSession = session
+            geometryDirty = true
+            texCoordsReady = false
+        }
         try {
             session.setCameraTextureName(textureId)
             val r = displayRotation()

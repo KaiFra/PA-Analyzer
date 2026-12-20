@@ -10,6 +10,7 @@ import de.flkaiser.paanalyzer.dsp.RoomQuantity
 import de.flkaiser.paanalyzer.dsp.RoomSurvey
 import de.flkaiser.paanalyzer.dsp.RoomSurveyFile
 import de.flkaiser.paanalyzer.room.PositionSource
+import de.flkaiser.paanalyzer.room.TrackingStatus
 import de.flkaiser.paanalyzer.screenshots.DemoRoom
 import de.flkaiser.paanalyzer.settings.AppSettings
 import de.flkaiser.paanalyzer.ui.RoomMeasureRequest
@@ -53,6 +54,14 @@ class RoomViewModelTest {
         assertIs<RoomPhase.Failed>(vm.state.value.phase)
         vm.setPositionSource(PositionSource.MANUAL)
         assertEquals(PositionSource.MANUAL, vm.state.value.source)
+    }
+
+    @Test
+    fun restartingTheTrackingBeforeItRanDoesNotCrash() {
+        val vm = viewModel(camera = true)
+        vm.restartTracking()
+        vm.restartTracking()
+        assertEquals(TrackingStatus.Off, vm.tracking.value)
     }
 
     @Test
