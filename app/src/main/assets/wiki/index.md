@@ -9,6 +9,7 @@ What every result of Audio Analyzer means, how the app computes it and the physi
 - [FFT, resolution and windows](fft-and-windows.md) - How a spectrum is computed and what limits it
 - [Signal-to-noise ratio and averaging](signal-to-noise.md) - Why louder and longer measurements are cleaner
 - [Impulse response and transfer function](impulse-response.md) - The two descriptions of a linear system
+- [Audio settings](audio-setup.md) - Output, input, sample rate and processing for all tools
 
 ## Frequency response
 

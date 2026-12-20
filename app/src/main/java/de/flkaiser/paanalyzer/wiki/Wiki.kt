@@ -13,6 +13,7 @@ enum class WikiTopic(val id: String) {
     FFT("fft-and-windows"),
     SIGNAL_TO_NOISE("signal-to-noise"),
     IMPULSE_RESPONSE("impulse-response"),
+    AUDIO_SETUP("audio-setup"),
 
     // Frequency response tool
     RESULTS("results"),

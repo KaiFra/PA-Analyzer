@@ -7,12 +7,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
 import de.flkaiser.paanalyzer.audio.AudioException
-import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.DelayEstimate
 import de.flkaiser.paanalyzer.dsp.LiveTransferFunction
 import de.flkaiser.paanalyzer.dsp.TransferEstimate
 import de.flkaiser.paanalyzer.live.PlaybackCapture
-import de.flkaiser.paanalyzer.tools.ToolDevices
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +66,17 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     val state: StateFlow<TransferUiState> = _state.asStateFlow()
     private var job: Job? = null
     private var visible = false
-    var devices = ToolDevices()
+    /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
+    var audio = AudioSetup()
+        set(value) {
+            val restart = value.recordingKey != field.recordingKey && job?.isActive == true
+            field = value
+            if (restart) {
+                job?.cancel()
+                job = null
+                PlaybackCapture.projection.value?.takeIf { visible }?.let { start(it) }
+            }
+        }
     private val lock = Any()
     private var tf: LiveTransferFunction? = null
     @Volatile private var delayRequested = true
@@ -121,12 +130,13 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     private fun start(projection: MediaProjection) {
         if (job?.isActive == true) return
         val s = _state.value.settings
-        val input = devices.input(engine)
+        val audio = audio
+        val input = audio.input(engine)
         delayRequested = true
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, error = null, estimate = null, delay = null) }
             try {
-                withContext(Dispatchers.IO) { run(projection, input, s) }
+                withContext(Dispatchers.IO) { run(projection, audio, input, s) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -137,22 +147,23 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun run(projection: MediaProjection, input: android.media.AudioDeviceInfo?, s: TransferSettings) {
+    private suspend fun run(projection: MediaProjection, audio: AudioSetup, input: android.media.AudioDeviceInfo?, s: TransferSettings) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw AudioException("Capturing phone audio needs Android 10 or newer.")
-        val transfer = LiveTransferFunction(SAMPLE_RATE, s.fftSize, s.averaging, s.smoothing)
+        val rate = audio.sampleRate
+        val transfer = LiveTransferFunction(rate, s.fftSize, s.averaging, s.smoothing)
         synchronized(lock) { tf = transfer }
-        engine.openPlaybackCapture(projection, SAMPLE_RATE).use { phone ->
-            engine.openLiveMic(SAMPLE_RATE, input, MicSource.AUTO).use { mic ->
+        engine.openPlaybackCapture(projection, rate).use { phone ->
+            engine.openLiveMic(rate, input, audio.micSource).use { mic ->
                 coroutineScope {
                     launch(Dispatchers.IO) {
-                        val buffer = FloatArray(SAMPLE_RATE / 100)
+                        val buffer = FloatArray(rate / 100)
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val n = phone.read(buffer)
                             synchronized(lock) { transfer.addReference(buffer, 0, n) }
                         }
                     }
-                    val buffer = FloatArray(SAMPLE_RATE / 100)
+                    val buffer = FloatArray(rate / 100)
                     var collected = 0
                     var lastUpdate = 0L
                     while (true) {
@@ -166,7 +177,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                             }
                             transfer.addMeasurement(buffer, 0, n)
                         }
-                        if (delayRequested && collected >= DELAY_AUDIO_SEC * SAMPLE_RATE) {
+                        if (delayRequested && collected >= DELAY_AUDIO_SEC * rate) {
                             _state.update { it.copy(searchingDelay = true) }
                             val found = synchronized(lock) { transfer.findDelay(DELAY_AUDIO_SEC - 1.0) }
                             if (found != null) {
@@ -192,7 +203,6 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
-        const val SAMPLE_RATE = 48_000
         const val DELAY_AUDIO_SEC = 4.0
         const val UPDATE_MS = 200L
     }

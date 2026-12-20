@@ -49,6 +49,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import de.flkaiser.paanalyzer.dsp.PreparedMeasurement
 import de.flkaiser.paanalyzer.dsp.WavFile
 import de.flkaiser.paanalyzer.settings.AppSettings
+import de.flkaiser.paanalyzer.settings.AudioSettings
+import de.flkaiser.paanalyzer.settings.LastSweep
+import de.flkaiser.paanalyzer.settings.LastSweepStore
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.settings.Appearance
 import de.flkaiser.paanalyzer.settings.SettingsForm
 import de.flkaiser.paanalyzer.settings.SettingsStore
@@ -110,10 +114,6 @@ data class LiveUiState(
     val tempo: TempoSettings = TempoSettings(),
     val settings: LiveSettings = LiveSettings(),
     val source: LiveSource = LiveSource.MICROPHONE,
-    /** Android microphone source (processing) for the live analyzer. */
-    val micSource: MicSource = MicSource.AUTO,
-    /** Sources the phone offers. */
-    val micSources: List<MicSource> = MicSource.entries,
     val paused: Boolean = false,
     val running: Boolean = false,
     val error: String? = null,
@@ -132,7 +132,14 @@ data class UiState(
     /** Media renderers found on the network (UPnP/DLNA), offered as outputs. */
     val networkRenderers: List<UpnpRenderer> = emptyList(),
     val networkSearching: Boolean = false,
+    /** Channel, sample rate and microphone processing: global, used by every tool. */
+    val audio: AudioSettings = AudioSettings(),
+    /** Microphone sources (processing) this phone offers. */
+    val micSources: List<MicSource> = MicSource.entries,
+    /** What [AudioSettings.micSource] means on this phone, e.g. "unprocessed". */
     val micSource: String = "",
+    /** The sweep a tool played last, offered to the others ("Copy settings from last run"). */
+    val lastSweep: LastSweep? = null,
     val phase: Phase = Phase.Idle,
     val current: CurrentMeasurement? = null,
     val library: List<SavedEntry> = emptyList(),
@@ -155,9 +162,17 @@ data class UiState(
     val appearance: Appearance = Appearance(),
 ) {
     val busy: Boolean get() = phase is Phase.Measuring || phase is Phase.Analyzing
+
+    /** Devices and audio settings as every tool gets them. */
+    val audioSetup: AudioSetup get() = AudioSetup(selectedOutput, selectedInput, audio.channel, audio.sampleRate, audio.micSource)
 }
 
 class MeasurementViewModel(application: Application) : AndroidViewModel(application), AppActions {
+
+    companion object {
+        /** Name of the frequency response tool, for "Copy settings from last run". */
+        const val TOOL = "Frequency response"
+    }
 
     private val engine = AudioEngine(application)
     private val discovery = UpnpDiscovery(application)
@@ -165,15 +180,19 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     private val store = SettingsStore(application)
     private val repository = MeasurementRepository(application)
     private val calibrationStore = CalibrationStore(application)
+    private val lastSweepStore = LastSweepStore.get(application)
     private var job: Job? = null
+    private val initialAudio = store.loadAudio().let { a -> a.copy(micSource = a.micSource.takeIf { it in engine.micSources } ?: MicSource.AUTO) }
 
     /** Deconvolved form of the current recording, so analysis changes don't redo the slow part. */
     private var prepared: PreparedMeasurement? = null
 
     private val _state = MutableStateFlow(
         UiState(
-            form = SettingsForm.from(store.load()),
-            micSource = engine.micSourceLabel,
+            form = SettingsForm.from(store.load()).copy(sampleRate = initialAudio.sampleRate),
+            audio = initialAudio,
+            micSources = engine.micSources,
+            micSource = engine.micSourceLabel(initialAudio.micSource),
             visibleCurves = store.loadCurves() ?: Curves.DEFAULT_VISIBLE,
             eqSettings = store.loadEq(),
             calibration = calibrationStore.load(),
@@ -182,10 +201,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 mode = store.loadLiveMode(),
                 bpmMethod = store.loadBpmMethod(),
                 tempo = store.loadTempoSettings(),
-                settings = store.loadLiveSettings(),
+                settings = store.loadLiveSettings().copy(sampleRate = initialAudio.sampleRate),
                 source = store.loadLiveSource(),
-                micSource = store.loadLiveMicSource().takeIf { it in engine.micSources } ?: MicSource.AUTO,
-                micSources = engine.micSources,
             ),
         ),
     )
@@ -202,6 +219,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         refreshDevices()
         searchNetwork()
         refreshLibrary()
+        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
         // Keep the EQ suggestion in step with the current measurement and the EQ settings.
         viewModelScope.launch {
             _state.map { it.current?.result to it.eqSettings }
@@ -254,14 +272,17 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             val outputs = DeviceSelection.visibleOutputs(engine.outputDevices().map { o -> o.toOption() }, it.networkRenderers)
             it.copy(
                 outputs = outputs,
-                selectedOutput = DeviceSelection.chooseOutput(outputs, it.selectedOutput?.id),
+                selectedOutput = DeviceSelection.chooseOutput(outputs, it.selectedOutput?.id, it.audio.outputKey),
                 inputs = inputs,
-                selectedInput = DeviceSelection.chooseInput(inputs, it.selectedInput?.id),
+                selectedInput = DeviceSelection.chooseInput(inputs, it.selectedInput?.id, it.audio.inputKey),
             )
         }
     }
 
-    override fun selectOutput(option: DeviceOption) = _state.update { it.copy(selectedOutput = option) }
+    override fun selectOutput(option: DeviceOption) {
+        _state.update { it.copy(selectedOutput = option) }
+        updateAudio(_state.value.audio.copy(outputKey = option.key))
+    }
 
     override fun searchNetwork() {
         if (discoveryJob?.isActive == true) return
@@ -277,7 +298,29 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    override fun selectInput(option: DeviceOption) = _state.update { it.copy(selectedInput = option) }
+    override fun selectInput(option: DeviceOption) {
+        val old = _state.value.audioSetup.recordingKey
+        _state.update { it.copy(selectedInput = option) }
+        updateAudio(_state.value.audio.copy(inputKey = option.key))
+        if (old != _state.value.audioSetup.recordingKey) restartLive()
+    }
+
+    override fun updateAudio(audio: AudioSettings) {
+        val before = _state.value
+        val micSource = audio.micSource.takeIf { it in engine.micSources } ?: MicSource.AUTO
+        val a = audio.copy(sampleRate = audio.sampleRate.takeIf { it in AudioSettings.SAMPLE_RATES } ?: before.audio.sampleRate, micSource = micSource)
+        _state.update {
+            it.copy(
+                audio = a,
+                micSource = engine.micSourceLabel(a.micSource),
+                live = it.live.copy(settings = it.live.settings.copy(sampleRate = a.sampleRate)),
+            )
+        }
+        store.saveAudio(a)
+        // The sweep's sample rate is the global one.
+        if (before.form.sampleRate != a.sampleRate) updateForm(_state.value.form.copy(sampleRate = a.sampleRate))
+        if (before.audio.sampleRate != a.sampleRate || before.audio.micSource != a.micSource) restartLive()
+    }
 
     override fun updateForm(form: SettingsForm) {
         val parsed = form.parse()
@@ -285,7 +328,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         parsed.settings?.let { store.save(it) }
     }
 
-    override fun resetSettings() = updateForm(SettingsForm.from(AppSettings()))
+    override fun resetSettings() = updateForm(SettingsForm.from(AppSettings()).copy(sampleRate = _state.value.audio.sampleRate))
 
     // ---- Measuring ----
 
@@ -297,8 +340,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             _state.update { it.copy(phase = Phase.Failed(parsed.errors.joinToString("\n"))) }
             return
         }
-        val output = _state.value.selectedOutput
-        val input = _state.value.selectedInput
+        val audio = _state.value.audioSetup
+        lastSweepStore.record(LastSweep.of(TOOL, appSettings.sweep))
         _state.update { it.copy(phase = Phase.Measuring(0.0)) }
         job = viewModelScope.launch {
             try {
@@ -309,9 +352,10 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                     signal = signal,
                     sampleRate = appSettings.sweep.sampleRate,
                     recordSamples = plan.recordSamples,
-                    channel = appSettings.channel,
-                    output = output,
-                    input = input,
+                    channel = audio.channel,
+                    output = audio.output,
+                    input = audio.input,
+                    micSource = audio.micSource,
                 ) { p -> _state.update { it.copy(phase = Phase.Measuring(p)) } }
                 _state.update { it.copy(phase = Phase.Analyzing(0.0)) }
                 val (preparedMeasurement, result) = withContext(Dispatchers.Default) {
@@ -368,6 +412,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 it.copy(current = current.copy(name = entry.name, savedId = entry.id), message = "Saved as “${entry.name}”")
             }
             refreshLibrary()
+        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
         }
     }
 
@@ -384,6 +429,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             s.copy(current = current ?: s.current)
         }
         refreshLibrary()
+        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun deleteSaved(id: String) = launchIo("Could not delete the measurement") {
@@ -396,6 +442,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             )
         }
         refreshLibrary()
+        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun averageSaved(ids: List<String>) = launchIo("Could not average the measurements") {
@@ -410,6 +457,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(message = "Averaged ${docs.size} positions (levels aligned at 200 Hz – 2 kHz): " + docs.joinToString(", ") { d -> d.name })
         }
         refreshLibrary()
+        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun compareSaved(ids: List<String>) = launchIo("Could not open the measurements to compare") {
@@ -454,6 +502,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         show(doc, entry.id, wav?.let { WavFile.read(it).samples })
         _state.update { it.copy(message = "Imported “${entry.name}”" + if (wav == null) " (without recording)" else "") }
         refreshLibrary()
+        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun reanalyze(analysis: AnalysisSettings) {
@@ -549,11 +598,13 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
 
     override fun resetLivePeaks() = resetPeaksRequested.set(true)
 
-    override fun updateLiveSettings(settings: LiveSettings) {
+    override fun updateLiveSettings(requested: LiveSettings) {
+        // The sample rate is global (see updateAudio).
+        val settings = requested.copy(sampleRate = _state.value.audio.sampleRate)
         if (settings.validate().isNotEmpty()) return
         val old = _state.value.live.settings
         _state.update { it.copy(live = it.live.copy(settings = settings)) }
-        store.saveLive(settings, _state.value.live.source, _state.value.live.micSource)
+        store.saveLive(settings, _state.value.live.source)
         // Averaging and peak hold apply on the fly; everything else needs a new analyzer.
         if (old.copy(averaging = settings.averaging, peakHold = settings.peakHold) != settings) restartLive()
     }
@@ -599,14 +650,6 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     @Suppress("unused") // Runs for the ViewModel's lifetime; declared after the state it uses.
     private val captureFollower = viewModelScope.launch { followPlaybackCapture() }
 
-    override fun selectMicSource(source: MicSource) {
-        if (source == _state.value.live.micSource) return
-        _state.update { it.copy(live = it.live.copy(micSource = source)) }
-        val live = _state.value.live
-        store.saveLive(live.settings, live.source, source)
-        if (live.source == LiveSource.MICROPHONE) restartLive()
-    }
-
     override fun selectLiveSource(source: LiveSource) {
         if (source == LiveSource.PHONE || _state.value.live.source == source) return
         setLiveSource(source)
@@ -626,7 +669,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun setLiveSource(source: LiveSource) {
         _state.update { it.copy(live = it.live.copy(source = source, error = null)) }
-        store.saveLive(_state.value.live.settings, source, _state.value.live.micSource)
+        store.saveLive(_state.value.live.settings, source)
     }
 
     private fun stopPhoneCapture() {
@@ -721,7 +764,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun openLiveInput(sampleRate: Int, source: LiveSource, input: AudioDeviceInfo?, projection: MediaProjection?): LiveInput = when (source) {
-        LiveSource.MICROPHONE -> engine.openLiveMic(sampleRate, input, _state.value.live.micSource)
+        LiveSource.MICROPHONE -> engine.openLiveMic(sampleRate, input, _state.value.audio.micSource)
         LiveSource.PHONE -> if (projection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             engine.openPlaybackCapture(projection, sampleRate)
         } else {

@@ -1,5 +1,6 @@
 package de.flkaiser.paanalyzer.ui
 
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,7 +64,7 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                     Text("Input: ${state.selectedInput?.label ?: "system default"}")
                     val f = state.form
                     Text(
-                        "Sweep ${f.startHz}–${f.endHz} Hz, ${f.durationSec} s at ${f.levelDbfs} dBFS" +
+                        "Sweep ${f.startHz}–${f.endHz} Hz, ${f.durationSec} s at ${f.levelDbfs} dBFS, ${AudioSetup.formatRate(f.sampleRate)}" +
                             if (f.averages != "1") ", ${f.averages}× averaged" else "",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

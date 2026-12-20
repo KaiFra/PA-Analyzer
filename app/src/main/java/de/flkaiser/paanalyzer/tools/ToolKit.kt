@@ -2,7 +2,6 @@ package de.flkaiser.paanalyzer.tools
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioDeviceInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,17 +22,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import de.flkaiser.paanalyzer.audio.AudioEngine
-import de.flkaiser.paanalyzer.audio.DeviceOption
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.ui.InfoButton
 import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.io.File
 import kotlin.math.roundToInt
-
-/** Output and input chosen in the global settings, handed to every tool. */
-data class ToolDevices(val output: DeviceOption? = null, val input: DeviceOption? = null) {
-    fun input(engine: AudioEngine): AudioDeviceInfo? = engine.inputDevice(input)
-}
 
 /** Small key-value store for the tools' settings (one preferences file shared by all tools). */
 class ToolPrefs(context: Context) {
@@ -153,6 +146,16 @@ fun <T> ChoiceChips(label: String?, options: List<T>, selected: T, text: (T) -> 
             for (o in options) FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(text(o)) })
         }
     }
+}
+
+/** Where a playing tool sends its signal (global settings), with a warning when it is not Bluetooth or the network. */
+@Composable
+fun OutputLine(audio: AudioSetup) {
+    Text(
+        "Plays on ${audio.output?.label ?: "the phone's default output"}, ${AudioSetup.formatRate(audio.sampleRate)}. Change it in Settings.",
+        style = MaterialTheme.typography.bodySmall,
+        color = if (audio.wirelessOutput) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+    )
 }
 
 /** Formats a level, "-" when there is none. */

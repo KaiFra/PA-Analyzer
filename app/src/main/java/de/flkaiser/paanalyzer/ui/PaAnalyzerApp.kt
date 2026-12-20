@@ -56,7 +56,8 @@ private val FREQUENCY_RESPONSE = listOf(Page.MEASURE to "Sweep", Page.RESULTS to
 internal fun backTarget(page: Page, settingsOpenedFrom: Page, lastMeasurePage: Page): Page? = when (page) {
     Page.HOME -> null
     Page.SWEEP_SETTINGS -> lastMeasurePage
-    Page.SETTINGS -> if (settingsOpenedFrom == Page.SWEEP_SETTINGS) Page.SWEEP_SETTINGS else Page.HOME
+    // Settings opened from a tool (its audio card) lead back to that tool.
+    Page.SETTINGS -> settingsOpenedFrom.takeIf { it != Page.HOME && it != Page.SETTINGS && it != Page.WIKI } ?: Page.HOME
     else -> Page.HOME
 }
 
@@ -123,14 +124,19 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
     var lastMeasurePage by rememberSaveable { mutableStateOf(Page.MEASURE) }
     var shownPage by rememberSaveable { mutableStateOf(page) }
     var settingsOpenedFrom by rememberSaveable { mutableStateOf(Page.HOME) }
-    LaunchedEffect(page) {
-        if (page in FREQUENCY_RESPONSE.map { it.first }) lastMeasurePage = page
-        if (page == Page.SETTINGS && shownPage != Page.SETTINGS) settingsOpenedFrom = shownPage
-        shownPage = page
-    }
     // Tools with their own ViewModel show their settings in place of the tool; back closes them.
     var toolSettingsOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(page) { toolSettingsOpen = false }
+    // The global settings were opened from a tool's settings: back reopens them.
+    var settingsFromToolSettings by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        if (page in FREQUENCY_RESPONSE.map { it.first }) lastMeasurePage = page
+        if (page == Page.SETTINGS && shownPage != Page.SETTINGS) {
+            settingsOpenedFrom = shownPage
+            settingsFromToolSettings = toolSettingsOpen
+        }
+        toolSettingsOpen = shownPage == Page.SETTINGS && page == settingsOpenedFrom && settingsFromToolSettings
+        shownPage = page
+    }
     // The wiki keeps its own back stack (see WikiStack) and returns to the page it was opened from.
     var wikiPath by rememberSaveable { mutableStateOf(initialWikiPath) }
     var wikiReturn by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -201,7 +207,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
                     Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
                     Page.SETTINGS -> SettingsScreen(state, viewModel)
                     Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
-                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, toolSettingsOpen)
+                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
                     Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
                     Page.WIKI -> WikiScreen(wikiPath.ifEmpty { WikiStack.CONTENTS }) { id -> wikiPath = WikiStack.push(wikiPath, id) }
                 }

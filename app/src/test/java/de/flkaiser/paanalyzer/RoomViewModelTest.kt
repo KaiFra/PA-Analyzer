@@ -3,6 +3,7 @@ package de.flkaiser.paanalyzer
 import android.app.Application
 import android.os.Looper
 import org.robolectric.RuntimeEnvironment
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.data.RoomRepository
 import de.flkaiser.paanalyzer.dsp.BandSelection
 import de.flkaiser.paanalyzer.dsp.FloorPosition
@@ -50,7 +51,7 @@ class RoomViewModelTest {
         val vm = viewModel(camera = true)
         assertEquals(PositionSource.CAMERA, vm.state.value.source)
         // Not tracking yet: measuring explains why instead of guessing a position.
-        vm.measure(RoomMeasureRequest(AppSettings(), null, null, null))
+        vm.measure(RoomMeasureRequest(AppSettings(), AudioSetup(), null))
         assertIs<RoomPhase.Failed>(vm.state.value.phase)
         vm.setPositionSource(PositionSource.MANUAL)
         assertEquals(PositionSource.MANUAL, vm.state.value.source)
@@ -76,7 +77,7 @@ class RoomViewModelTest {
     @Test
     fun measuringNeedsAPosition() {
         val vm = viewModel()
-        vm.measure(RoomMeasureRequest(AppSettings(), null, null, null))
+        vm.measure(RoomMeasureRequest(AppSettings(), AudioSetup(), null))
         val phase = vm.state.value.phase
         assertIs<RoomPhase.Failed>(phase)
         assertTrue("Tap your position" in phase.message)

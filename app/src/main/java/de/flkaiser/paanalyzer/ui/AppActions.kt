@@ -3,7 +3,6 @@ package de.flkaiser.paanalyzer.ui
 import android.content.Intent
 import android.net.Uri
 import de.flkaiser.paanalyzer.audio.DeviceOption
-import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.dsp.LiveSettings
@@ -13,6 +12,7 @@ import de.flkaiser.paanalyzer.live.LiveFrame
 import de.flkaiser.paanalyzer.live.LiveSource
 import kotlinx.coroutines.flow.StateFlow
 import de.flkaiser.paanalyzer.settings.Appearance
+import de.flkaiser.paanalyzer.settings.AudioSettings
 import de.flkaiser.paanalyzer.settings.SettingsForm
 
 /** Everything the screens can ask for. Implemented by [MeasurementViewModel]; screenshot tests use a no-op. */
@@ -23,6 +23,9 @@ interface AppActions {
 
     /** Looks for UPnP/DLNA renderers on the Wi-Fi and adds them to the outputs. */
     fun searchNetwork()
+
+    /** Channel, sample rate and microphone processing, used by every tool; remembered. */
+    fun updateAudio(audio: AudioSettings)
     fun updateForm(form: SettingsForm)
     fun resetSettings()
     fun start()
@@ -73,9 +76,6 @@ interface AppActions {
     fun pauseLive(paused: Boolean)
     fun resetLivePeaks()
     fun updateLiveSettings(settings: LiveSettings)
-
-    /** Android microphone source (processing) for the live analyzer. */
-    fun selectMicSource(source: MicSource)
 
     /** Switches to the microphone (phone audio starts with [startPhoneCapture] after the system dialog). */
     fun selectLiveSource(source: LiveSource)

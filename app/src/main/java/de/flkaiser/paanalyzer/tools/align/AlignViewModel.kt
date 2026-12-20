@@ -7,7 +7,9 @@ import de.flkaiser.paanalyzer.audio.AudioEngine
 import de.flkaiser.paanalyzer.dsp.AlignmentResult
 import de.flkaiser.paanalyzer.dsp.SweepSettings
 import de.flkaiser.paanalyzer.dsp.TimeAlignmentAnalyzer
-import de.flkaiser.paanalyzer.tools.ToolDevices
+import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.settings.LastSweep
+import de.flkaiser.paanalyzer.settings.LastSweepStore
 import de.flkaiser.paanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,14 @@ data class AlignSettings(
     val levelDbfs: Double = -20.0,
     val sweepSec: Double = 3.0,
 ) {
-    fun sweep() = SweepSettings(startHz = 20.0, endHz = 20_000.0, durationSec = sweepSec, levelDbfs = levelDbfs, preSilenceSec = 0.5, postSilenceSec = 1.0)
+    fun sweep(sampleRate: Int = SweepSettings().sampleRate) =
+        SweepSettings(startHz = 20.0, endHz = 20_000.0, durationSec = sweepSec, levelDbfs = levelDbfs, sampleRate = sampleRate, preSilenceSec = 0.5, postSilenceSec = 1.0)
+
+    companion object {
+        /** Ranges offered in the settings. */
+        val SWEEP_SEC_RANGE = 1.0..10.0
+        val LEVEL_RANGE = -40.0..0.0
+    }
 }
 
 data class AlignUiState(
@@ -52,7 +61,9 @@ class AlignViewModel(application: Application) : AndroidViewModel(application), 
     private val _state = MutableStateFlow(AlignUiState(settings = load()))
     val state: StateFlow<AlignUiState> = _state.asStateFlow()
     private var job: Job? = null
-    var devices = ToolDevices()
+    /** Output, input and sample rate from the global settings. */
+    var audio = AudioSetup()
+    private val lastSweep = LastSweepStore.get(application)
 
     private fun load() = AlignSettings(
         subOnLeft = prefs.bool("align.subLeft", true),
@@ -76,15 +87,16 @@ class AlignViewModel(application: Application) : AndroidViewModel(application), 
     override fun start() {
         if (job?.isActive == true) return
         val s = _state.value.settings
-        val output = devices.output
-        val input = devices.input
+        val audio = audio
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, progress = 0.0, error = null) }
             try {
-                val analyzer = TimeAlignmentAnalyzer(s.sweep(), s.maxDelayMs, s.crossoverHz)
+                val sweep = s.sweep(audio.sampleRate)
+                lastSweep.record(LastSweep.of(TOOL, sweep))
+                val analyzer = TimeAlignmentAnalyzer(sweep, s.maxDelayMs, s.crossoverHz)
                 val plan = analyzer.plan
                 val recording = engine.playStereoAndRecord(
-                    plan.renderStereo(firstOnLeft = s.subOnLeft), plan.sweep.sampleRate, plan.recordSamples, output, input,
+                    plan.renderStereo(firstOnLeft = s.subOnLeft), plan.sweep.sampleRate, plan.recordSamples, audio.output, audio.input, audio.micSource,
                 ) { p -> _state.update { it.copy(progress = 0.9 * p) } }
                 val result = withContext(Dispatchers.Default) { analyzer.analyze(recording) }
                 _state.update { it.copy(result = result, progress = 1.0) }
@@ -100,5 +112,9 @@ class AlignViewModel(application: Application) : AndroidViewModel(application), 
 
     override fun cancel() {
         job?.cancel()
+    }
+
+    companion object {
+        const val TOOL = "Sub/top alignment"
     }
 }

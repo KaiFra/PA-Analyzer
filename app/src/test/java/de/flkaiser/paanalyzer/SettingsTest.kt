@@ -1,6 +1,5 @@
 package de.flkaiser.paanalyzer
 
-import de.flkaiser.paanalyzer.audio.OutputChannel
 import de.flkaiser.paanalyzer.dsp.Smoothing
 import de.flkaiser.paanalyzer.dsp.SweepSettings
 import de.flkaiser.paanalyzer.settings.AppSettings
@@ -29,7 +28,6 @@ class SettingsTest {
             rubBuzzStartOrder = 15,
             smoothing = Smoothing.OCT_6,
         ),
-        channel = OutputChannel.LEFT,
     )
 
     @Test
@@ -79,6 +77,5 @@ class SettingsTest {
         val decoded = SettingsCodec.decode(invalid)
         assertNotNull(decoded)
         assertEquals(SweepSettings(), decoded.sweep)
-        assertEquals(OutputChannel.LEFT, decoded.channel)
     }
 }

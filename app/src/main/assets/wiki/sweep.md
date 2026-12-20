@@ -51,10 +51,13 @@ The sweep fades in over its first 1/3 octave and out over its last 1/12 octave, 
 | Silence before | Used to estimate the background noise. |
 | Silence after | Must cover the room's reverberation, otherwise the tail of one sweep falls into the next. |
 
+Output, channel and sample rate are not part of the sweep: they are global for all tools (see [Audio settings](audio-setup.md)). **Copy settings from last run** appears when another tool played a different sweep last and takes over its range, length and level.
+
 > A sweep is robust against short noises: a cough during the sweep only affects the frequencies played at that moment, and after deconvolution it spreads out as low-level noise instead of a peak.
 
 ## See also
 
+- [Audio settings](audio-setup.md)
 - [Deconvolution](deconvolution.md)
 - [IR window (gating)](ir-window.md)
 - [Harmonic distortion and THD](harmonic-distortion.md)

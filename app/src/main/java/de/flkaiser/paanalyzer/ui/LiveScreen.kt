@@ -2,6 +2,7 @@
 
 package de.flkaiser.paanalyzer.ui
 
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.saveable.rememberSaveable
 import de.flkaiser.paanalyzer.tools.bands.SpectrumView
@@ -173,12 +174,15 @@ fun LiveScreen(
     if (showSettings) {
         LiveSettingsDialog(
             initial = live.settings,
-            initialMicSource = live.micSource,
-            micSources = live.micSources,
-            onApply = { settings, micSource ->
+            audio = state.audioSetup,
+            micLabel = state.micSource,
+            onApply = { settings ->
                 viewModel.updateLiveSettings(settings)
-                viewModel.selectMicSource(micSource)
                 onShowSettings(false)
+            },
+            onChangeAudio = {
+                onShowSettings(false)
+                viewModel.selectPage(Page.SETTINGS)
             },
             onDismiss = { onShowSettings(false) },
         )
@@ -310,7 +314,7 @@ private fun statusText(state: UiState): String {
         "${formatNumber(s.finestBinWidthHz)} Hz/bin",
     )
     if (!PlaybackCapture.supported) parts.add(0, state.live.source.label)
-    if (state.live.source == LiveSource.MICROPHONE && state.live.micSource != MicSource.AUTO) parts.add(0, state.live.micSource.label)
+    if (state.live.source == LiveSource.MICROPHONE && state.audio.micSource != MicSource.AUTO) parts.add(0, state.audio.micSource.label)
     if (state.live.source == LiveSource.MICROPHONE && state.calibration != null) parts += "calibrated"
     return parts.joinToString(" · ")
 }
@@ -526,21 +530,21 @@ internal fun timeStep(seconds: Double, maxLabels: Int): Double =
 @Composable
 private fun LiveSettingsDialog(
     initial: LiveSettings,
-    initialMicSource: MicSource,
-    micSources: List<MicSource>,
-    onApply: (LiveSettings, MicSource) -> Unit,
+    audio: AudioSetup,
+    micLabel: String,
+    onApply: (LiveSettings) -> Unit,
+    onChangeAudio: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var s by remember { mutableStateOf(initial) }
-    var mic by remember { mutableStateOf(initialMicSource) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Analyzer settings") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Microphone processing (audio source)", micSources, mic, { it.label }, enabled = true, help = WikiTopic.MIC_PROCESSING) { mic = it }
-                Hint(mic.description + ". Not used for phone audio.")
-                Choice("Sample rate", LiveSettings.SAMPLE_RATES, s.sampleRate, { "${formatKhz(it)} kHz" }, enabled = true) { s = s.copy(sampleRate = it) }
+                Text("Audio, same for all tools", style = MaterialTheme.typography.labelLarge)
+                Hint("Input ${audio.input?.label ?: "phone default"}, ${AudioSetup.formatRate(audio.sampleRate)}, microphone processing: $micLabel (not used for phone audio).")
+                TextButton(onClick = onChangeAudio) { Text("Change in Settings") }
                 StepSlider(
                     "FFT size: ${s.fftSize} · ${formatNumber(s.binWidthHz)} Hz/bin · ${s.blockMs.roundToInt()} ms",
                     LiveSettings.FFT_SIZES,
@@ -569,13 +573,10 @@ private fun LiveSettingsDialog(
                 Hint("Exponential smoothing of successive spectra: 0 follows every change, higher values give a calmer curve.")
                 Choice("Peak hold", PeakHold.entries, s.peakHold, { it.label }, enabled = true, help = WikiTopic.LIVE_SPECTRUM) { s = s.copy(peakHold = it) }
                 Hint("Falling: held peaks drop by ${LiveSettings.FALL_DB_PER_SEC.roundToInt()} dB per second. The reset button clears them.")
-                TextButton(onClick = {
-                    s = LiveSettings()
-                    mic = MicSource.AUTO
-                }) { Text("Reset to defaults") }
+                TextButton(onClick = { s = LiveSettings(sampleRate = audio.sampleRate) }) { Text("Reset to defaults") }
             }
         },
-        confirmButton = { TextButton(onClick = { onApply(s, mic) }) { Text("Apply") } },
+        confirmButton = { TextButton(onClick = { onApply(s) }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

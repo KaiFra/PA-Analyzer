@@ -13,7 +13,7 @@ Android doesn't hand apps the raw microphone signal by default. Depending on the
 | Camcorder | Tuned for video, often with gain control. |
 | Default | Whatever the phone uses by default. |
 
-**Automatic** (the default) picks *Unprocessed* where the phone offers it, otherwise *Voice recognition*. Sweep measurements always use this choice; the live analyzer lets you pick.
+**Automatic** (the default) picks *Unprocessed* where the phone offers it, otherwise *Voice recognition*. The choice is made once in Settings → Audio and applies to every tool that records from the microphone (see [Audio settings](audio-setup.md)).
 
 ## What processing does to results
 

@@ -52,6 +52,11 @@ data class MaxLevelSettings(
 
     companion object {
         const val MAX_STEPS = 16
+
+        /** Ranges offered in the settings. */
+        val START_HZ_RANGE = 20.0..200.0
+        val END_HZ_RANGE = 2_000.0..20_000.0
+        val SWEEP_SEC_RANGE = 1.0..10.0
     }
 }
 

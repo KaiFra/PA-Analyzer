@@ -16,6 +16,12 @@ data class DeviceOption(val id: Int, val type: Int, val name: String, val render
     val isWireless: Boolean get() = isBluetooth || isNetwork
     val label: String get() = "$name (${typeLabel(type)})"
 
+    /**
+     * Identifies the device across reconnects and restarts (Android's [id] changes when it reconnects):
+     * the renderer's UDN for a network device, otherwise type and name.
+     */
+    val key: String get() = renderer?.let { "upnp:${it.udn}" } ?: "dev:$type:$name"
+
     companion object {
         /** Not an Android type: a UPnP/DLNA media renderer reached over Wi-Fi. */
         const val TYPE_UPNP = 0x10000
@@ -69,15 +75,19 @@ object DeviceSelection {
         all.filter { it.type !in HIDDEN_INPUT_TYPES }.distinctBy { it.id }
 
     /**
-     * Keeps the current choice while it is connected, otherwise picks the first Bluetooth output.
+     * Keeps the current choice while it is connected, then the one remembered as [savedKey] (chosen
+     * before, e.g. in an earlier session), otherwise picks the first Bluetooth output.
      * Network renderers are never picked on their own: they only play when chosen.
      */
-    fun chooseOutput(options: List<DeviceOption>, currentId: Int?): DeviceOption? =
-        options.firstOrNull { it.id == currentId } ?: options.firstOrNull { it.isBluetooth }
+    fun chooseOutput(options: List<DeviceOption>, currentId: Int?, savedKey: String? = null): DeviceOption? =
+        options.firstOrNull { it.id == currentId }
+            ?: savedKey?.let { key -> options.firstOrNull { it.key == key } }
+            ?: options.firstOrNull { it.isBluetooth }
 
-    /** Keeps the current choice, otherwise prefers a USB measurement mic over the built-in mic. */
-    fun chooseInput(options: List<DeviceOption>, currentId: Int?): DeviceOption? {
+    /** Keeps the current or remembered choice, otherwise prefers a USB measurement mic over the built-in mic. */
+    fun chooseInput(options: List<DeviceOption>, currentId: Int?, savedKey: String? = null): DeviceOption? {
         options.firstOrNull { it.id == currentId }?.let { return it }
+        savedKey?.let { key -> options.firstOrNull { it.key == key } }?.let { return it }
         for (type in PREFERRED_INPUT_ORDER) options.firstOrNull { it.type == type }?.let { return it }
         return options.firstOrNull()
     }
