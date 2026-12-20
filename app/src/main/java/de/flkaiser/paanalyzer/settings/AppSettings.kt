@@ -1,14 +1,13 @@
 package de.flkaiser.paanalyzer.settings
 
-import de.flkaiser.paanalyzer.audio.OutputChannel
 import de.flkaiser.paanalyzer.dsp.Smoothing
 import de.flkaiser.paanalyzer.dsp.SweepSettings
 import de.flkaiser.paanalyzer.dsp.SweepSettingsCodec
 import java.math.BigDecimal
 
+/** Settings of the frequency response tool. Output, channel and sample rate are global (see [AudioSettings]). */
 data class AppSettings(
     val sweep: SweepSettings = SweepSettings(),
-    val channel: OutputChannel = OutputChannel.BOTH,
 )
 
 /** Editable text of the settings screen. Numbers stay strings until they parse. */
@@ -17,6 +16,7 @@ data class SettingsForm(
     val endHz: String,
     val durationSec: String,
     val levelDbfs: String,
+    /** Not edited here: always the global sample rate (see [AudioSettings]). */
     val sampleRate: Int,
     val averages: String,
     val preSilenceSec: String,
@@ -25,7 +25,6 @@ data class SettingsForm(
     val maxHarmonic: String,
     val rubBuzzStartOrder: String,
     val smoothing: Smoothing,
-    val channel: OutputChannel,
 ) {
     /** Parses and validates; returns the settings or the list of problems. */
     fun parse(): ParseResult {
@@ -62,7 +61,7 @@ data class SettingsForm(
             smoothing = smoothing,
         )
         val problems = sweep.validate()
-        return if (problems.isEmpty()) ParseResult(AppSettings(sweep, channel), emptyList()) else ParseResult(null, problems)
+        return if (problems.isEmpty()) ParseResult(AppSettings(sweep), emptyList()) else ParseResult(null, problems)
     }
 
     companion object {
@@ -81,7 +80,6 @@ data class SettingsForm(
                 maxHarmonic = s.maxHarmonic.toString(),
                 rubBuzzStartOrder = s.rubBuzzStartOrder.toString(),
                 smoothing = s.smoothing,
-                channel = settings.channel,
             )
         }
 
@@ -96,12 +94,11 @@ data class ParseResult(val settings: AppSettings?, val errors: List<String>)
 object SettingsCodec {
 
     fun encode(settings: AppSettings): Map<String, String> =
-        SweepSettingsCodec.encode(settings.sweep) + ("channel" to settings.channel.name)
+        SweepSettingsCodec.encode(settings.sweep)
 
     /** Missing or unreadable values fall back to the defaults; invalid combinations reset the sweep. */
     fun decode(values: Map<String, String>): AppSettings {
         val sweep = SweepSettingsCodec.decode(values)
-        val channel = OutputChannel.entries.firstOrNull { it.name == values["channel"] } ?: OutputChannel.BOTH
-        return if (sweep.validate().isEmpty()) AppSettings(sweep, channel) else AppSettings(channel = channel)
+        return if (sweep.validate().isEmpty()) AppSettings(sweep) else AppSettings()
     }
 }

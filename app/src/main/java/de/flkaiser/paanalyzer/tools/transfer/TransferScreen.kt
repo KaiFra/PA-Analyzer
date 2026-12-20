@@ -128,12 +128,12 @@ fun TransferCharts(e: TransferEstimate, minCoherence: Double) {
 }
 
 @Composable
-fun TransferSettingsContent(settings: TransferSettings, onChange: (TransferSettings) -> Unit, modifier: Modifier = Modifier) {
+fun TransferSettingsContent(settings: TransferSettings, onChange: (TransferSettings) -> Unit, sampleRate: Int = 48_000, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         SettingsHeading("Analysis", help = WikiTopic.TRANSFER_FUNCTION)
         ChoiceChips("FFT size", TransferSettings.FFT_SIZES, settings.fftSize, { "${it / 1024}k" }) { onChange(settings.copy(fftSize = it)) }
         Text(
-            "%.1f Hz resolution, %.0f ms per block. Larger is finer in the bass but slower.".format(48_000.0 / settings.fftSize, settings.fftSize * 1000.0 / 48_000),
+            "%.1f Hz resolution, %.0f ms per block. Larger is finer in the bass but slower.".format(sampleRate.toDouble() / settings.fftSize, settings.fftSize * 1000.0 / sampleRate),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

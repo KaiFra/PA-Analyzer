@@ -47,13 +47,13 @@ import de.flkaiser.paanalyzer.settings.ThemeMode
 import de.flkaiser.paanalyzer.wiki.WikiTopic
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import de.flkaiser.paanalyzer.dsp.SweepSettings
+import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.settings.AudioSettings
+import de.flkaiser.paanalyzer.settings.LastSweep
 
 @Composable
 fun SettingsScreen(state: UiState, viewModel: AppActions) {
-    val form = state.form
     val enabled = !state.busy
-    val update = viewModel::updateForm
     val calibrationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::loadCalibration)
     }
@@ -67,7 +67,8 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
     ) {
         for (error in state.formErrors) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 
-        Section("Devices")
+        Section("Audio (all tools)", help = WikiTopic.AUDIO_SETUP)
+        Hint("Every tool plays and records through these: the frequency response, the alignment, the max level test, the room map and the live tools.")
         DevicePicker("Output", state.outputs, state.selectedOutput, enabled, viewModel::selectOutput)
         NetworkSearch(state, enabled, viewModel::searchNetwork)
         if (state.selectedOutput?.isNetwork == true) {
@@ -84,15 +85,24 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
         }
         DevicePicker("Input", state.inputs, state.selectedInput, enabled, viewModel::selectInput)
         Hint(
-            "Microphone processing: ${state.micSource}. Phone microphones are not calibrated; compare measurements " +
-                "made with the same phone and position, or use a USB measurement microphone.",
+            "Phone microphones are not calibrated; compare measurements made with the same phone and position, " +
+                "or use a USB measurement microphone.",
         )
-        Choice("Output channel", OutputChannel.entries, form.channel, { it.label }, enabled) { update(form.copy(channel = it)) }
+        val audio = state.audio
+        Choice("Output channel", OutputChannel.entries, audio.channel, { it.label }, enabled) { viewModel.updateAudio(audio.copy(channel = it)) }
+        Choice("Sample rate", AudioSettings.SAMPLE_RATES, audio.sampleRate, AudioSetup::formatRate, enabled) {
+            viewModel.updateAudio(audio.copy(sampleRate = it))
+        }
+        Hint("48 kHz suits almost every device. Some network renderers only play 44.1 kHz; 96 kHz needs an output and microphone that support it.")
+        Choice("Microphone processing", state.micSources, audio.micSource, { it.label }, enabled, help = WikiTopic.MIC_PROCESSING) {
+            viewModel.updateAudio(audio.copy(micSource = it))
+        }
+        Hint(audio.micSource.description + " (here: ${state.micSource}).")
 
         Section("Microphone", help = WikiTopic.MIC_CALIBRATION)
         Calibration(state.calibration, enabled, onLoad = { calibrationLauncher.launch(arrayOf("*/*")) }, onClear = viewModel::clearCalibration)
 
-        Hint("Settings of a single tool (sweep, EQ target, analyzer, tempo filters) are behind the gear inside that tool.")
+        Hint("Settings of a single tool (sweep signal, EQ target, analyzer, tempo filters) are behind the gear inside that tool.")
 
         Section("Appearance")
         AppearanceSettings(state.appearance, viewModel::updateAppearance)
@@ -117,15 +127,10 @@ fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
     ) {
         for (error in state.formErrors) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text("Output: ${state.selectedOutput?.label ?: "none"}", style = MaterialTheme.typography.bodyMedium)
-                Text("Input: ${state.selectedInput?.label ?: "none"}", style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { viewModel.selectPage(Page.SETTINGS) }, enabled = enabled) { Text("Change devices") }
-            }
-        }
+        AudioSetupCard(state, enabled = enabled) { viewModel.selectPage(Page.SETTINGS) }
 
         Section("Sweep", help = WikiTopic.SWEEP)
+        CopyLastRun(state.lastSweep, MeasurementViewModel.TOOL, enabled, changes = { !it.matches(form) }) { update(it.applyTo(form)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("Start", form.startHz, "Hz", enabled, Modifier.weight(1f)) { update(form.copy(startHz = it)) }
             NumberField("End", form.endHz, "Hz", enabled, Modifier.weight(1f)) { update(form.copy(endHz = it)) }
@@ -133,9 +138,6 @@ fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("Duration", form.durationSec, "s", enabled, Modifier.weight(1f)) { update(form.copy(durationSec = it)) }
             NumberField("Level", form.levelDbfs, "dBFS", enabled, Modifier.weight(1f)) { update(form.copy(levelDbfs = it)) }
-        }
-        Choice("Sample rate", SweepSettings.SAMPLE_RATES, form.sampleRate, { "${it / 1000.0} kHz".replace(".0 ", " ") }, enabled) {
-            update(form.copy(sampleRate = it))
         }
         Hint("Longer sweeps improve the signal-to-noise ratio and separate harmonics better. The duration is adjusted slightly so all harmonics stay in phase.")
 
@@ -150,6 +152,53 @@ fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
         Hint("Smoothing, IR window, harmonics and rub & buzz order are set with the wrench on the Results page, after a measurement.")
 
         OutlinedButton(onClick = viewModel::resetSettings, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Reset to defaults") }
+    }
+}
+
+/**
+ * The global audio path as a tool uses it (output, input, sample rate, microphone processing),
+ * with a button to change it in the global settings. [withOutput] is false for tools that only listen.
+ */
+@Composable
+fun AudioSetupCard(state: UiState, modifier: Modifier = Modifier, withOutput: Boolean = true, enabled: Boolean = true, onChange: () -> Unit) {
+    val setup = state.audioSetup
+    Card(modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Audio, same for all tools", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (withOutput) {
+                    val channel = if (setup.channel == OutputChannel.BOTH) "" else ", ${setup.channel.label.lowercase()} channel"
+                    Text("Output: ${setup.output?.label ?: "phone default"}$channel", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text("Input: ${setup.input?.label ?: "phone default"}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${AudioSetup.formatRate(setup.sampleRate)}, microphone processing: ${state.micSource}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (withOutput && !setup.wirelessOutput) {
+                    Text(
+                        "No Bluetooth or network output selected: the signal plays on ${setup.output?.label ?: "the phone"}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            TextButton(onClick = onChange, enabled = enabled) { Text("Change") }
+        }
+    }
+}
+
+/**
+ * "Copy settings from last run": takes over the sweep that another tool played last. Shown only when
+ * [last] came from another tool than [tool] and copying it would change something ([changes] tells).
+ */
+@Composable
+fun CopyLastRun(last: LastSweep?, tool: String, enabled: Boolean = true, changes: (LastSweep) -> Boolean, onCopy: (LastSweep) -> Unit) {
+    if (last == null || last.tool == tool || !changes(last)) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        OutlinedButton(onClick = { onCopy(last) }, enabled = enabled) { Text("Copy settings from last run") }
+        Hint("${last.tool}: ${last.summary}")
     }
 }
 

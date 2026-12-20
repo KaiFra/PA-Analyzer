@@ -36,8 +36,8 @@ import kotlin.math.min
 class AudioException(message: String) : Exception(message)
 
 /**
- * Plays the sweep on the chosen output (usually Bluetooth, or a UPnP/DLNA renderer on the network)
- * while recording the microphone.
+ * Plays test signals on the chosen output (usually Bluetooth, or a UPnP/DLNA renderer on the network)
+ * while recording the microphone. Every tool goes through here with the global [AudioSetup].
  */
 class AudioEngine(private val context: Context) {
 
@@ -59,6 +59,9 @@ class AudioEngine(private val context: Context) {
 
     val micSourceLabel: String get() = if (supportsUnprocessed) "unprocessed" else "voice recognition"
 
+    /** What [source] means on this phone, e.g. "unprocessed" for [MicSource.AUTO]. */
+    fun micSourceLabel(source: MicSource): String = if (source == MicSource.AUTO) micSourceLabel else source.label.lowercase()
+
     /**
      * Starts recording, then plays [signal] (mono) and keeps recording until
      * [recordSamples] samples are captured. Runs on [Dispatchers.IO]; cancellation stops both streams.
@@ -70,8 +73,9 @@ class AudioEngine(private val context: Context) {
         channel: OutputChannel,
         output: DeviceOption?,
         input: DeviceOption?,
+        micSource: MicSource = MicSource.AUTO,
         onProgress: (Double) -> Unit,
-    ): FloatArray = playFramesAndRecord(signal.size, { from, count, out -> channel.interleave(signal, from, count, out) }, sampleRate, recordSamples, output, input, onProgress)
+    ): FloatArray = playFramesAndRecord(signal.size, { from, count, out -> channel.interleave(signal, from, count, out) }, sampleRate, recordSamples, output, input, micSource, onProgress)
 
     /**
      * Like [playAndRecord], but plays interleaved stereo frames ([stereo] holds left, right,
@@ -83,8 +87,9 @@ class AudioEngine(private val context: Context) {
         recordSamples: Int,
         output: DeviceOption?,
         input: DeviceOption?,
+        micSource: MicSource = MicSource.AUTO,
         onProgress: (Double) -> Unit,
-    ): FloatArray = playFramesAndRecord(stereo.size / 2, { from, count, out -> stereo.copyInto(out, 0, 2 * from, 2 * (from + count)) }, sampleRate, recordSamples, output, input, onProgress)
+    ): FloatArray = playFramesAndRecord(stereo.size / 2, { from, count, out -> stereo.copyInto(out, 0, 2 * from, 2 * (from + count)) }, sampleRate, recordSamples, output, input, micSource, onProgress)
 
     private suspend fun playFramesAndRecord(
         frames: Int,
@@ -93,15 +98,16 @@ class AudioEngine(private val context: Context) {
         recordSamples: Int,
         output: DeviceOption?,
         input: DeviceOption?,
+        micSource: MicSource,
         onProgress: (Double) -> Unit,
     ): FloatArray = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw AudioException("Microphone permission is required.")
         }
         output?.renderer?.let { renderer ->
-            return@withContext playNetworkAndRecord(renderer, frames, fill, sampleRate, recordSamples, inputDevice(input), onProgress)
+            return@withContext playNetworkAndRecord(renderer, frames, fill, sampleRate, recordSamples, inputDevice(input), micSource, onProgress)
         }
-        val record = createRecord(sampleRate, inputDevice(input))
+        val record = createRecord(sampleRate, inputDevice(input), micSource)
         val track = try {
             createTrack(sampleRate, outputDevice(output))
         } catch (e: Exception) {
@@ -149,6 +155,7 @@ class AudioEngine(private val context: Context) {
         sampleRate: Int,
         recordSamples: Int,
         input: AudioDeviceInfo?,
+        micSource: MicSource,
         onProgress: (Double) -> Unit,
     ): FloatArray = coroutineScope {
         val stereo = FloatArray(2 * frames)
@@ -169,7 +176,7 @@ class AudioEngine(private val context: Context) {
         }
         val maxSamples = recordSamples + lead + (NETWORK_START_TIMEOUT_SEC * sampleRate).toInt()
         val recording = FloatArray(maxSamples)
-        val record = createRecord(sampleRate, input)
+        val record = createRecord(sampleRate, input, micSource)
         val control = UpnpControl(renderer)
         val server = WavServer(wav, address)
         // Written by the recorder, read by the code that starts the renderer.

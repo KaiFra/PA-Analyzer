@@ -3,7 +3,7 @@ package de.flkaiser.paanalyzer.screenshots
 import android.content.Intent
 import android.net.Uri
 import de.flkaiser.paanalyzer.audio.DeviceOption
-import de.flkaiser.paanalyzer.audio.MicSource
+import de.flkaiser.paanalyzer.settings.AudioSettings
 import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.dsp.LiveSettings
@@ -49,7 +49,7 @@ internal object NoActions : AppActions {
     override fun pauseLive(paused: Boolean) {}
     override fun resetLivePeaks() {}
     override fun updateLiveSettings(settings: LiveSettings) {}
-    override fun selectMicSource(source: MicSource) {}
+    override fun updateAudio(audio: AudioSettings) {}
     override fun selectLiveSource(source: LiveSource) {}
     override fun startPhoneCapture(resultCode: Int, data: Intent) {}
     override fun phoneCaptureDeclined() {}

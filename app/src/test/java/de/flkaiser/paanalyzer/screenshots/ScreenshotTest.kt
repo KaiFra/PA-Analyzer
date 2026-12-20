@@ -1,5 +1,6 @@
 package de.flkaiser.paanalyzer.screenshots
 
+import de.flkaiser.paanalyzer.settings.LastSweep
 import android.Manifest
 import android.content.Intent
 import de.flkaiser.paanalyzer.live.LiveSource
@@ -156,7 +157,11 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun sweepSettings() = captureLightAndDark("sweep-settings") { AppScaffold(state(Page.SWEEP_SETTINGS), NoActions) }
+    fun sweepSettings() = captureLightAndDark("sweep-settings") {
+        // Another tool played a different sweep last: its settings can be copied.
+        val last = LastSweep("Sub/top alignment", startHz = 20.0, endHz = 20_000.0, durationSec = 5.0, levelDbfs = -20.0)
+        AppScaffold(state(Page.SWEEP_SETTINGS).copy(lastSweep = last), NoActions)
+    }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")

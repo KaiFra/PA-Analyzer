@@ -1,5 +1,9 @@
 package de.flkaiser.paanalyzer.tools.maxlevel
 
+import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.settings.LastSweep
+import de.flkaiser.paanalyzer.tools.OutputLine
+import de.flkaiser.paanalyzer.ui.CopyLastRun
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +52,7 @@ import kotlin.math.max
 
 
 @Composable
-fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, modifier: Modifier = Modifier) {
+fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, audio: AudioSetup? = null, modifier: Modifier = Modifier) {
     val s = state.settings
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -61,6 +65,7 @@ fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, modifier: M
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        audio?.let { OutputLine(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.running) OutlinedButton(onClick = actions::cancel) { Text("Stop") } else Button(onClick = actions::start) { Text("Start test") }
             state.currentDbfs?.let { level ->
@@ -164,7 +169,7 @@ private fun LevelChart(steps: List<LevelStep>, s: MaxLevelSettings, modifier: Mo
 }
 
 @Composable
-fun MaxLevelSettingsContent(settings: MaxLevelSettings, onChange: (MaxLevelSettings) -> Unit, modifier: Modifier = Modifier) {
+fun MaxLevelSettingsContent(settings: MaxLevelSettings, onChange: (MaxLevelSettings) -> Unit, lastSweep: LastSweep? = null, modifier: Modifier = Modifier) {
     fun change(new: MaxLevelSettings) {
         if (new.validate().isEmpty()) onChange(new)
     }
@@ -174,9 +179,11 @@ fun MaxLevelSettingsContent(settings: MaxLevelSettings, onChange: (MaxLevelSetti
         LabeledSlider("Stop", settings.stopDbfs, -30.0..0.0, { "%.0f dBFS".format(it) }, { change(settings.copy(stopDbfs = it)) }, step = 1.0)
         LabeledSlider("Step", settings.stepDb, 1.0..6.0, { "%.0f dB".format(it) }, { change(settings.copy(stepDb = it)) }, step = 1.0,
             description = "${settings.steps.size} steps (at most ${MaxLevelSettings.MAX_STEPS}).")
-        SettingsHeading("Frequency range")
-        LabeledSlider("From", settings.startHz, 20.0..200.0, { "%.0f Hz".format(it) }, { change(settings.copy(startHz = it)) }, step = 10.0)
-        LabeledSlider("To", settings.endHz, 2_000.0..20_000.0, { formatHz(it) }, { change(settings.copy(endHz = it)) }, step = 1_000.0)
+        SettingsHeading("Sweep", help = WikiTopic.SWEEP)
+        CopyLastRun(lastSweep, MaxLevelViewModel.TOOL, changes = { it.applyTo(settings) != settings }) { change(it.applyTo(settings)) }
+        LabeledSlider("From", settings.startHz, MaxLevelSettings.START_HZ_RANGE, { "%.0f Hz".format(it) }, { change(settings.copy(startHz = it)) }, step = 10.0)
+        LabeledSlider("To", settings.endHz, MaxLevelSettings.END_HZ_RANGE, { formatHz(it) }, { change(settings.copy(endHz = it)) }, step = 1_000.0)
+        LabeledSlider("Length", settings.sweepSec, MaxLevelSettings.SWEEP_SEC_RANGE, { "%.0f s".format(it) }, { change(settings.copy(sweepSec = it)) }, step = 1.0)
         SettingsHeading("Limits", help = WikiTopic.MAX_LEVEL)
         LabeledSlider("Compression starts at", settings.compressionLimitDb, 0.5..3.0, { "%.1f dB".format(it) }, {
             change(settings.copy(compressionLimitDb = it, stopCompressionDb = maxOf(it, settings.stopCompressionDb)))

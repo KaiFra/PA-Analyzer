@@ -105,7 +105,7 @@ fun RoomScreen(
     var showSurveys by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<RoomPoint?>(null) }
 
-    val request = app.form.parse().settings?.let { RoomMeasureRequest(it, app.selectedOutput, app.selectedInput, app.calibration) }
+    val request = app.form.parse().settings?.let { RoomMeasureRequest(it, app.audioSetup, app.calibration) }
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && request != null) actions.measure(request)
     }
@@ -497,9 +497,15 @@ fun RoomSettingsDialog(state: RoomUiState, actions: RoomActions, app: UiState, o
                 )
                 Text(
                     "Reverberation times need a decay of 35-45 dB above the background noise: in a loud or large room, use a longer or louder sweep. " +
-                        "The silence after the sweep is at least 3 s so the room can decay. The other sweep settings come from the Frequency response tool, output, input and microphone calibration from the global Settings.",
+                        "The silence after the sweep is at least 3 s so the room can decay. The other sweep settings come from the Frequency response tool; " +
+                        "output, input, sample rate and microphone calibration from the global Settings.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Audio: " + app.audioSetup.summary(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (app.audioSetup.wirelessOutput) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 )
             }
         },

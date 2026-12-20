@@ -6,7 +6,9 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
-import de.flkaiser.paanalyzer.audio.DeviceOption
+import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.settings.LastSweep
+import de.flkaiser.paanalyzer.settings.LastSweepStore
 import de.flkaiser.paanalyzer.data.RoomRepository
 import de.flkaiser.paanalyzer.data.SavedRoom
 import de.flkaiser.paanalyzer.dsp.BandSelection
@@ -39,8 +41,8 @@ import java.util.Date
 /** What a room measurement needs from the rest of the app: sweep settings, devices and calibration. */
 data class RoomMeasureRequest(
     val settings: AppSettings,
-    val output: DeviceOption?,
-    val input: DeviceOption?,
+    /** Output, input, channel and sample rate from the global settings. */
+    val audio: AudioSetup,
     val calibration: MicCalibration?,
 )
 
@@ -269,8 +271,8 @@ class RoomViewModel internal constructor(
             _state.update { it.copy(phase = RoomPhase.Failed(error)) }
             return
         }
-        val output = request.output
-        val input = request.input
+        val audio = request.audio
+        LastSweepStore.get(getApplication()).record(LastSweep.of(TOOL, settings))
         _state.update { it.copy(phase = RoomPhase.Measuring(0.0)) }
         job = viewModelScope.launch {
             try {
@@ -281,9 +283,10 @@ class RoomViewModel internal constructor(
                     signal = signal,
                     sampleRate = settings.sampleRate,
                     recordSamples = plan.recordSamples,
-                    channel = request.settings.channel,
-                    output = output,
-                    input = input,
+                    channel = audio.channel,
+                    output = audio.output,
+                    input = audio.input,
+                    micSource = audio.micSource,
                 ) { p -> _state.update { it.copy(phase = RoomPhase.Measuring(p)) } }
                 _state.update { it.copy(phase = RoomPhase.Analyzing) }
                 val survey = _state.value.survey
@@ -423,6 +426,7 @@ class RoomViewModel internal constructor(
     }
 
     private companion object {
+        const val TOOL = "Room map"
         const val LOW_SNR_DB = 35.0
         const val KEY_DURATION = "sweep_duration"
         const val KEY_LEVEL = "sweep_level"

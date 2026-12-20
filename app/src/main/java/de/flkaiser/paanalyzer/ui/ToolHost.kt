@@ -13,7 +13,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.flkaiser.paanalyzer.tools.ToolDevices
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.tools.align.AlignScreen
 import de.flkaiser.paanalyzer.tools.align.AlignSettingsContent
 import de.flkaiser.paanalyzer.tools.align.AlignViewModel
@@ -39,12 +45,16 @@ internal val TOOL_PAGES = mapOf(
     Page.TRANSFER to "Transfer function",
 )
 
+/** Tools that play a test signal; the others only listen. */
+private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.MAX_LEVEL)
+
 /**
  * Shows one of the [TOOL_PAGES], or its settings when [showSettings] is set.
- * Devices chosen in the global settings are handed to the tool.
+ * The audio setup of the global settings (devices, channel, sample rate, microphone processing)
+ * is handed to every tool; its settings page shows it on top, with a way to change it.
  */
 @Composable
-fun ToolPage(page: Page, state: UiState, showSettings: Boolean) {
+fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasMicPermission(context)) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
@@ -52,11 +62,27 @@ fun ToolPage(page: Page, state: UiState, showSettings: Boolean) {
         PermissionPrompt { permission.launch(Manifest.permission.RECORD_AUDIO) }
         return
     }
-    val devices = ToolDevices(state.selectedOutput, state.selectedInput)
+    val audio = state.audioSetup
+    if (showSettings) {
+        Column(Modifier.fillMaxSize()) {
+            AudioSetupCard(
+                state,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                withOutput = page in PLAYING_TOOLS,
+            ) { app.selectPage(Page.SETTINGS) }
+            Box(Modifier.weight(1f)) { ToolContent(page, state, audio, showSettings = true) }
+        }
+    } else {
+        ToolContent(page, state, audio, showSettings = false)
+    }
+}
+
+@Composable
+private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSettings: Boolean) {
     when (page) {
         Page.SPL -> {
             val vm: SplViewModel = viewModel()
-            SideEffect { vm.devices = devices }
+            SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
             if (showSettings) {
                 SplSettingsContent(s, vm)
@@ -67,13 +93,13 @@ fun ToolPage(page: Page, state: UiState, showSettings: Boolean) {
         }
         Page.ALIGN -> {
             val vm: AlignViewModel = viewModel()
-            SideEffect { vm.devices = devices }
+            SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings) else AlignScreen(s, vm)
+            if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else AlignScreen(s, vm, devices)
         }
         Page.FEEDBACK -> {
             val vm: FeedbackViewModel = viewModel()
-            SideEffect { vm.devices = devices }
+            SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
             if (showSettings) {
                 FeedbackSettingsContent(s.settings, vm::updateSettings)
@@ -84,16 +110,16 @@ fun ToolPage(page: Page, state: UiState, showSettings: Boolean) {
         }
         Page.MAX_LEVEL -> {
             val vm: MaxLevelViewModel = viewModel()
-            SideEffect { vm.devices = devices }
+            SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) MaxLevelSettingsContent(s.settings, vm::updateSettings) else MaxLevelScreen(s, vm)
+            if (showSettings) MaxLevelSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else MaxLevelScreen(s, vm, devices)
         }
         Page.TRANSFER -> {
             val vm: TransferViewModel = viewModel()
-            SideEffect { vm.devices = devices }
+            SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
             if (showSettings) {
-                TransferSettingsContent(s.settings, vm::updateSettings)
+                TransferSettingsContent(s.settings, vm::updateSettings, devices.sampleRate)
             } else {
                 Visible(vm::setVisible)
                 TransferScreen(s, vm)

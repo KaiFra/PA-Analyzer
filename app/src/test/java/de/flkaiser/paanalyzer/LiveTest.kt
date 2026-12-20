@@ -30,7 +30,8 @@ class LiveTest {
 
     @Test
     fun settingsRoundTrip() {
-        val s = LiveSettings(sampleRate = 96_000, fftSize = 8_192, decimations = 3, window = WindowFunction.HANN, intervalMs = 100, averaging = 0.75, peakHold = PeakHold.HOLD)
+        // The sample rate is global (AudioSettings) and not stored with the analyzer.
+        val s = LiveSettings(fftSize = 8_192, decimations = 3, window = WindowFunction.HANN, intervalMs = 100, averaging = 0.75, peakHold = PeakHold.HOLD)
         val values = LiveSettingsCodec.encode(s, LiveSource.PHONE)
         assertEquals(s, LiveSettingsCodec.decodeSettings(values))
         assertEquals(LiveSource.PHONE, LiveSettingsCodec.decodeSource(values))
@@ -38,11 +39,7 @@ class LiveTest {
     }
 
     @Test
-    fun micSourceIsStoredAndFiltered() {
-        val values = LiveSettingsCodec.encode(LiveSettings(), LiveSource.MICROPHONE, MicSource.DEFAULT)
-        assertEquals(MicSource.DEFAULT, LiveSettingsCodec.decodeMicSource(values))
-        assertEquals(MicSource.AUTO, LiveSettingsCodec.decodeMicSource(emptyMap()))
-        assertEquals(MicSource.AUTO, LiveSettingsCodec.decodeMicSource(mapOf("live.micSource" to "TELEPATHY")))
+    fun micSourcesAreFiltered() {
         // Unprocessed only where the phone offers it, voice performance from Android 10.
         assertTrue(MicSource.UNPROCESSED !in MicSource.available(supportsUnprocessed = false, sdk = 34))
         assertTrue(MicSource.VOICE_PERFORMANCE !in MicSource.available(supportsUnprocessed = true, sdk = 28))

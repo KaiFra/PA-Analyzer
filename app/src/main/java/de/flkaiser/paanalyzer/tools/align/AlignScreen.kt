@@ -1,5 +1,9 @@
 package de.flkaiser.paanalyzer.tools.align
 
+import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.settings.LastSweep
+import de.flkaiser.paanalyzer.tools.OutputLine
+import de.flkaiser.paanalyzer.ui.CopyLastRun
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,7 +47,7 @@ import de.flkaiser.paanalyzer.wiki.WikiTopic
 
 /** Sub/top alignment: start, then the suggested delay and polarity with the summed response. */
 @Composable
-fun AlignScreen(state: AlignUiState, actions: AlignActions, modifier: Modifier = Modifier) {
+fun AlignScreen(state: AlignUiState, actions: AlignActions, audio: AudioSetup? = null, modifier: Modifier = Modifier) {
     val s = state.settings
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -55,6 +59,7 @@ fun AlignScreen(state: AlignUiState, actions: AlignActions, modifier: Modifier =
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        audio?.let { OutputLine(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.running) OutlinedButton(onClick = actions::cancel) { Text("Cancel") }
             else Button(onClick = actions::start) { Text(if (state.result == null) "Measure" else "Measure again") }
@@ -138,7 +143,7 @@ fun Legend(items: List<Pair<String, CurveStyle>>) {
 }
 
 @Composable
-fun AlignSettingsContent(settings: AlignSettings, onChange: (AlignSettings) -> Unit, modifier: Modifier = Modifier) {
+fun AlignSettingsContent(settings: AlignSettings, onChange: (AlignSettings) -> Unit, lastSweep: LastSweep? = null, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         SettingsHeading("Channels")
         ChoiceChips("Sub plays on", listOf(true, false), settings.subOnLeft, { if (it) "Left" else "Right" }) { onChange(settings.copy(subOnLeft = it)) }
@@ -155,7 +160,8 @@ fun AlignSettingsContent(settings: AlignSettings, onChange: (AlignSettings) -> U
             description = "Largest delay considered (10 ms is about 3.4 m).",
         )
         SettingsHeading("Sweep", help = WikiTopic.SWEEP)
-        LabeledSlider("Level", settings.levelDbfs, -40.0..0.0, { "%.0f dBFS".format(it) }, { onChange(settings.copy(levelDbfs = it)) }, step = 1.0)
-        LabeledSlider("Length", settings.sweepSec, 1.0..10.0, { "%.0f s".format(it) }, { onChange(settings.copy(sweepSec = it)) }, step = 1.0)
+        CopyLastRun(lastSweep, AlignViewModel.TOOL, changes = { it.applyTo(settings) != settings }) { onChange(it.applyTo(settings)) }
+        LabeledSlider("Level", settings.levelDbfs, AlignSettings.LEVEL_RANGE, { "%.0f dBFS".format(it) }, { onChange(settings.copy(levelDbfs = it)) }, step = 1.0)
+        LabeledSlider("Length", settings.sweepSec, AlignSettings.SWEEP_SEC_RANGE, { "%.0f s".format(it) }, { onChange(settings.copy(sweepSec = it)) }, step = 1.0)
     }
 }

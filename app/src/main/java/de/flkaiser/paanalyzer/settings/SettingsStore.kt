@@ -2,7 +2,6 @@ package de.flkaiser.paanalyzer.settings
 
 import android.content.Context
 import androidx.core.content.edit
-import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.dsp.LiveSettings
 import de.flkaiser.paanalyzer.dsp.TempoSettings
@@ -35,10 +34,14 @@ class SettingsStore(context: Context) {
 
     fun loadLiveSource(): LiveSource = LiveSettingsCodec.decodeSource(stringValues())
 
-    fun loadLiveMicSource(): MicSource = LiveSettingsCodec.decodeMicSource(stringValues())
+    fun saveLive(settings: LiveSettings, source: LiveSource) = prefs.edit {
+        for ((k, v) in LiveSettingsCodec.encode(settings, source)) putString(k, v)
+    }
 
-    fun saveLive(settings: LiveSettings, source: LiveSource, micSource: MicSource) = prefs.edit {
-        for ((k, v) in LiveSettingsCodec.encode(settings, source, micSource)) putString(k, v)
+    fun loadAudio(): AudioSettings = AudioSettingsCodec.decode(stringValues())
+
+    fun saveAudio(audio: AudioSettings) = prefs.edit {
+        for ((k, v) in AudioSettingsCodec.encode(audio)) putString(k, v)
     }
 
     fun loadTempoSettings(): TempoSettings = TempoSettingsCodec.decodeSettings(stringValues())

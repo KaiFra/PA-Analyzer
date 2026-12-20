@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
-import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.FeedbackCandidate
 import de.flkaiser.paanalyzer.dsp.FeedbackFinder
 import de.flkaiser.paanalyzer.dsp.FeedbackSettings
@@ -12,7 +11,7 @@ import de.flkaiser.paanalyzer.dsp.LiveSettings
 import de.flkaiser.paanalyzer.dsp.LiveSpectrumAnalyzer
 import de.flkaiser.paanalyzer.dsp.RingingFrequency
 import de.flkaiser.paanalyzer.dsp.WindowFunction
-import de.flkaiser.paanalyzer.tools.ToolDevices
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +52,17 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     private val _state = MutableStateFlow(FeedbackUiState(settings = load()))
     val state: StateFlow<FeedbackUiState> = _state.asStateFlow()
     private var job: Job? = null
-    var devices = ToolDevices()
+    /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
+    var audio = AudioSetup()
+        set(value) {
+            val restart = value.recordingKey != field.recordingKey && job?.isActive == true
+            field = value
+            if (restart) {
+                job?.cancel()
+                job = null
+                start()
+            }
+        }
     private val finder = FeedbackFinder(_state.value.settings)
     /** Changes to the finder, applied on the audio thread (it is not thread-safe). */
     private val pending = ConcurrentLinkedQueue<(FeedbackFinder) -> Unit>()
@@ -106,11 +115,12 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
 
     private fun start() {
         if (job?.isActive == true) return
-        val input = devices.input(engine)
+        val audio = audio
+        val input = audio.input(engine)
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, error = null) }
             try {
-                withContext(Dispatchers.IO) { run(input) }
+                withContext(Dispatchers.IO) { run(audio, input) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -121,10 +131,12 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun run(input: android.media.AudioDeviceInfo?) {
-        val settings = LiveSettings(fftSize = 8_192, decimations = 2, window = WindowFunction.BLACKMAN_HARRIS, intervalMs = 50, averaging = 0.3)
+    private suspend fun run(audio: AudioSetup, input: android.media.AudioDeviceInfo?) {
+        val settings = LiveSettings(
+            sampleRate = audio.sampleRate, fftSize = 8_192, decimations = 2, window = WindowFunction.BLACKMAN_HARRIS, intervalMs = 50, averaging = 0.3,
+        )
         val analyzer = LiveSpectrumAnalyzer(settings)
-        engine.openLiveMic(settings.sampleRate, input, MicSource.AUTO).use { mic ->
+        engine.openLiveMic(settings.sampleRate, input, audio.micSource).use { mic ->
             val buffer = FloatArray(settings.sampleRate / 100)
             while (true) {
                 currentCoroutineContext().ensureActive()

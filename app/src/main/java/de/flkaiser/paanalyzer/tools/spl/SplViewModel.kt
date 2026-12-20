@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
-import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.dsp.AssessmentBlock
 import de.flkaiser.paanalyzer.dsp.LevelCalibration
 import de.flkaiser.paanalyzer.dsp.LevelLog
@@ -12,7 +11,7 @@ import de.flkaiser.paanalyzer.dsp.LevelReading
 import de.flkaiser.paanalyzer.dsp.LevelStatus
 import de.flkaiser.paanalyzer.dsp.SoundLevelMeter
 import de.flkaiser.paanalyzer.dsp.TimeWeighting
-import de.flkaiser.paanalyzer.tools.ToolDevices
+import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +70,17 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
     private val _state = MutableStateFlow(SplUiState(settings = load()))
     val state: StateFlow<SplUiState> = _state.asStateFlow()
     private var job: Job? = null
-    var devices = ToolDevices()
+    /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
+    var audio = AudioSetup()
+        set(value) {
+            val restart = value.recordingKey != field.recordingKey && job?.isActive == true
+            field = value
+            if (restart) {
+                job?.cancel()
+                job = null
+                start()
+            }
+        }
 
     private fun load() = SplSettings(
         timeWeighting = TimeWeighting.entries.firstOrNull { it.name == prefs.string("spl.weighting", "") } ?: TimeWeighting.FAST,
@@ -118,12 +127,13 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
 
     private fun start() {
         if (job?.isActive == true) return
-        val input = devices.input(engine)
+        val audio = audio
+        val input = audio.input(engine)
         log.correctionDb = _state.value.settings.correctionDb
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, error = null) }
             try {
-                withContext(Dispatchers.IO) { run(input) }
+                withContext(Dispatchers.IO) { run(audio, input) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -135,11 +145,12 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
         }
     }
 
-    private suspend fun run(input: android.media.AudioDeviceInfo?) {
-        val meter = SoundLevelMeter(SAMPLE_RATE, _state.value.settings.calibration, _state.value.settings.timeWeighting, intervalMs = 100)
+    private suspend fun run(audio: AudioSetup, input: android.media.AudioDeviceInfo?) {
+        val rate = audio.sampleRate
+        val meter = SoundLevelMeter(rate, _state.value.settings.calibration, _state.value.settings.timeWeighting, intervalMs = 100)
         val history = ArrayDeque<Float>()
-        engine.openLiveMic(SAMPLE_RATE, input, MicSource.AUTO).use { mic ->
-            val buffer = FloatArray(SAMPLE_RATE / 100)
+        engine.openLiveMic(rate, input, audio.micSource).use { mic ->
+            val buffer = FloatArray(rate / 100)
             var secondsSeen = -1L
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -178,7 +189,6 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
     }
 
     companion object {
-        const val SAMPLE_RATE = 48_000
         /** Two minutes at ten readings per second. */
         const val HISTORY = 1_200
     }
