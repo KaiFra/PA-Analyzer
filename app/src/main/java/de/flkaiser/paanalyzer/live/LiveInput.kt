@@ -1,5 +1,6 @@
 package de.flkaiser.paanalyzer.live
 
+import de.flkaiser.paanalyzer.dsp.BandLevels
 import android.media.AudioRecord
 import de.flkaiser.paanalyzer.audio.AudioException
 import de.flkaiser.paanalyzer.dsp.LiveSettings
@@ -21,6 +22,9 @@ class LiveFrame(
     val source: LiveSource,
     /** Name of the microphone calibration applied, null if none. */
     val calibration: String?,
+    /** Energy per third-octave and octave band, for the RTA view. */
+    val thirds: BandLevels? = null,
+    val octaves: BandLevels? = null,
 )
 
 /** A started recording that delivers mono samples (−1..1). */

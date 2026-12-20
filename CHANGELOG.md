@@ -5,9 +5,20 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 ## [0.5.0] - unreleased
 
 ### Added
+- **Sub/top alignment**: one sweep on each stereo channel, suggested delay and polarity around the crossover, chart of the sum before and after.
+- **Max level test**: sweeps at rising levels, stops at compression or distortion.
+- **Feedback finder**: detects ringing frequencies and suggests notch filters.
+- **Sound level meter** with A/C weighting, Fast/Slow, LAeq, LCpeak, 30-minute blocks and CSV log after DIN 15905-5, with level calibration.
+- **Live transfer function**: phone audio against microphone with automatic delay, magnitude, phase and coherence.
+- **1/3-octave and octave bars** in the live spectrum.
+- **Send EQ to the mixer** (X32/M32, X Air) over OSC, and a **PDF report** of a measurement, from the EQ tab.
+- docs/ALGORITHMS.md describes the methods.
+- **Dark mode**: Settings → Appearance → *System*, *Light* or *Dark*; status and navigation bar follow. *Colours from the wallpaper* (Android 12+) can be switched off.
 - **BPM counter** as its own tool, ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
 
 ### Changed
+- **One colour per curve in the whole app**, in light and dark: measured response and spectrum blue, THD red, target grey dashed, EQ magenta, with EQ green, peak hold orange, peak marker yellow, harmonics and compared measurements in fixed orders. Each colour has a light and a dark step with at least 3:1 contrast. States (limit exceeded, close, fine) use their own red, amber and green. Legends show the line style. Key in Settings → Appearance, list in docs/COLORS.md. The PDF report uses the same colours.
+- The chart cursor is neutral grey instead of the theme colour, so it doesn't look like a curve.
 - **Welcome page instead of the bottom bar**: the app opens on one tile per tool, grouped into *Tune the PA* (Frequency response) and *Live* (Spectrum, BPM counter). Back returns there. Each tool has a top bar with back, title and a gear for its own settings; Sweep, Results and EQ are tabs of the frequency response tool.
 - **Settings split**: the gear on the welcome page holds only global settings (devices, Bluetooth channel, mic calibration, about). Sweep settings moved to the frequency response tool; analyzer settings and tempo filters open from the gear of Spectrum and BPM counter.
 - The app is now called **Audio Analyzer**, with the new application ID `de.flkaiser.audioanalyzer`. It installs as a new app next to PA Analyzer; measurements and settings of PA Analyzer are not taken over (export them as CSV/WAV and import them).

@@ -2,6 +2,10 @@
 
 package de.flkaiser.paanalyzer.ui
 
+import de.flkaiser.paanalyzer.report.ReportRenderer
+import de.flkaiser.paanalyzer.tools.mixer.MixerSendDialog
+import de.flkaiser.paanalyzer.tools.report.MeasurementReport
+import de.flkaiser.paanalyzer.tools.shareFile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -90,7 +94,7 @@ fun EqScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
                 Header(current.name)
                 if (suggestion != null) {
                     Legend(suggestion, chart.cursorHz)
-                    FilterList(suggestion, current.name)
+                    FilterList(suggestion, current)
                 }
                 state.eqError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Controls(state.eqSettings, state.eqSuggestion, viewModel)
@@ -106,7 +110,7 @@ fun EqScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
             if (suggestion != null) {
                 EqChart(suggestion, chart, Modifier.fillMaxWidth().height(280.dp))
                 Legend(suggestion, chart.cursorHz)
-                FilterList(suggestion, current.name)
+                FilterList(suggestion, current)
             }
             state.eqError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Controls(state.eqSettings, state.eqSuggestion, viewModel)
@@ -174,8 +178,11 @@ private fun LegendItem(label: String, style: CurveStyle, value: String?) {
 }
 
 @Composable
-private fun FilterList(s: EqSuggestion, name: String) {
+private fun FilterList(s: EqSuggestion, current: CurrentMeasurement) {
+    val name = current.name
     val context = LocalContext.current
+    var mixerOpen by remember { mutableStateOf(false) }
+    if (mixerOpen) MixerSendDialog(s.filters, s.highPass, onDismiss = { mixerOpen = false })
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -200,6 +207,14 @@ private fun FilterList(s: EqSuggestion, name: String) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { copy(context, EqExport.toText(s, name)) }) { Text("Copy") }
                 OutlinedButton(onClick = { shareText(context, EqExport.toText(s, name)) }) { Text("Share") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { mixerOpen = true }) { Text("Send to mixer") }
+                OutlinedButton(onClick = {
+                    val report = MeasurementReport.build(name, current.createdAtMillis, current.result, s)
+                    val file = name.replace(Regex("[^A-Za-z0-9._-]+"), "_").ifEmpty { "measurement" } + ".pdf"
+                    shareFile(context, file, "application/pdf", ReportRenderer.render(report), "Share report")
+                }) { Text("PDF report") }
             }
             for (note in s.notes) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

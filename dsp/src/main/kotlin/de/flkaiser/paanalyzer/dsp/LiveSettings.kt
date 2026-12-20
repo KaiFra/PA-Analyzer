@@ -20,6 +20,15 @@ enum class WindowFunction(val label: String, val description: String, private va
         }
         v
     }
+
+    /**
+     * Equivalent noise bandwidth in bins: how many bins of a sine-calibrated spectrum the power of
+     * broadband noise spreads over (Hann 1.5, Blackman-Harris 2.0, flat top 3.8).
+     */
+    val noiseBandwidthBins: Double by lazy {
+        val w = create(4096)
+        w.size * w.sumOf { it * it } / (w.sum() * w.sum())
+    }
 }
 
 /** What the second curve of the live spectrum shows. */

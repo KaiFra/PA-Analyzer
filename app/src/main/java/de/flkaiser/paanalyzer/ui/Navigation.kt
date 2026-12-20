@@ -19,7 +19,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +56,9 @@ data class ToolTile(val label: String, val icon: ImageVector, val group: ToolGro
 
 val TOOLS = listOf(
     ToolTile("Frequency response", Icons.Filled.PlayArrow, ToolGroup.TUNE) { it.selectPage(Page.MEASURE) },
+    ToolTile("Sub/top alignment", Icons.Filled.Build, ToolGroup.TUNE) { it.selectPage(Page.ALIGN) },
+    ToolTile("Max level test", Icons.Filled.KeyboardArrowUp, ToolGroup.TUNE) { it.selectPage(Page.MAX_LEVEL) },
+    ToolTile("Feedback finder", Icons.Filled.Warning, ToolGroup.TUNE) { it.selectPage(Page.FEEDBACK) },
     ToolTile("Spectrum", LiveIcon, ToolGroup.LIVE) {
         it.selectLiveMode(LiveMode.SPECTRUM)
         it.selectPage(Page.LIVE)
@@ -59,6 +67,8 @@ val TOOLS = listOf(
         it.selectLiveMode(LiveMode.BPM)
         it.selectPage(Page.LIVE)
     },
+    ToolTile("Sound level meter", Icons.Filled.Notifications, ToolGroup.LIVE) { it.selectPage(Page.SPL) },
+    ToolTile("Transfer function", Icons.Filled.Refresh, ToolGroup.LIVE) { it.selectPage(Page.TRANSFER) },
 )
 
 /** One tab inside a tool (e.g. Sweep | Results | EQ). */

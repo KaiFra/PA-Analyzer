@@ -52,6 +52,29 @@ class AudioEngine(private val context: Context) {
         output: AudioDeviceInfo?,
         input: AudioDeviceInfo?,
         onProgress: (Double) -> Unit,
+    ): FloatArray = playFramesAndRecord(signal.size, { from, count, out -> channel.interleave(signal, from, count, out) }, sampleRate, recordSamples, output, input, onProgress)
+
+    /**
+     * Like [playAndRecord], but plays interleaved stereo frames ([stereo] holds left, right,
+     * left, ...), e.g. a sweep on the left channel followed by one on the right.
+     */
+    suspend fun playStereoAndRecord(
+        stereo: FloatArray,
+        sampleRate: Int,
+        recordSamples: Int,
+        output: AudioDeviceInfo?,
+        input: AudioDeviceInfo?,
+        onProgress: (Double) -> Unit,
+    ): FloatArray = playFramesAndRecord(stereo.size / 2, { from, count, out -> stereo.copyInto(out, 0, 2 * from, 2 * (from + count)) }, sampleRate, recordSamples, output, input, onProgress)
+
+    private suspend fun playFramesAndRecord(
+        frames: Int,
+        fill: (from: Int, count: Int, out: FloatArray) -> Unit,
+        sampleRate: Int,
+        recordSamples: Int,
+        output: AudioDeviceInfo?,
+        input: AudioDeviceInfo?,
+        onProgress: (Double) -> Unit,
     ): FloatArray = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw AudioException("Microphone permission is required.")
@@ -72,7 +95,7 @@ class AudioEngine(private val context: Context) {
             // Make sure audio is actually flowing before playback starts.
             var recorded = readInto(record, recording, 0, min(recordSamples, sampleRate / 50))
             coroutineScope {
-                val playback = async(Dispatchers.IO) { play(track, signal, channel) }
+                val playback = async(Dispatchers.IO) { play(track, frames, fill) }
                 while (recorded < recordSamples) {
                     ensureActive()
                     recorded += readInto(record, recording, recorded, min(recordSamples - recorded, sampleRate / 10))
@@ -148,15 +171,15 @@ class AudioEngine(private val context: Context) {
         return n
     }
 
-    private suspend fun play(track: AudioTrack, signal: FloatArray, channel: OutputChannel) = coroutineScope {
+    private suspend fun play(track: AudioTrack, total: Int, fill: (from: Int, count: Int, out: FloatArray) -> Unit) = coroutineScope {
         val chunk = 4_096
         val frames = FloatArray(2 * chunk)
         track.play()
         var position = 0
-        while (position < signal.size) {
+        while (position < total) {
             ensureActive()
-            val count = min(chunk, signal.size - position)
-            channel.interleave(signal, position, count, frames)
+            val count = min(chunk, total - position)
+            fill(position, count, frames)
             var written = 0
             while (written < 2 * count) {
                 val n = track.write(frames, written, 2 * count - written, AudioTrack.WRITE_BLOCKING)

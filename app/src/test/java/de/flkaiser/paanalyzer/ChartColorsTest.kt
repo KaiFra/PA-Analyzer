@@ -13,6 +13,7 @@ import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.Curves
 import de.flkaiser.paanalyzer.ui.Dash
 import de.flkaiser.paanalyzer.ui.HARMONIC_COLORS
+import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.ui.ThemedColor
 import de.flkaiser.paanalyzer.ui.curveStyle
 import org.junit.Test
@@ -68,6 +69,8 @@ class ChartColorsTest {
             "eq" to listOf(CurveRole.MEASURED, CurveRole.TARGET, CurveRole.EQ, CurveRole.WITH_EQ).map { it.color },
             "live" to listOf(CurveRole.MEASURED, CurveRole.PEAK_HOLD, CurveRole.PEAK_MARKER).map { it.color },
             "compare" to listOf(CurveRole.MEASURED.color, CurveRole.THD.color) + COMPARISON_COLORS.take(2),
+            "alignment" to listOf(CurveRole.SUB, CurveRole.TOP, CurveRole.BEFORE, CurveRole.WITH_EQ).map { it.color },
+            "max level" to listOf(CurveRole.MEASURED, CurveRole.THD).map { it.color },
         )
         for ((chart, colors) in charts) {
             for (dark in listOf(false, true)) {
@@ -76,6 +79,14 @@ class ChartColorsTest {
                     assertTrue(d >= 10.0, "$chart (${if (dark) "dark" else "light"}): curves $i and $j too similar, ΔE $d")
                 }
             }
+        }
+    }
+
+    @Test
+    fun statusColoursReadAsText() {
+        for (status in Status.entries) {
+            assertTrue(contrast(status.color.light, lightSurface) >= 4.5, "$status light: ${contrast(status.color.light, lightSurface)}")
+            assertTrue(contrast(status.color.dark, darkSurface) >= 4.5, "$status dark: ${contrast(status.color.dark, darkSurface)}")
         }
     }
 

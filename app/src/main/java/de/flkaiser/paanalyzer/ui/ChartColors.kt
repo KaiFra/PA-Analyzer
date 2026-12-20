@@ -108,6 +108,29 @@ enum class CurveRole(val label: String, val color: ThemedColor, val dash: Dash =
 
     /** Detected beats and the onset signal of the BPM counter. */
     BEAT("Beat", GREEN),
+
+    /** The sub's response in the sub/top alignment. */
+    SUB("Sub", ORANGE),
+
+    /** The top's response in the sub/top alignment: a measured response, so blue. */
+    TOP("Top", BLUE),
+
+    /** The state before a correction, as reference (sum of sub and top before aligning). */
+    BEFORE("Before", GREY_DARK, Dash.DASHED),
+
+    /** Coherence of the live transfer function: how much of the measured signal is the PA's, drawn as a grey area. */
+    COHERENCE("Coherence", GREY, width = 1f),
+}
+
+/**
+ * States, not curves: within limits, close to a limit, over it. Used for level limits (SPL),
+ * ringing frequencies (feedback finder), warnings and readouts. Never used for a curve, so a
+ * red line is always THD and a red label always means "over the limit".
+ */
+enum class Status(val color: ThemedColor) {
+    GOOD(themed(0xFF1E7B34, 0xFF6CCB7A)),
+    WARNING(themed(0xFF9A5200, 0xFFFFB74D)),
+    CRITICAL(themed(0xFFC62828, 0xFFFF6B6B)),
 }
 
 /**
@@ -148,6 +171,9 @@ class ChartPalette(val dark: Boolean) {
 
     /** Colour of a compared measurement; [slot] 0 is the first one compared. */
     fun comparison(slot: Int): Color = COMPARISON_COLORS[slot.coerceAtLeast(0) % COMPARISON_COLORS.size].pick(dark)
+
+    /** Text and accent colour of a state. */
+    fun status(status: Status): Color = status.color.pick(dark)
 
     companion object {
         val Light = ChartPalette(dark = false)

@@ -1,5 +1,6 @@
 package de.flkaiser.paanalyzer.ui
 
+import de.flkaiser.paanalyzer.dsp.OctaveBands
 import android.app.Application
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -69,7 +70,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Screens of the app. [HOME] is the welcome page with the tool tiles; back goes there from every tool. */
-enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS }
+enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS, SPL, ALIGN, FEEDBACK, MAX_LEVEL, TRANSFER }
 
 sealed interface Phase {
     data object Idle : Phase
@@ -675,6 +676,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         history: WaterfallHistory,
     ) {
         val analyzer = LiveSpectrumAnalyzer(settings, calibration)
+        val thirds = OctaveBands.create(3)
+        val octaves = OctaveBands.create(1)
         openLiveInput(settings.sampleRate, source, input, projection).use {
             val buffer = FloatArray(settings.sampleRate / 100)
             while (true) {
@@ -686,7 +689,11 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 if (resetPeaksRequested.getAndSet(false)) analyzer.resetPeaks()
                 val spectrum = analyzer.process(buffer, 0, n) ?: continue
                 history.add(spectrum)
-                _liveFrames.value = LiveFrame(spectrum, history, settings, source, calibration?.name)
+                _liveFrames.value = LiveFrame(
+                    spectrum, history, settings, source, calibration?.name,
+                    thirds = analyzer.bandLevels(spectrum, thirds),
+                    octaves = analyzer.bandLevels(spectrum, octaves),
+                )
             }
         }
     }
