@@ -37,14 +37,13 @@ import de.flkaiser.paanalyzer.tools.TabularNumbers
 import de.flkaiser.paanalyzer.tools.formatHz
 import de.flkaiser.paanalyzer.tools.shareFile
 import de.flkaiser.paanalyzer.ui.ChartState
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.FrequencyPlot
+import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.ui.PlotMarker
 import de.flkaiser.paanalyzer.ui.PlotReduce
 import de.flkaiser.paanalyzer.ui.PlotSeries
-
-private val SPECTRUM_COLOR = Color(0xFF4FC3F7)
-private val RING_COLOR = Color(0xFFE53935)
-private val WATCH_COLOR = Color(0xFFFFB300)
 
 /**
  * Ringing out: the live spectrum with the frequencies that fed back marked, and a list of
@@ -63,12 +62,14 @@ fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: M
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val markers = state.found.map { PlotMarker(it.frequencyHz, it.maxLevelDb, formatHz(FeedbackFinder.displayFrequency(it.frequencyHz)), RING_COLOR) } +
+        // Ringing frequencies are a state (over the limit), not a curve: status colours.
+        val palette = ChartTheme.palette
+        val markers = state.found.map { PlotMarker(it.frequencyHz, it.maxLevelDb, formatHz(FeedbackFinder.displayFrequency(it.frequencyHz)), palette.status(Status.CRITICAL)) } +
             state.candidates.filter { c -> state.found.none { FeedbackFinder.sameFrequency(it.frequencyHz, c.frequencyHz) } }
-                .map { PlotMarker(it.frequencyHz, it.levelDb, "?", WATCH_COLOR) }
+                .map { PlotMarker(it.frequencyHz, it.levelDb, "?", palette.status(Status.WARNING)) }
         val y = chart.yRange ?: (-110.0..0.0)
         FrequencyPlot(
-            series = if (state.frequencies.isEmpty()) emptyList() else listOf(PlotSeries(state.frequencies, state.levelDb, SPECTRUM_COLOR, fill = true, reduce = PlotReduce.MAX, width = 1.5f)),
+            series = if (state.frequencies.isEmpty()) emptyList() else listOf(PlotSeries(state.frequencies, state.levelDb, palette.style(CurveRole.MEASURED, width = 1.5f), fill = true, reduce = PlotReduce.MAX)),
             xRange = chart.xRange,
             yRange = y,
             cursorHz = chart.cursorHz,
@@ -101,9 +102,10 @@ fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: M
 
 @Composable
 private fun FoundRow(r: RingingFrequency, q: Double, highlight: Boolean, onRemove: () -> Unit) {
+    val ringing = ChartTheme.palette.status(Status.CRITICAL)
     Row(
         Modifier.fillMaxWidth()
-            .background(if (highlight) RING_COLOR.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
+            .background(if (highlight) ringing.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -120,7 +122,7 @@ private fun FoundRow(r: RingingFrequency, q: Double, highlight: Boolean, onRemov
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("%.1f dB".format(-r.depthDb), style = MaterialTheme.typography.titleMedium.merge(TabularNumbers), color = RING_COLOR)
+            Text("%.1f dB".format(-r.depthDb), style = MaterialTheme.typography.titleMedium.merge(TabularNumbers), color = ringing)
             Text("Q %.0f".format(q), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove") }

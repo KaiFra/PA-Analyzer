@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -34,13 +33,23 @@ class PlotSeries(
     val frequencies: DoubleArray,
     val values: DoubleArray,
     val color: Color,
-    val dashed: Boolean = false,
+    dashed: Boolean = false,
     val width: Float = 2f,
     /** Fills the area below the line with a gradient that fades out towards the bottom. */
     val fill: Boolean = false,
     /** How points that fall into the same pixel column are drawn (for dense FFT spectra). */
     val reduce: PlotReduce = PlotReduce.NONE,
-)
+    val dash: Dash = if (dashed) Dash.DASHED else Dash.SOLID,
+) {
+    /** A curve drawn in the colour and pattern of its role ([ChartPalette.style]). */
+    constructor(
+        frequencies: DoubleArray,
+        values: DoubleArray,
+        style: CurveStyle,
+        fill: Boolean = false,
+        reduce: PlotReduce = PlotReduce.NONE,
+    ) : this(frequencies, values, style.color, width = style.width, fill = fill, reduce = reduce, dash = style.dash)
+}
 
 enum class PlotReduce {
     /** Every point is drawn. */
@@ -84,7 +93,8 @@ fun FrequencyPlot(
     val labelStyle = TextStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
     val markerStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
     val markerBackground = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)
-    val cursorColor = MaterialTheme.colorScheme.primary
+    // Neutral, so the cursor never looks like one of the curves.
+    val cursorColor = MaterialTheme.colorScheme.onSurfaceVariant
     val currentX by rememberUpdatedState(xRange)
     val currentGestures by rememberUpdatedState(gestures)
 
@@ -275,7 +285,7 @@ private fun DrawScope.drawSeries(
         color = s.color,
         style = Stroke(
             width = s.width.dp.toPx(),
-            pathEffect = if (s.dashed) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null,
+            pathEffect = s.dash.pathEffect(density),
         ),
     )
 }

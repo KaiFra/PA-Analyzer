@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -21,7 +20,6 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -32,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import de.flkaiser.paanalyzer.dsp.FloorBounds
 import de.flkaiser.paanalyzer.dsp.FloorPosition
 import de.flkaiser.paanalyzer.dsp.HeatmapGrid
+import de.flkaiser.paanalyzer.dsp.RoomQuantity
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -41,25 +40,8 @@ class PlanPoint(val id: Int, val label: String, val position: FloorPosition, val
 /** Where the phone is now: tracked (with heading) or tapped by hand. */
 class PlanMarker(val position: FloorPosition, val headingX: Double? = null, val headingY: Double? = null)
 
-/**
- * Sequential colour scale (viridis): perceptually even and readable with colour-vision
- * deficiencies. Low values are dark blue-violet, high values yellow.
- */
-object HeatColors {
-    private val STOPS = listOf(
-        Color(0xFF440154), Color(0xFF482878), Color(0xFF3E4A89), Color(0xFF31688E), Color(0xFF26828E),
-        Color(0xFF1F9E89), Color(0xFF35B779), Color(0xFF6DCD59), Color(0xFFB4DE2C), Color(0xFFFDE725),
-    )
-
-    /** Colour for [t] in 0..1 (clamped). */
-    fun at(t: Double): Color {
-        val x = t.coerceIn(0.0, 1.0) * (STOPS.size - 1)
-        val i = x.toInt().coerceAtMost(STOPS.size - 2)
-        return lerp(STOPS[i], STOPS[i + 1], (x - i).toFloat())
-    }
-
-    val brush: Brush get() = Brush.horizontalGradient(STOPS)
-}
+/** Colour scale of a room quantity: levels like the live waterfall, times and clarity in viridis. */
+fun RoomQuantity.colorScale(): ColorScale = if (this == RoomQuantity.LEVEL) ColorScales.LEVEL else ColorScales.TIME
 
 /** Maps floor metres to canvas pixels: the bounds fitted into the canvas, aspect kept, centred. */
 class PlanTransform(val bounds: FloorBounds, size: Size) {
@@ -88,14 +70,17 @@ fun FloorPlan(
     onTapFloor: (FloorPosition) -> Unit,
     onTapPoint: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    scale: ColorScale = ColorScales.TIME,
 ) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val labelStyle = remember(colors) { TextStyle(color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
     val valueStyle = remember(colors) { TextStyle(color = colors.onSurface, fontSize = 11.sp) }
     val gridColor = colors.outlineVariant
+    // Where the phone is: neutral, so it isn't read as a value of the colour scale or as a curve.
+    val markerColor = colors.onSurface
     val background = colors.surfaceContainerHighest
-    val heat = remember(grid, range) { if (grid != null && range != null) heatImage(grid, range) else null }
+    val heat = remember(grid, range, scale) { if (grid != null && range != null) heatImage(grid, range, scale) else null }
 
     Canvas(
         modifier.pointerInput(bounds, points) {
@@ -143,7 +128,7 @@ fun FloorPlan(
         val span = range?.let { (it.endInclusive - it.start).takeIf { s -> s > 0 } ?: 1.0 }
         for (p in points) {
             val o = t.toCanvas(p.position)
-            val fill = if (range == null || p.value.isNaN()) colors.outline else HeatColors.at((p.value - range.start) / span!!)
+            val fill = if (range == null || p.value.isNaN()) colors.outline else scale.at((p.value - range.start) / span!!)
             val radius = 7.dp.toPx()
             if (p.id == selectedId) drawCircle(colors.primary, radius + 4.dp.toPx(), o, style = Stroke(2.5.dp.toPx()))
             drawCircle(colors.surface, radius + 1.5.dp.toPx(), o)
@@ -175,23 +160,21 @@ fun FloorPlan(
                     lineTo(o.x - px * side, o.y - py * side)
                     close()
                 }
-                drawPath(wedge, MARKER.copy(alpha = 0.45f))
+                drawPath(wedge, markerColor.copy(alpha = 0.45f))
             }
-            drawCircle(Color.White, 9.dp.toPx(), o)
-            drawCircle(MARKER, 6.5.dp.toPx(), o)
+            drawCircle(colors.surface, 9.dp.toPx(), o)
+            drawCircle(markerColor, 6.5.dp.toPx(), o)
         }
     }
 }
 
-private val MARKER = Color(0xFF1A73E8)
-
 /** One pixel per grid cell, coloured by value, faded by the grid's opacity. */
-fun heatImage(grid: HeatmapGrid, range: ClosedFloatingPointRange<Double>): ImageBitmap {
+fun heatImage(grid: HeatmapGrid, range: ClosedFloatingPointRange<Double>, scale: ColorScale = ColorScales.TIME): ImageBitmap {
     val span = (range.endInclusive - range.start).takeIf { it > 0 } ?: 1.0
     val pixels = IntArray(grid.columns * grid.rows) { i ->
         val v = grid.values[i]
         val a = grid.alpha[i]
-        if (v.isNaN() || a <= 0.0) 0 else HeatColors.at((v - range.start) / span).copy(alpha = (HEAT_OPACITY * a).toFloat()).toArgb()
+        if (v.isNaN() || a <= 0.0) 0 else scale.at((v - range.start) / span).copy(alpha = (HEAT_OPACITY * a).toFloat()).toArgb()
     }
     val bitmap = createBitmap(grid.columns, grid.rows)
     bitmap.setPixels(pixels, 0, grid.columns, 0, 0, grid.columns, grid.rows)

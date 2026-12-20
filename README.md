@@ -42,11 +42,24 @@ Android app for measuring a PA system with your phone: it plays an exponential s
   <img src="docs/screenshots/results-landscape.png" width="790" alt="Results in landscape with harmonics and rub &amp; buzz">
 </p>
 
+Dark mode (Settings → Appearance: System, Light or Dark). Every screenshot also exists as `*-dark.png` in [docs/screenshots](docs/screenshots).
+
+<p>
+  <img src="docs/screenshots/home-dark.png" width="200" alt="Welcome page, dark">
+  <img src="docs/screenshots/results-portrait-dark.png" width="200" alt="Results, dark">
+  <img src="docs/screenshots/eq-dark.png" width="200" alt="EQ suggestion, dark">
+  <img src="docs/screenshots/live-dark.png" width="200" alt="Live spectrum, dark">
+  <img src="docs/screenshots/tool-align-dark.png" width="200" alt="Sub/top alignment, dark">
+  <img src="docs/screenshots/tool-spl-dark.png" width="200" alt="Sound level meter, dark">
+</p>
+
 <sub>Screenshots show a simulated loudspeaker (bass roll-off, rising bass distortion, a rattle around 120 Hz). They are rendered by the screenshot tests and updated by CI.</sub>
 
 ## Using it
 
-The app opens on a welcome page with one tile per tool, grouped into **Tune the PA** and **Live**. Back always returns there. The gear on the welcome page holds the global settings (devices, mic calibration); the gear inside a tool holds that tool's own settings.
+The app opens on a welcome page with one tile per tool, grouped into **Tune the PA** and **Live**. Back always returns there. The gear on the welcome page holds the global settings (devices, mic calibration, appearance); the gear inside a tool holds that tool's own settings.
+
+**Dark mode and colours**: under Settings → Appearance choose *System* (follows the phone), *Light* or *Dark*. A curve has the same colour in every tool and in both themes: the measured response or spectrum is always blue, THD red, the target grey and dashed, an EQ magenta, the result with EQ green, peak hold orange. Red, amber and green labels are reserved for states (over a limit, close to it, fine). The settings page shows the key; [docs/COLORS.md](docs/COLORS.md) lists all colours. *Colours from the wallpaper* (Android 12+) only changes buttons and backgrounds.
 
 1. Connect the phone to the PA's Bluetooth receiver. The app picks the Bluetooth output automatically; choose another output, a USB measurement mic or one stereo channel under **Settings** (gear on the welcome page).
 2. Turn the PA **down** first. Place the phone where you want to measure (on axis, ~1 m from the speaker is a good start).
@@ -78,7 +91,7 @@ The **Live** page is a real-time spectrum analyzer (like Spectroid):
 
 Switch the **Live** page from **Spectrum** to **BPM**:
 
-- **Listen** detects the tempo from the microphone or from **Phone audio** (what other apps play, Android 10+). After about 3 seconds the tempo appears; it updates twice a second and settles over the next few seconds. The circle flashes on every detected beat, the graph shows the hits the app hears, the level meter shows the filtered signal and the noise gate (white mark).
+- **Listen** detects the tempo from the microphone or from **Phone audio** (what other apps play, Android 10+). After about 3 seconds the tempo appears; it updates twice a second and settles over the next few seconds. The circle flashes on every detected beat, the graph shows the hits the app hears, the level meter shows the filtered signal and the noise gate (the line across it).
 - **Tap** the circle along with the music. The big number is the average since your first tap, **Recent** the last five taps, **Peak** the highest average of the session. Taps count when your finger touches the screen. Pause for more than 3 seconds and the next tap starts a new session; the finished one is shown as "Previous". The microphone is off while tapping.
 - **Filters** (wrench): presets (*Kick & bass*, the default, works for most pop and dance music; *Hi-hats* for music without strong bass; *Full range* for acoustic music), high-pass and low-pass, the tempo range (narrow it if you get half or double the tempo, e.g. 120-240 for drum & bass) and a noise gate. The settings are remembered.
 
@@ -120,7 +133,7 @@ Open the **Room map** tile on the welcome page, walk through the audience area a
 
 <p>
   <img src="docs/screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
-  <img src="docs/screenshots/room-rt60.png" width="200" alt="Room map: reverberation time">
+  <img src="docs/screenshots/room-rt60-dark.png" width="200" alt="Room map: reverberation time">
   <img src="docs/screenshots/room-mode.png" width="200" alt="Room map: a room mode">
 </p>
 
@@ -149,7 +162,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Settings
 
-Devices, Bluetooth channel and mic calibration are global (gear on the welcome page). The sweep settings belong to the frequency response tool (gear in its top bar).
+Devices, Bluetooth channel, mic calibration and appearance (theme) are global (gear on the welcome page). The sweep settings belong to the frequency response tool (gear in its top bar).
 
 | Setting | Default | Notes |
 | --- | --- | --- |

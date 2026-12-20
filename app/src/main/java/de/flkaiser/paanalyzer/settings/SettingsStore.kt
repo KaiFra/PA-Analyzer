@@ -51,6 +51,12 @@ class SettingsStore(context: Context) {
         for ((k, v) in TempoSettingsCodec.encode(settings, mode, method)) putString(k, v)
     }
 
+    fun loadAppearance(): Appearance = AppearanceCodec.decode(stringValues())
+
+    fun saveAppearance(appearance: Appearance) = prefs.edit {
+        for ((k, v) in AppearanceCodec.encode(appearance)) putString(k, v)
+    }
+
     private fun stringValues(): Map<String, String> = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
 
     /** Ids of the curves shown in the results chart, or null if never changed. */

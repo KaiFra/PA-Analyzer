@@ -99,9 +99,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val LIVE_COLOR = Color(0xFF4FC3F7)
-private val HOLD_COLOR = Color(0xFFFF8A65)
-private val PEAK_COLOR = Color(0xFFFFD54F)
 
 /** Level range shown until the user zooms (and after a double tap). */
 internal val LIVE_Y = -120.0..0.0
@@ -290,7 +287,7 @@ private fun LiveHeader(
                     val next = PeakHold.entries[(s.peakHold.ordinal + 1) % PeakHold.entries.size]
                     viewModel.updateLiveSettings(s.copy(peakHold = next))
                 },
-                leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(HOLD_COLOR)) },
+                leadingIcon = { CurveSwatch(ChartTheme.palette.style(CurveRole.PEAK_HOLD)) },
                 label = { Text("Peak hold: ${s.peakHold.label}") },
                 modifier = Modifier.align(Alignment.CenterVertically),
             )
@@ -342,14 +339,16 @@ private fun SpectrumChart(frame: State<LiveFrame?>, chart: ChartState, view: Spe
         return
     }
     val spectrum = frame.value?.spectrum
+    val palette = ChartTheme.palette
     val series = buildList {
         if (spectrum != null) {
-            spectrum.peakHoldDb?.let { add(PlotSeries(spectrum.frequencies, it, HOLD_COLOR, width = 1.2f, reduce = PlotReduce.MAX)) }
-            add(PlotSeries(spectrum.frequencies, spectrum.levelDb, LIVE_COLOR, width = 1.6f, fill = true, reduce = PlotReduce.MAX))
+            spectrum.peakHoldDb?.let { add(PlotSeries(spectrum.frequencies, it, palette.style(CurveRole.PEAK_HOLD), reduce = PlotReduce.MAX)) }
+            // The dense FFT spectrum draws thinner than a smoothed response.
+            add(PlotSeries(spectrum.frequencies, spectrum.levelDb, palette.style(CurveRole.MEASURED, width = 1.6f), fill = true, reduce = PlotReduce.MAX))
         }
     }
     val markers = spectrum?.peak?.let { p ->
-        listOf(PlotMarker(p.frequencyHz, p.levelDb, "${formatLiveHz(p.frequencyHz)} · ${formatDb(p.levelDb)}", PEAK_COLOR))
+        listOf(PlotMarker(p.frequencyHz, p.levelDb, "${formatLiveHz(p.frequencyHz)} · ${formatDb(p.levelDb)}", palette.color(CurveRole.PEAK_MARKER)))
     } ?: emptyList()
     FrequencyPlot(
         series = series,
@@ -365,12 +364,13 @@ private fun SpectrumChart(frame: State<LiveFrame?>, chart: ChartState, view: Spe
 @Composable
 private fun LiveReadout(frame: State<LiveFrame?>, chart: ChartState, vertical: Boolean) {
     val spectrum = frame.value?.spectrum
-    val cursorColor = MaterialTheme.colorScheme.primary
+    val cursorColor = MaterialTheme.colorScheme.onSurfaceVariant
     val peak = spectrum?.peak
+    val peakColor = ChartTheme.palette.color(CurveRole.PEAK_MARKER)
     val items = buildList {
         add(
             Triple(
-                PEAK_COLOR,
+                peakColor,
                 "Peak",
                 peak?.let { p -> listOfNotNull(formatLiveHz(p.frequencyHz), MusicalNote.of(p.frequencyHz)?.toString(), formatDb(p.levelDb)).joinToString(" · ") } ?: "–",
             ),
@@ -457,7 +457,8 @@ private class WaterfallBuffers {
 private fun WaterfallView(frame: State<LiveFrame?>, chart: ChartState, modifier: Modifier) {
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-    val cursorColor = MaterialTheme.colorScheme.primary
+    // Light, so it shows on the dark end of the colour scale.
+    val cursorColor = Color.White.copy(alpha = 0.85f)
     val background = Color(ColorMap.LUT[0])
     val buffers = remember { WaterfallBuffers() }
     val xRange by rememberUpdatedState(chart.xRange)

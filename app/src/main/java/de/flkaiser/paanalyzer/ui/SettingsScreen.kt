@@ -38,7 +38,12 @@ import de.flkaiser.paanalyzer.BuildConfig
 import de.flkaiser.paanalyzer.audio.DeviceOption
 import de.flkaiser.paanalyzer.audio.OutputChannel
 import de.flkaiser.paanalyzer.dsp.MicCalibration
+import android.os.Build
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import de.flkaiser.paanalyzer.settings.Appearance
 import de.flkaiser.paanalyzer.settings.SettingsForm
+import de.flkaiser.paanalyzer.settings.ThemeMode
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import de.flkaiser.paanalyzer.dsp.SweepSettings
@@ -81,6 +86,9 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
         Calibration(state.calibration, enabled, onLoad = { calibrationLauncher.launch(arrayOf("*/*")) }, onClear = viewModel::clearCalibration)
 
         Hint("Settings of a single tool (sweep, EQ target, analyzer, tempo filters) are behind the gear inside that tool.")
+
+        Section("Appearance")
+        AppearanceSettings(state.appearance, viewModel::updateAppearance)
 
         Section("About")
         About()
@@ -135,6 +143,45 @@ fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
         Hint("Smoothing, IR window, harmonics and rub & buzz order are set with the wrench on the Results page, after a measurement.")
 
         OutlinedButton(onClick = viewModel::resetSettings, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Reset to defaults") }
+    }
+}
+
+/** Theme, wallpaper colours and the key of curve colours. */
+@Composable
+internal fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) -> Unit) {
+    Choice("Theme", ThemeMode.entries, appearance.theme, { it.label }, enabled = true) { onChange(appearance.copy(theme = it)) }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Colours from the wallpaper", style = MaterialTheme.typography.labelLarge)
+                Hint("Buttons and backgrounds take the system colours (Material You). Curves keep theirs.")
+            }
+            Switch(checked = appearance.dynamicColor, onCheckedChange = { onChange(appearance.copy(dynamicColor = it)) })
+        }
+    }
+    ChartColorKey()
+}
+
+/** Which colour means what: every tool draws these curves the same way. */
+@Composable
+private fun ChartColorKey() {
+    val palette = ChartTheme.palette
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Curve colours", style = MaterialTheme.typography.labelLarge)
+        Hint("A curve has the same colour in every tool, in the light and in the dark theme.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (role in CurveRole.entries) Key(role.label, palette.style(role))
+            for (order in 2..5) Key("H$order", CurveStyle(palette.harmonic(order), width = 1.5f))
+            for (slot in 0 until 3) Key("Compared ${slot + 1}", CurveStyle(palette.comparison(slot)))
+        }
+    }
+}
+
+@Composable
+private fun Key(label: String, style: CurveStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CurveSwatch(style)
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

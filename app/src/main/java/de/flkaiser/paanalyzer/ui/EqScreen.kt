@@ -10,7 +10,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -51,8 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -65,11 +60,6 @@ import de.flkaiser.paanalyzer.dsp.EqTarget
 import de.flkaiser.paanalyzer.dsp.FilterType
 import de.flkaiser.paanalyzer.settings.SettingsForm
 import java.util.Locale
-
-private val MEASURED_COLOR = Color(0xFF2F80ED)
-private val TARGET_COLOR = Color(0xFF9E9E9E)
-private val PREDICTED_COLOR = Color(0xFF2E7D32)
-private val EQ_COLOR = Color(0xFFFB8C00)
 
 @Composable
 fun EqScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
@@ -139,11 +129,12 @@ private fun Header(name: String) {
 
 @Composable
 private fun EqChart(s: EqSuggestion, chart: ChartState, modifier: Modifier) {
+    val palette = ChartTheme.palette
     val series = listOf(
-        PlotSeries(s.frequencies, s.targetDb, TARGET_COLOR, dashed = true, width = 1.5f),
-        PlotSeries(s.frequencies, s.measuredDb, MEASURED_COLOR, width = 2f),
-        PlotSeries(s.frequencies, s.eqDb, EQ_COLOR, width = 1.5f),
-        PlotSeries(s.frequencies, s.predictedDb, PREDICTED_COLOR, width = 2.5f),
+        PlotSeries(s.frequencies, s.targetDb, palette.style(CurveRole.TARGET)),
+        PlotSeries(s.frequencies, s.measuredDb, palette.style(CurveRole.MEASURED, width = 2f)),
+        PlotSeries(s.frequencies, s.eqDb, palette.style(CurveRole.EQ, width = 1.5f)),
+        PlotSeries(s.frequencies, s.predictedDb, palette.style(CurveRole.WITH_EQ)),
     )
     val autoY = { PlotMath.autoRange(series.map { it.values }, minSpan = 30.0, maxSpan = 60.0, step = 5.0) }
     FrequencyPlot(
@@ -168,19 +159,20 @@ private fun Legend(s: EqSuggestion, cursorHz: Double?) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val palette = ChartTheme.palette
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LegendItem("Measured", MEASURED_COLOR, at(s.measuredDb))
-            LegendItem("Target", TARGET_COLOR, at(s.targetDb))
-            LegendItem("EQ", EQ_COLOR, at(s.eqDb))
-            LegendItem("With EQ", PREDICTED_COLOR, at(s.predictedDb))
+            LegendItem("Measured", palette.style(CurveRole.MEASURED), at(s.measuredDb))
+            LegendItem("Target", palette.style(CurveRole.TARGET), at(s.targetDb))
+            LegendItem("EQ", palette.style(CurveRole.EQ), at(s.eqDb))
+            LegendItem("With EQ", palette.style(CurveRole.WITH_EQ), at(s.predictedDb))
         }
     }
 }
 
 @Composable
-private fun LegendItem(label: String, color: Color, value: String?) {
+private fun LegendItem(label: String, style: CurveStyle, value: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        CurveSwatch(style)
         Text(if (value == null) label else "$label $value", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 4.dp))
     }
 }

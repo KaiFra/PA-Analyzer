@@ -12,6 +12,7 @@ import de.flkaiser.paanalyzer.live.BpmFrame
 import de.flkaiser.paanalyzer.live.LiveFrame
 import de.flkaiser.paanalyzer.live.LiveSource
 import kotlinx.coroutines.flow.StateFlow
+import de.flkaiser.paanalyzer.settings.Appearance
 import de.flkaiser.paanalyzer.settings.SettingsForm
 
 /** Everything the screens can ask for. Implemented by [MeasurementViewModel]; screenshot tests use a no-op. */
@@ -52,6 +53,9 @@ interface AppActions {
 
     /** Changes the EQ suggestion settings; the suggestion is recomputed automatically. */
     fun updateEqSettings(settings: EqSettings)
+
+    /** Light, dark or system theme; applies at once and is remembered. */
+    fun updateAppearance(appearance: Appearance)
 
     /** The current measurement as files for sharing, or null if none is open. */
     fun exportCurrent(): ExportData?
