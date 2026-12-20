@@ -17,6 +17,7 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - **Room map**: measure at several spots in a room and see level, reverberation time (RT60 from T30/T20, EDT), clarity (C80, C50) and definition (D50) as a heatmap on a floor plan, overall or per octave band (63 Hz-8 kHz). The position comes from camera tracking (Google Play Services for AR, optional) or from a tap on the map; a saved room can be aligned again by standing on measured points.
 - Room modes: low-frequency peaks of the averaged response are listed, and the map shows the level at a mode's frequency (standing waves).
 - Rooms are saved automatically and can be shared as CSV. See [docs/ROOM.md](docs/ROOM.md).
+- **Wiki**: an explanation of every result, like the settings pages: what it means, typical values, and the maths and physics behind it (36 articles with formulas, from decibels and the FFT to THD, EQ filters, DIN 15905-5, RT60 and room modes). Opens from the book icon on the welcome page, the **?** in each tool's top bar and the **?** next to settings and results; with search and links between articles. The articles live in [app/src/main/assets/wiki](app/src/main/assets/wiki/index.md) and are readable on GitHub too.
 
 ### Changed
 - **Welcome page instead of the bottom bar**: the app opens on one tile per tool, grouped into *Tune the PA* (Frequency response) and *Live* (Spectrum, BPM counter). Back returns there. Each tool has a top bar with back, title and a gear for its own settings; Sweep, Results and EQ are tabs of the frequency response tool.

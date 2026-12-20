@@ -5,6 +5,7 @@ package de.flkaiser.paanalyzer.ui
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.saveable.rememberSaveable
 import de.flkaiser.paanalyzer.tools.bands.SpectrumView
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import de.flkaiser.paanalyzer.tools.bands.BandBars
 import android.Manifest
 import android.app.Activity
@@ -536,7 +537,7 @@ private fun LiveSettingsDialog(
         title = { Text("Analyzer settings") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Microphone processing (audio source)", micSources, mic, { it.label }, enabled = true) { mic = it }
+                Choice("Microphone processing (audio source)", micSources, mic, { it.label }, enabled = true, help = WikiTopic.MIC_PROCESSING) { mic = it }
                 Hint(mic.description + ". Not used for phone audio.")
                 Choice("Sample rate", LiveSettings.SAMPLE_RATES, s.sampleRate, { "${formatKhz(it)} kHz" }, enabled = true) { s = s.copy(sampleRate = it) }
                 StepSlider(
@@ -551,7 +552,7 @@ private fun LiveSettingsDialog(
                     s.decimations,
                 ) { s = s.copy(decimations = it) }
                 Hint("Each decimation halves the sample rate for the lower octaves: twice the frequency resolution there, but a slower response.")
-                Choice("Window", WindowFunction.entries, s.window, { it.label }, enabled = true) { s = s.copy(window = it) }
+                Choice("Window", WindowFunction.entries, s.window, { it.label }, enabled = true, help = WikiTopic.FFT) { s = s.copy(window = it) }
                 Hint(s.window.description)
                 StepSlider(
                     "Update every ${s.intervalMs} ms (${1000 / s.intervalMs} per second)",
@@ -565,7 +566,7 @@ private fun LiveSettingsDialog(
                     AVERAGING_STEPS.minBy { kotlin.math.abs(it - s.averaging) },
                 ) { s = s.copy(averaging = it) }
                 Hint("Exponential smoothing of successive spectra: 0 follows every change, higher values give a calmer curve.")
-                Choice("Peak hold", PeakHold.entries, s.peakHold, { it.label }, enabled = true) { s = s.copy(peakHold = it) }
+                Choice("Peak hold", PeakHold.entries, s.peakHold, { it.label }, enabled = true, help = WikiTopic.LIVE_SPECTRUM) { s = s.copy(peakHold = it) }
                 Hint("Falling: held peaks drop by ${LiveSettings.FALL_DB_PER_SEC.roundToInt()} dB per second. The reset button clears them.")
                 TextButton(onClick = {
                     s = LiveSettings()

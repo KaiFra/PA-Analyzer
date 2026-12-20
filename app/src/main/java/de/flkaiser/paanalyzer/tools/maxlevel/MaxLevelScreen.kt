@@ -39,6 +39,7 @@ import de.flkaiser.paanalyzer.tools.SettingsHeading
 import de.flkaiser.paanalyzer.tools.TabularNumbers
 import de.flkaiser.paanalyzer.tools.align.Legend
 import de.flkaiser.paanalyzer.tools.formatHz
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -171,7 +172,7 @@ fun MaxLevelSettingsContent(settings: MaxLevelSettings, onChange: (MaxLevelSetti
         SettingsHeading("Frequency range")
         LabeledSlider("From", settings.startHz, 20.0..200.0, { "%.0f Hz".format(it) }, { change(settings.copy(startHz = it)) }, step = 10.0)
         LabeledSlider("To", settings.endHz, 2_000.0..20_000.0, { formatHz(it) }, { change(settings.copy(endHz = it)) }, step = 1_000.0)
-        SettingsHeading("Limits")
+        SettingsHeading("Limits", help = WikiTopic.MAX_LEVEL)
         LabeledSlider("Compression starts at", settings.compressionLimitDb, 0.5..3.0, { "%.1f dB".format(it) }, {
             change(settings.copy(compressionLimitDb = it, stopCompressionDb = maxOf(it, settings.stopCompressionDb)))
         }, step = 0.5)

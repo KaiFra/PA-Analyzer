@@ -78,6 +78,7 @@ import de.flkaiser.paanalyzer.dsp.TempoSettings
 import de.flkaiser.paanalyzer.live.BpmFrame
 import de.flkaiser.paanalyzer.live.LiveSource
 import de.flkaiser.paanalyzer.live.PlaybackCapture
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.max
@@ -425,7 +426,7 @@ private fun TempoFilterDialog(initial: TempoSettings, onApply: (TempoSettings) -
         title = { Text("Tempo filters") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Presets", TempoFilterPreset.entries, TempoFilterPreset.of(s), { it?.label ?: "" }, enabled = true) {
+                Choice("Presets", TempoFilterPreset.entries, TempoFilterPreset.of(s), { it?.label ?: "" }, enabled = true, help = WikiTopic.BPM) {
                     if (it != null) s = it.applyTo(s)
                 }
                 Hint("Kick & bass works for most pop and dance music. Hi-hats for music without strong bass, full range for acoustic music.")

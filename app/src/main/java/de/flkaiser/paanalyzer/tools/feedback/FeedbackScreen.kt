@@ -41,6 +41,7 @@ import de.flkaiser.paanalyzer.ui.FrequencyPlot
 import de.flkaiser.paanalyzer.ui.PlotMarker
 import de.flkaiser.paanalyzer.ui.PlotReduce
 import de.flkaiser.paanalyzer.ui.PlotSeries
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 
 private val SPECTRUM_COLOR = Color(0xFF4FC3F7)
 private val RING_COLOR = Color(0xFFE53935)
@@ -135,14 +136,14 @@ fun notchText(found: List<RingingFrequency>, q: Double): String = buildString {
 @Composable
 fun FeedbackSettingsContent(settings: FeedbackSettings, onChange: (FeedbackSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        SettingsHeading("Detection")
+        SettingsHeading("Detection", help = WikiTopic.FEEDBACK)
         LabeledSlider(
             "Prominence", settings.prominenceDb, 6.0..30.0, { "%.0f dB".format(it) }, { onChange(settings.copy(prominenceDb = it)) }, step = 1.0,
             description = "How far a peak must stand above its surroundings. Lower finds feedback earlier, but also sustained notes.",
         )
         LabeledSlider("Hold time", settings.holdSec, 0.1..2.0, { "%.1f s".format(it) }, { onChange(settings.copy(holdSec = it)) }, step = 0.1)
         LabeledSlider("Minimum level", settings.minLevelDb, -100.0..-20.0, { "%.0f dBFS".format(it) }, { onChange(settings.copy(minLevelDb = it)) }, step = 5.0)
-        SettingsHeading("Notch filters")
+        SettingsHeading("Notch filters", help = WikiTopic.EQ_FILTERS)
         LabeledSlider("First depth", settings.firstDepthDb, 3.0..12.0, { "%.0f dB".format(it) }, {
             onChange(settings.copy(firstDepthDb = it, maxDepthDb = maxOf(settings.maxDepthDb, it)))
         }, step = 1.0)

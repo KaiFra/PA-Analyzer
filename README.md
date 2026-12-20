@@ -18,6 +18,7 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 - **Send EQ to the mixer** (Behringer X32 / X Air over Wi-Fi) and a **PDF report**
 - **Rub & buzz**: energy far above the excitation frequency (default: above the 10th harmonic), RMS and peak, with a noise-floor reference, to find rattles, rubbing voice coils and loose parts
 - **Room map**: walk through the room and measure at several spots; the app tracks where you are with the camera and draws heatmaps of level, reverberation time (RT60, EDT), clarity (C80, C50, D50) and room modes
+- **Wiki**: what every result means and how it is computed, with the maths and physics behind it, one tap away from each tool
 
 <p>
   <img src="docs/screenshots/home.png" width="200" alt="Welcome page with the tools">
@@ -126,6 +127,18 @@ Open the **Room map** tile on the welcome page, walk through the audience area a
 
 See [docs/ROOM.md](docs/ROOM.md) for how to measure, what the quantities mean and how they are computed (ISO 3382-1: Schroeder integration, Lundeby noise truncation, octave bands).
 
+### Wiki
+
+The book icon on the welcome page opens a wiki that explains every result of the app: what it means, what good values are, and how it is measured and computed, with formulas. The **?** in a tool's top bar and next to settings and results opens the matching article directly; links inside an article lead to the basics (decibels, FFT, impulse response) and back works through the visited articles. A search finds articles by any word in them.
+
+<p>
+  <img src="docs/screenshots/wiki.png" width="200" alt="Wiki: contents">
+  <img src="docs/screenshots/wiki-article.png" width="200" alt="Wiki: harmonic distortion with formulas">
+  <img src="docs/screenshots/wiki-article-dark.png" width="200" alt="Wiki: the sweep article in dark mode">
+</p>
+
+The articles are Markdown files with LaTeX formulas in [app/src/main/assets/wiki](app/src/main/assets/wiki/index.md), so they can also be read on GitHub. The app renders them itself (offline, no web view): a small Markdown reader and a TeX-like formula layout. Tests check that every topic the app links to has an article, that all links resolve and that every formula parses.
+
 ### Microphone calibration
 
 With a USB measurement microphone (e.g. miniDSP UMIK-1/UMIK-2), load its calibration file under **Settings → Microphone** (for a UMIK: the 90° file when the mic points up, the 0° file when it points at the speaker). Text files with frequency and dB per line are read (tab, space, comma or semicolon separated; phase columns and comment lines are ignored). The calibration is applied to new measurements and when analysing again: the fundamental is corrected by the mic's deviation, each harmonic by the difference between its excitation frequency and the frequency where it is heard. The measurement details show which calibration was used, and it is stored in the CSV.
@@ -181,6 +194,8 @@ Devices, Bluetooth channel and mic calibration are global (gear on the welcome p
 - **RTA bars**: the live spectrum in 1/3-octave or octave bands
 - **Send EQ to the mixer** (Behringer X32 / X Air over Wi-Fi) and a **PDF report**
 - **Rub & buzz**: a tracking high-pass. The recording is cut into ~85 ms frames; per frame everything above order × instantaneous sweep frequency is compared with the fundamental (RMS and peak), and the same measure applied to the silence before the sweep gives the noise floor.
+
+The [wiki](app/src/main/assets/wiki/index.md) explains each of these step by step, with the formulas.
 
 All signal processing lives in the pure-Kotlin `:dsp` module and is tested on the JVM against simulated systems (linear, low-pass, quadratic/cubic nonlinearity with known harmonic levels, a frequency-limited rattle, latency jitter between averages, rooms with known reverberation time per band).
 

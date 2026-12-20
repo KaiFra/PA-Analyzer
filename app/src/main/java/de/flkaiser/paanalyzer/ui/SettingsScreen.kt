@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,6 +40,7 @@ import de.flkaiser.paanalyzer.audio.DeviceOption
 import de.flkaiser.paanalyzer.audio.OutputChannel
 import de.flkaiser.paanalyzer.dsp.MicCalibration
 import de.flkaiser.paanalyzer.settings.SettingsForm
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import de.flkaiser.paanalyzer.dsp.SweepSettings
@@ -77,7 +79,7 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
         )
         Choice("Bluetooth channel", OutputChannel.entries, form.channel, { it.label }, enabled) { update(form.copy(channel = it)) }
 
-        Section("Microphone")
+        Section("Microphone", help = WikiTopic.MIC_CALIBRATION)
         Calibration(state.calibration, enabled, onLoad = { calibrationLauncher.launch(arrayOf("*/*")) }, onClear = viewModel::clearCalibration)
 
         Hint("Settings of a single tool (sweep, EQ target, analyzer, tempo filters) are behind the gear inside that tool.")
@@ -110,7 +112,7 @@ fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
             }
         }
 
-        Section("Sweep")
+        Section("Sweep", help = WikiTopic.SWEEP)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("Start", form.startHz, "Hz", enabled, Modifier.weight(1f)) { update(form.copy(startHz = it)) }
             NumberField("End", form.endHz, "Hz", enabled, Modifier.weight(1f)) { update(form.copy(endHz = it)) }
@@ -124,7 +126,7 @@ fun SweepSettingsScreen(state: UiState, viewModel: AppActions) {
         }
         Hint("Longer sweeps improve the signal-to-noise ratio and separate harmonics better. The duration is adjusted slightly so all harmonics stay in phase.")
 
-        Section("Repetitions")
+        Section("Repetitions", help = WikiTopic.SIGNAL_TO_NOISE)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("Averages", form.averages, "", enabled, Modifier.weight(1f), KeyboardType.Number) { update(form.copy(averages = it)) }
             NumberField("Silence before", form.preSilenceSec, "s", enabled, Modifier.weight(1f)) { update(form.copy(preSilenceSec = it)) }
@@ -184,7 +186,11 @@ private fun About() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { uriHandler.openUri(SOURCE_URL) }) { Text("Source code") }
+            Row {
+                val openWiki = LocalWikiOpener.current
+                TextButton(onClick = { openWiki(null) }) { Text("How it works (wiki)") }
+                TextButton(onClick = { uriHandler.openUri(SOURCE_URL) }) { Text("Source code") }
+            }
         }
     }
 }
@@ -222,8 +228,15 @@ private fun DevicePicker(
 }
 
 @Composable
-internal fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+internal fun Section(title: String, help: WikiTopic? = null) {
+    if (help == null) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            InfoButton(help)
+        }
+    }
 }
 
 @Composable
@@ -260,10 +273,11 @@ internal fun <T> Choice(
     selected: T,
     text: (T) -> String,
     enabled: Boolean,
+    help: WikiTopic? = null,
     onSelect: (T) -> Unit,
 ) {
     Column {
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        if (help == null) Text(label, style = MaterialTheme.typography.labelLarge) else LabelWithInfo(label, help)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in options) {
                 FilterChip(

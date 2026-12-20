@@ -153,6 +153,22 @@ class ScreenshotTest {
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun settings() = capture("settings", dark = false) { AppScaffold(state(Page.SETTINGS), NoActions) }
 
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun wiki() = capture("wiki", dark = false) { AppScaffold(state(Page.WIKI), NoActions) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun wikiArticle() = capture("wiki-article", dark = false) {
+        AppScaffold(state(Page.WIKI), NoActions, initialWikiPath = "harmonic-distortion")
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun wikiArticleDark() = capture("wiki-article-dark", dark = true) {
+        AppScaffold(state(Page.WIKI), NoActions, initialWikiPath = "sweep")
+    }
+
     private fun roomState(quantity: RoomQuantity, band: BandSelection = BandSelection.Overall, selected: Int? = null) = RoomUiState(
         survey = DemoRoom.survey,
         surveyId = "room-1.csv",

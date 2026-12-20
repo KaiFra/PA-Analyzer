@@ -1,8 +1,13 @@
 package de.flkaiser.paanalyzer
 
 import de.flkaiser.paanalyzer.ui.Page
+import de.flkaiser.paanalyzer.ui.LiveMode
+import de.flkaiser.paanalyzer.ui.WikiStack
 import de.flkaiser.paanalyzer.ui.backTarget
+import de.flkaiser.paanalyzer.ui.helpTopic
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -25,5 +30,30 @@ class NavigationTest {
     fun globalSettingsGoBackToWhereTheyWereOpened() {
         assertEquals(Page.HOME, backTarget(Page.SETTINGS, settingsOpenedFrom = Page.HOME, lastMeasurePage = Page.MEASURE))
         assertEquals(Page.SWEEP_SETTINGS, backTarget(Page.SETTINGS, settingsOpenedFrom = Page.SWEEP_SETTINGS, lastMeasurePage = Page.MEASURE))
+    }
+
+    @Test
+    fun wikiStackPushesAndPops() {
+        var path = WikiStack.push("", "sweep")
+        assertEquals("sweep", WikiStack.top(path))
+        path = WikiStack.push(path, "deconvolution")
+        assertEquals("sweep/deconvolution", path)
+        assertEquals(path, WikiStack.push(path, "deconvolution"))
+        assertEquals(2, WikiStack.depth(path))
+        path = WikiStack.pop(path)
+        assertEquals("sweep", path)
+        assertEquals("", WikiStack.pop(path))
+        assertEquals(0, WikiStack.depth(""))
+    }
+
+    @Test
+    fun everyToolHasAnExplanation() {
+        val withoutHelp = setOf(Page.HOME, Page.SETTINGS, Page.WIKI)
+        for (page in Page.entries) {
+            val topic = helpTopic(page, LiveMode.SPECTRUM)
+            if (page in withoutHelp) assertNull(page.name, topic) else assertNotNull(page.name, topic)
+        }
+        assertEquals(WikiTopic.BPM, helpTopic(Page.LIVE, LiveMode.BPM))
+        assertEquals(WikiTopic.LIVE_SPECTRUM, helpTopic(Page.LIVE, LiveMode.SPECTRUM))
     }
 }

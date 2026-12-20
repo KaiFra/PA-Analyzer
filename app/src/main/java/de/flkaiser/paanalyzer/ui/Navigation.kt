@@ -84,6 +84,10 @@ fun HomeScreen(state: UiState, viewModel: AppActions) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Audio Analyzer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            val openWiki = LocalWikiOpener.current
+            IconButton(onClick = { openWiki(null) }) {
+                Icon(WikiIcon, contentDescription = "Wiki: how the measurements work", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             IconButton(onClick = { viewModel.selectPage(Page.SETTINGS) }) {
                 Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

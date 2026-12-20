@@ -6,6 +6,7 @@ import de.flkaiser.paanalyzer.report.ReportRenderer
 import de.flkaiser.paanalyzer.tools.mixer.MixerSendDialog
 import de.flkaiser.paanalyzer.tools.report.MeasurementReport
 import de.flkaiser.paanalyzer.tools.shareFile
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -262,7 +263,7 @@ private fun Controls(settings: EqSettings, suggestion: EqSuggestion?, viewModel:
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("Target", style = MaterialTheme.typography.labelLarge)
+            LabelWithInfo("Target", WikiTopic.EQ_TARGET)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (preset in EqTarget.entries) {
                     FilterChip(
@@ -330,7 +331,7 @@ private fun Controls(settings: EqSettings, suggestion: EqSuggestion?, viewModel:
                 viewModel.updateEqSettings(settings.copy(maxCutDb = it))
             }
 
-            Text("Filter types", style = MaterialTheme.typography.labelLarge)
+            LabelWithInfo("Filter types", WikiTopic.EQ_FILTERS)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (type in FilterType.entries) {
                     val on = type in settings.filterTypes

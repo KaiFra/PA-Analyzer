@@ -32,6 +32,7 @@ import de.flkaiser.paanalyzer.tools.formatHz
 import de.flkaiser.paanalyzer.ui.ChartState
 import de.flkaiser.paanalyzer.ui.FrequencyPlot
 import de.flkaiser.paanalyzer.ui.PlotSeries
+import de.flkaiser.paanalyzer.wiki.WikiTopic
 
 val SUB_COLOR = Color(0xFFFB8C00)
 val TOP_COLOR = Color(0xFF2F80ED)
@@ -130,7 +131,7 @@ fun AlignSettingsContent(settings: AlignSettings, onChange: (AlignSettings) -> U
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         SettingsHeading("Channels")
         ChoiceChips("Sub plays on", listOf(true, false), settings.subOnLeft, { if (it) "Left" else "Right" }) { onChange(settings.copy(subOnLeft = it)) }
-        SettingsHeading("Crossover")
+        SettingsHeading("Crossover", help = WikiTopic.TIME_ALIGNMENT)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Find automatically", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Switch(checked = settings.crossoverHz == null, onCheckedChange = { onChange(settings.copy(crossoverHz = if (it) null else 100.0)) })
@@ -142,7 +143,7 @@ fun AlignSettingsContent(settings: AlignSettings, onChange: (AlignSettings) -> U
             "Search range", settings.maxDelayMs, 5.0..50.0, { "±%.0f ms".format(it) }, { onChange(settings.copy(maxDelayMs = it)) }, step = 5.0,
             description = "Largest delay considered (10 ms is about 3.4 m).",
         )
-        SettingsHeading("Sweep")
+        SettingsHeading("Sweep", help = WikiTopic.SWEEP)
         LabeledSlider("Level", settings.levelDbfs, -40.0..0.0, { "%.0f dBFS".format(it) }, { onChange(settings.copy(levelDbfs = it)) }, step = 1.0)
         LabeledSlider("Length", settings.sweepSec, 1.0..10.0, { "%.0f s".format(it) }, { onChange(settings.copy(sweepSec = it)) }, step = 1.0)
     }
