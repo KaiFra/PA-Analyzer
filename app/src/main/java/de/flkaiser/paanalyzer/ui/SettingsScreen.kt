@@ -69,9 +69,15 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
 
         Section("Devices")
         DevicePicker("Output", state.outputs, state.selectedOutput, enabled, viewModel::selectOutput)
-        if (state.selectedOutput?.isBluetooth != true) {
+        NetworkSearch(state, enabled, viewModel::searchNetwork)
+        if (state.selectedOutput?.isNetwork == true) {
+            Hint(
+                "The test signal is sent to this network device over UPnP/DLNA as a WAV file. Set the volume on the device; " +
+                    "its start-up delay is measured and taken out. Switch off room correction or sound modes on it.",
+            )
+        } else if (state.selectedOutput?.isWireless != true) {
             Text(
-                "No Bluetooth output selected. Connect the PA's Bluetooth receiver, or measure through the chosen output.",
+                "No Bluetooth or network output selected. Connect the PA's Bluetooth receiver, search the network for a renderer, or measure through the chosen output.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -81,7 +87,7 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
             "Microphone processing: ${state.micSource}. Phone microphones are not calibrated; compare measurements " +
                 "made with the same phone and position, or use a USB measurement microphone.",
         )
-        Choice("Bluetooth channel", OutputChannel.entries, form.channel, { it.label }, enabled) { update(form.copy(channel = it)) }
+        Choice("Output channel", OutputChannel.entries, form.channel, { it.label }, enabled) { update(form.copy(channel = it)) }
 
         Section("Microphone", help = WikiTopic.MIC_CALIBRATION)
         Calibration(state.calibration, enabled, onLoad = { calibrationLauncher.launch(arrayOf("*/*")) }, onClear = viewModel::clearCalibration)
@@ -216,7 +222,7 @@ private fun About() {
             Text("Audio Analyzer ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Build ${BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Measures a PA system over Bluetooth with the phone's microphone: frequency response, harmonic distortion " +
+                "Measures a PA system over Bluetooth or the network with the phone's microphone: frequency response, harmonic distortion " +
                     "and rub & buzz from an exponential sweep, plus EQ suggestions for your mixer or speaker processor. " +
                     "Live: a real-time spectrum analyzer and a BPM counter (detected from the audio or tapped).",
                 style = MaterialTheme.typography.bodySmall,
@@ -270,6 +276,27 @@ private fun DevicePicker(
                 }
             }
         }
+    }
+}
+
+/** Searches the Wi-Fi for UPnP/DLNA renderers and says how many were found. */
+@Composable
+private fun NetworkSearch(state: UiState, enabled: Boolean, onSearch: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val found = state.networkRenderers.size
+        Text(
+            when {
+                state.networkSearching -> "Searching the network for UPnP/DLNA devices..."
+                found == 0 -> "No network devices found (UPnP/DLNA)."
+                found == 1 -> "1 network device found (UPnP/DLNA)."
+                else -> "$found network devices found (UPnP/DLNA)."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        InfoButton(WikiTopic.NETWORK_OUTPUT)
+        TextButton(onClick = onSearch, enabled = enabled && !state.networkSearching) { Text("Search") }
     }
 }
 

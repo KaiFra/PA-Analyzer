@@ -76,8 +76,8 @@ class AlignViewModel(application: Application) : AndroidViewModel(application), 
     override fun start() {
         if (job?.isActive == true) return
         val s = _state.value.settings
-        val output = devices.output(engine)
-        val input = devices.input(engine)
+        val output = devices.output
+        val input = devices.input
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, progress = 0.0, error = null) }
             try {

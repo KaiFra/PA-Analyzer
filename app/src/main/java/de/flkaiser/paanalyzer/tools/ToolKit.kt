@@ -32,8 +32,7 @@ import kotlin.math.roundToInt
 
 /** Output and input chosen in the global settings, handed to every tool. */
 data class ToolDevices(val output: DeviceOption? = null, val input: DeviceOption? = null) {
-    fun output(engine: AudioEngine): AudioDeviceInfo? = output?.let { o -> engine.outputDevices().firstOrNull { it.id == o.id } }
-    fun input(engine: AudioEngine): AudioDeviceInfo? = input?.let { i -> engine.inputDevices().firstOrNull { it.id == i.id } }
+    fun input(engine: AudioEngine): AudioDeviceInfo? = engine.inputDevice(input)
 }
 
 /** Small key-value store for the tools' settings (one preferences file shared by all tools). */

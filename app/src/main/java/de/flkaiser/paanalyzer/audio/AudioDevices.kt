@@ -2,11 +2,26 @@ package de.flkaiser.paanalyzer.audio
 
 import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
+import de.flkaiser.paanalyzer.audio.upnp.UpnpRenderer
 
-/** An audio device as shown in the UI. Plain data so the selection logic is unit-testable. */
-data class DeviceOption(val id: Int, val type: Int, val name: String) {
+/**
+ * An audio device as shown in the UI. Plain data so the selection logic is unit-testable.
+ * Network renderers (UPnP/DLNA) carry their [renderer] and the type [TYPE_UPNP].
+ */
+data class DeviceOption(val id: Int, val type: Int, val name: String, val renderer: UpnpRenderer? = null) {
     val isBluetooth: Boolean get() = type in BLUETOOTH_OUTPUT_TYPES
+    val isNetwork: Boolean get() = renderer != null
+
+    /** Outputs that reach the PA without a cable: what a measurement normally goes through. */
+    val isWireless: Boolean get() = isBluetooth || isNetwork
     val label: String get() = "$name (${typeLabel(type)})"
+
+    companion object {
+        /** Not an Android type: a UPnP/DLNA media renderer reached over Wi-Fi. */
+        const val TYPE_UPNP = 0x10000
+
+        fun of(renderer: UpnpRenderer) = DeviceOption(renderer.optionId, TYPE_UPNP, renderer.name, renderer)
+    }
 }
 
 // Newer type constants are only compared against device types; on older Android versions
@@ -46,13 +61,17 @@ private val PREFERRED_INPUT_ORDER = listOf(
 
 object DeviceSelection {
 
-    fun visibleOutputs(all: List<DeviceOption>): List<DeviceOption> =
-        all.filter { it.type !in HIDDEN_OUTPUT_TYPES }.distinctBy { it.id }
+    /** Android's outputs, then the network renderers found on Wi-Fi. */
+    fun visibleOutputs(all: List<DeviceOption>, network: List<UpnpRenderer> = emptyList()): List<DeviceOption> =
+        (all.filter { it.type !in HIDDEN_OUTPUT_TYPES } + network.map(DeviceOption::of)).distinctBy { it.id }
 
     fun visibleInputs(all: List<DeviceOption>): List<DeviceOption> =
         all.filter { it.type !in HIDDEN_INPUT_TYPES }.distinctBy { it.id }
 
-    /** Keeps the current choice while it is connected, otherwise picks the first Bluetooth output. */
+    /**
+     * Keeps the current choice while it is connected, otherwise picks the first Bluetooth output.
+     * Network renderers are never picked on their own: they only play when chosen.
+     */
     fun chooseOutput(options: List<DeviceOption>, currentId: Int?): DeviceOption? =
         options.firstOrNull { it.id == currentId } ?: options.firstOrNull { it.isBluetooth }
 
@@ -75,5 +94,6 @@ fun typeLabel(type: Int): String = when (type) {
     AudioDeviceInfo.TYPE_LINE_ANALOG -> "line"
     AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"
     AudioDeviceInfo.TYPE_HDMI -> "HDMI"
+    DeviceOption.TYPE_UPNP -> "network, UPnP"
     else -> "type $type"
 }

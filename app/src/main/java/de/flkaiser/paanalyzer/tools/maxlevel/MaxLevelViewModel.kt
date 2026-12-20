@@ -83,8 +83,8 @@ class MaxLevelViewModel(application: Application) : AndroidViewModel(application
     override fun start() {
         if (job?.isActive == true) return
         val settings = _state.value.settings
-        val output = devices.output(engine)
-        val input = devices.input(engine)
+        val output = devices.output
+        val input = devices.input
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, steps = emptyList(), result = null, stoppedEarly = false, error = null) }
             val analyzer = MaxLevelAnalyzer(settings)

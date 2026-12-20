@@ -269,8 +269,8 @@ class RoomViewModel internal constructor(
             _state.update { it.copy(phase = RoomPhase.Failed(error)) }
             return
         }
-        val output = request.output?.let { option -> engine.outputDevices().firstOrNull { it.id == option.id } }
-        val input = request.input?.let { option -> engine.inputDevices().firstOrNull { it.id == option.id } }
+        val output = request.output
+        val input = request.input
         _state.update { it.copy(phase = RoomPhase.Measuring(0.0)) }
         job = viewModelScope.launch {
             try {

@@ -25,6 +25,7 @@ enum class WikiTopic(val id: String) {
     SMOOTHING("smoothing"),
     MEASUREMENT_QUALITY("measurement-quality"),
     MIC_CALIBRATION("mic-calibration"),
+    NETWORK_OUTPUT("network-output"),
     POSITION_AVERAGE("position-average"),
     COMPARE("compare"),
 

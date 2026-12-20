@@ -15,6 +15,8 @@ import de.flkaiser.paanalyzer.audio.AudioEngine
 import de.flkaiser.paanalyzer.audio.MicSource
 import de.flkaiser.paanalyzer.audio.DeviceOption
 import de.flkaiser.paanalyzer.audio.DeviceSelection
+import de.flkaiser.paanalyzer.audio.upnp.UpnpDiscovery
+import de.flkaiser.paanalyzer.audio.upnp.UpnpRenderer
 import de.flkaiser.paanalyzer.data.CalibrationStore
 import de.flkaiser.paanalyzer.data.MeasurementRepository
 import de.flkaiser.paanalyzer.data.SavedEntry
@@ -127,6 +129,9 @@ data class UiState(
     val selectedOutput: DeviceOption? = null,
     val inputs: List<DeviceOption> = emptyList(),
     val selectedInput: DeviceOption? = null,
+    /** Media renderers found on the network (UPnP/DLNA), offered as outputs. */
+    val networkRenderers: List<UpnpRenderer> = emptyList(),
+    val networkSearching: Boolean = false,
     val micSource: String = "",
     val phase: Phase = Phase.Idle,
     val current: CurrentMeasurement? = null,
@@ -155,6 +160,8 @@ data class UiState(
 class MeasurementViewModel(application: Application) : AndroidViewModel(application), AppActions {
 
     private val engine = AudioEngine(application)
+    private val discovery = UpnpDiscovery(application)
+    private var discoveryJob: Job? = null
     private val store = SettingsStore(application)
     private val repository = MeasurementRepository(application)
     private val calibrationStore = CalibrationStore(application)
@@ -193,6 +200,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     init {
         audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
         refreshDevices()
+        searchNetwork()
         refreshLibrary()
         // Keep the EQ suggestion in step with the current measurement and the EQ settings.
         viewModelScope.launch {
@@ -241,9 +249,9 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     // ---- Devices and settings ----
 
     fun refreshDevices() {
-        val outputs = DeviceSelection.visibleOutputs(engine.outputDevices().map { it.toOption() })
         val inputs = DeviceSelection.visibleInputs(engine.inputDevices().map { it.toOption() })
         _state.update {
+            val outputs = DeviceSelection.visibleOutputs(engine.outputDevices().map { o -> o.toOption() }, it.networkRenderers)
             it.copy(
                 outputs = outputs,
                 selectedOutput = DeviceSelection.chooseOutput(outputs, it.selectedOutput?.id),
@@ -254,6 +262,20 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     override fun selectOutput(option: DeviceOption) = _state.update { it.copy(selectedOutput = option) }
+
+    override fun searchNetwork() {
+        if (discoveryJob?.isActive == true) return
+        _state.update { it.copy(networkSearching = true) }
+        discoveryJob = viewModelScope.launch {
+            val found = runCatching { discovery.search() }.getOrDefault(emptyList())
+            _state.update { s ->
+                // Keep the chosen renderer listed even if it didn't answer this time (it may be busy).
+                val kept = s.selectedOutput?.renderer?.takeIf { r -> found.none { it.udn == r.udn } }
+                s.copy(networkRenderers = found + listOfNotNull(kept), networkSearching = false)
+            }
+            refreshDevices()
+        }
+    }
 
     override fun selectInput(option: DeviceOption) = _state.update { it.copy(selectedInput = option) }
 
@@ -275,8 +297,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             _state.update { it.copy(phase = Phase.Failed(parsed.errors.joinToString("\n"))) }
             return
         }
-        val output = _state.value.selectedOutput?.let { option -> engine.outputDevices().firstOrNull { it.id == option.id } }
-        val input = _state.value.selectedInput?.let { option -> engine.inputDevices().firstOrNull { it.id == option.id } }
+        val output = _state.value.selectedOutput
+        val input = _state.value.selectedInput
         _state.update { it.copy(phase = Phase.Measuring(0.0)) }
         job = viewModelScope.launch {
             try {

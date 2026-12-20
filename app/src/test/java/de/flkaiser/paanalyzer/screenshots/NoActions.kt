@@ -26,6 +26,7 @@ internal object NoActions : AppActions {
     override fun selectPage(page: Page) {}
     override fun selectOutput(option: DeviceOption) {}
     override fun selectInput(option: DeviceOption) {}
+    override fun searchNetwork() {}
     override fun updateForm(form: SettingsForm) {}
     override fun resetSettings() {}
     override fun start() {}
