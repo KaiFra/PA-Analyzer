@@ -30,6 +30,7 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - The app is now called **Audio Analyzer**, with the new application ID `de.flkaiser.audioanalyzer`. It installs as a new app next to PA Analyzer; measurements and settings of PA Analyzer are not taken over (export them as CSV/WAV and import them).
 
 ### Fixed
+- Room map: *Restart tracking* no longer crashes the app; the camera session is closed only between frames and starts again right away.
 - BPM counter, tap mode: the readouts now update on every tap, not only after switching to Listen and back.
 
 ## [0.4.1] – 2026-10-22

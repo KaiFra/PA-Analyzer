@@ -35,9 +35,11 @@ class ArCoreTracker(context: Context) {
     private val _status = MutableStateFlow<TrackingStatus>(TrackingStatus.Off)
     val status: StateFlow<TrackingStatus> = _status.asStateFlow()
 
-    /** Only touched on the main thread (create, resume, pause, close) and the GL thread (update). */
-    @Volatile
-    private var session: Session? = null
+    /**
+     * Created, resumed, paused and closed on the main thread, updated on the GL thread. The guard
+     * keeps close() from running while a frame is being updated (a native crash).
+     */
+    private val session = SessionGuard<Session>()
     private var installRequested = false
     private var lastPosition: FloorPosition? = null
 
@@ -57,26 +59,15 @@ class ArCoreTracker(context: Context) {
      */
     fun resume(activity: Activity) {
         try {
-            if (session == null) {
+            if (session.peek() == null) {
                 val install = ArCoreApk.getInstance().requestInstall(activity, !installRequested)
                 if (install == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
                     installRequested = true
                     _status.value = TrackingStatus.NeedsInstall
                     return
                 }
-                session = Session(appContext).also { s ->
-                    val config = Config(s).apply {
-                        // Only the camera's own pose is needed: no planes, light or depth.
-                        planeFindingMode = Config.PlaneFindingMode.DISABLED
-                        lightEstimationMode = Config.LightEstimationMode.DISABLED
-                        updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-                        focusMode = Config.FocusMode.AUTO
-                    }
-                    s.configure(config)
-                }
             }
-            _status.value = TrackingStatus.Starting
-            session?.resume()
+            start()
         } catch (e: UnavailableUserDeclinedInstallationException) {
             fail("ARCore was not installed. Place the points by tapping on the map.")
         } catch (e: UnavailableDeviceNotCompatibleException) {
@@ -93,25 +84,65 @@ class ArCoreTracker(context: Context) {
         }
     }
 
+    /** Creates the session if there is none and resumes it. */
+    private fun start() {
+        if (session.peek() == null) {
+            val s = Session(appContext)
+            s.configure(
+                Config(s).apply {
+                    // Only the camera's own pose is needed: no planes, light or depth.
+                    planeFindingMode = Config.PlaneFindingMode.DISABLED
+                    lightEstimationMode = Config.LightEstimationMode.DISABLED
+                    updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+                    focusMode = Config.FocusMode.AUTO
+                },
+            )
+            session.set(s)
+        }
+        _status.value = TrackingStatus.Starting
+        session.peek()?.resume()
+    }
+
     fun pause() {
-        session?.pause()
+        session.peek()?.pause()
         if (_status.value !is TrackingStatus.Unavailable) _status.value = TrackingStatus.Off
     }
 
     fun close() {
-        session?.close()
-        session = null
+        closeSession()
         _status.value = TrackingStatus.Off
     }
 
-    /** Forgets the tracking origin: the next resume starts a new coordinate system. */
+    /**
+     * Forgets the tracking origin: a new session starts a new coordinate system. A running
+     * session is replaced right away, so the preview keeps going; a paused one on the next resume.
+     */
     fun reset() {
-        close()
+        val running = session.peek() != null && _status.value.let { it !is TrackingStatus.Off && it !is TrackingStatus.Unavailable && it !is TrackingStatus.NeedsInstall }
+        closeSession()
         lastPosition = null
+        _status.value = TrackingStatus.Off
+        if (!running) return
+        try {
+            start()
+        } catch (e: CameraNotAvailableException) {
+            fail("The camera is in use by another app.")
+        } catch (e: SecurityException) {
+            fail("The camera permission is needed for camera tracking.")
+        } catch (e: Exception) {
+            Log.w(TAG, "ARCore restart failed", e)
+            fail("Camera tracking could not restart: ${e.message ?: e.javaClass.simpleName}")
+        }
     }
 
-    /** The session for the camera preview renderer, if running. */
-    internal fun activeSession(): Session? = session
+    /** Pauses and closes the session once no frame is being updated. */
+    private fun closeSession() = session.take { s ->
+        runCatching { s.pause() }
+        s.close()
+    }
+
+    /** Runs [block] with the session for the camera preview renderer, if there is one (GL thread). */
+    internal fun <R> withSession(block: (Session) -> R): R? = session.use(block)
 
     /** Called by the renderer for every camera frame (GL thread). */
     internal fun onFrame(frame: Frame) {
@@ -138,8 +169,7 @@ class ArCoreTracker(context: Context) {
     }
 
     private fun fail(message: String) {
-        session?.close()
-        session = null
+        closeSession()
         _status.value = TrackingStatus.Unavailable(message)
     }
 
