@@ -15,6 +15,9 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - docs/ALGORITHMS.md describes the methods.
 - **Dark mode**: Settings → Appearance → *System*, *Light* or *Dark*; status and navigation bar follow. *Colours from the wallpaper* (Android 12+) can be switched off.
 - **BPM counter** as its own tool, ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
+- **Room map**: measure at several spots in a room and see level, reverberation time (RT60 from T30/T20, EDT), clarity (C80, C50) and definition (D50) as a heatmap on a floor plan, overall or per octave band (63 Hz-8 kHz). The position comes from camera tracking (Google Play Services for AR, optional) or from a tap on the map; a saved room can be aligned again by standing on measured points.
+- Room modes: low-frequency peaks of the averaged response are listed, and the map shows the level at a mode's frequency (standing waves).
+- Rooms are saved automatically and can be shared as CSV. See [docs/ROOM.md](docs/ROOM.md).
 
 ### Changed
 - **One colour per curve in the whole app**, in light and dark: measured response and spectrum blue, THD red, target grey dashed, EQ magenta, with EQ green, peak hold orange, peak marker yellow, harmonics and compared measurements in fixed orders. Each colour has a light and a dark step with at least 3:1 contrast. States (limit exceeded, close, fine) use their own red, amber and green. Legends show the line style. Key in Settings → Appearance, list in docs/COLORS.md. The PDF report uses the same colours.

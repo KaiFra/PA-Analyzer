@@ -59,6 +59,7 @@ val TOOLS = listOf(
     ToolTile("Sub/top alignment", Icons.Filled.Build, ToolGroup.TUNE) { it.selectPage(Page.ALIGN) },
     ToolTile("Max level test", Icons.Filled.KeyboardArrowUp, ToolGroup.TUNE) { it.selectPage(Page.MAX_LEVEL) },
     ToolTile("Feedback finder", Icons.Filled.Warning, ToolGroup.TUNE) { it.selectPage(Page.FEEDBACK) },
+    ToolTile("Room map", RoomIcon, ToolGroup.TUNE) { it.selectPage(Page.ROOM) },
     ToolTile("Spectrum", LiveIcon, ToolGroup.LIVE) {
         it.selectLiveMode(LiveMode.SPECTRUM)
         it.selectPage(Page.LIVE)

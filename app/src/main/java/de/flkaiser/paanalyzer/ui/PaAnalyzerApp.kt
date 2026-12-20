@@ -62,14 +62,22 @@ internal fun backTarget(page: Page, settingsOpenedFrom: Page, lastMeasurePage: P
 private class Chrome(val title: String, val tabs: List<ToolTab> = emptyList(), val settingsLabel: String? = null, val onSettings: (() -> Unit)? = null)
 
 @Composable
-fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel()) {
+fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel(), roomViewModel: RoomViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    AppScaffold(state, viewModel)
+    AppScaffold(state, viewModel) { landscape, settingsOpen, onSettingsOpen ->
+        val roomState by roomViewModel.state.collectAsStateWithLifecycle()
+        RoomScreen(roomState, roomViewModel, state, landscape, settingsOpen, onSettingsOpen) { modifier ->
+            ArCameraPreview(roomViewModel.tracker, modifier)
+        }
+    }
 }
+
+/** Content of the room map tool: (landscape, settings dialog open, open or close the dialog). */
+typealias RoomContent = @Composable (landscape: Boolean, settingsOpen: Boolean, onSettingsOpen: (Boolean) -> Unit) -> Unit
 
 /** The whole UI for a given state; separated from the ViewModel so it can be rendered in screenshot tests. */
 @Composable
-fun AppScaffold(state: UiState, viewModel: AppActions) {
+fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, _, _ -> }) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val snackbar = remember { SnackbarHostState() }
@@ -103,6 +111,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
 
     // The live tools keep their settings in a dialog, opened from the gear in the top bar.
     var liveSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var roomSettingsOpen by rememberSaveable { mutableStateOf(false) }
 
     val chrome: Chrome? = when (page) {
         Page.HOME -> null
@@ -123,6 +132,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
             val title = TOOL_PAGES.getValue(page)
             if (toolSettingsOpen) Chrome("$title settings") else Chrome(title, settingsLabel = "$title settings", onSettings = { toolSettingsOpen = true })
         }
+        Page.ROOM -> Chrome("Room map", settingsLabel = "Room map settings", onSettings = { roomSettingsOpen = true })
     }
 
     Scaffold(
@@ -139,6 +149,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions) {
                 Page.SETTINGS -> SettingsScreen(state, viewModel)
                 Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
                 Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, toolSettingsOpen)
+                Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
             }
         }
     }
