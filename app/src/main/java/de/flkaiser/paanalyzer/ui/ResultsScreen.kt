@@ -4,7 +4,6 @@ package de.flkaiser.paanalyzer.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -60,7 +58,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
@@ -180,15 +177,13 @@ private fun comparisonCurves(current: CurrentMeasurement, state: UiState): List<
 private fun Chart(current: CurrentMeasurement, state: UiState, chart: ChartState, modifier: Modifier) {
     val shown = current.curves.filter { it.id in state.visibleCurves }
     val overlays = comparisonCurves(current, state)
+    val palette = ChartTheme.palette
     val autoY = { PlotMath.autoRange(shown.map { it.absoluteDb } + overlays.map { it.second.absoluteDb }) }
     FrequencyPlot(
         // Compared measurements first, so the current one is drawn on top.
         series = overlays.map { (c, curve) ->
-            PlotSeries(curve.frequencies, curve.absoluteDb, Compare.color(c), dashed = curve.kind == CurveKind.DISTORTION, width = 2f)
-        } + shown.map { curve ->
-            val style = curveStyle(curve.id)
-            PlotSeries(curve.frequencies, curve.absoluteDb, style.color, style.dashed, style.width)
-        },
+            PlotSeries(curve.frequencies, curve.absoluteDb, Compare.color(c, palette), dashed = curve.kind == CurveKind.DISTORTION, width = 2f)
+        } + shown.map { curve -> PlotSeries(curve.frequencies, curve.absoluteDb, palette.curveStyle(curve.id)) },
         xRange = chart.xRange,
         yRange = chart.yRange ?: autoY(),
         cursorHz = chart.cursorHz,
@@ -321,7 +316,7 @@ private fun CurveChip(curve: Curve, visible: Boolean, cursorHz: Double?, modifie
     FilterChip(
         selected = visible,
         onClick = onToggle,
-        leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(style.color)) },
+        leadingIcon = { CurveSwatch(style) },
         label = { Text(if (value == null) curve.label else "${curve.label}: $value", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = modifier,
     )
@@ -338,7 +333,7 @@ private fun ComparisonChips(current: CurrentMeasurement, state: UiState, chart: 
         InputChip(
             selected = false,
             onClick = { viewModel.removeComparison(c.id) },
-            leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(Compare.color(c))) },
+            leadingIcon = { CurveSwatch(Compare.color(c, ChartTheme.palette)) },
             label = { Text(if (value == null) c.name else "${c.name}: $value", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remove from comparison", Modifier.size(16.dp)) },
             modifier = modifier,

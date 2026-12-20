@@ -38,15 +38,14 @@ import de.flkaiser.paanalyzer.tools.ReadoutCard
 import de.flkaiser.paanalyzer.tools.SettingsHeading
 import de.flkaiser.paanalyzer.tools.TabularNumbers
 import de.flkaiser.paanalyzer.tools.align.Legend
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.CurveRole
+import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.tools.formatHz
 import de.flkaiser.paanalyzer.wiki.WikiTopic
 import kotlin.math.ceil
 import kotlin.math.max
 
-private val COMPRESSION_COLOR = Color(0xFF2F80ED)
-private val THD_COLOR = Color(0xFFE53935)
-private val GOOD = Color(0xFF43A047)
-private val WARN = Color(0xFFFB8C00)
 
 @Composable
 fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, modifier: Modifier = Modifier) {
@@ -72,16 +71,17 @@ fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, modifier: M
             }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        val palette = ChartTheme.palette
         state.result?.let { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadoutCard("Clean up to", r.maxCleanDbfs?.let { "%.0f".format(it) } ?: "-", Modifier.weight(1f), unit = "dBFS", accent = GOOD)
-                ReadoutCard("Limited by", shortLimit(r.limitedBy), Modifier.weight(1f), accent = if (r.limitedBy != null) WARN else null)
+                ReadoutCard("Clean up to", r.maxCleanDbfs?.let { "%.0f".format(it) } ?: "-", Modifier.weight(1f), unit = "dBFS", accent = palette.status(Status.GOOD))
+                ReadoutCard("Limited by", shortLimit(r.limitedBy), Modifier.weight(1f), accent = if (r.limitedBy != null) palette.status(Status.WARNING) else null)
             }
-            if (state.stoppedEarly) Text("Stopped early at the stop limits.", style = MaterialTheme.typography.bodySmall, color = WARN)
+            if (state.stoppedEarly) Text("Stopped early at the stop limits.", style = MaterialTheme.typography.bodySmall, color = palette.status(Status.WARNING))
         }
         if (state.steps.isNotEmpty()) {
             LevelChart(state.steps, s, Modifier.fillMaxWidth().height(200.dp))
-            Legend(listOf("Compression (dB)" to COMPRESSION_COLOR, "THD (%)" to THD_COLOR))
+            Legend(listOf("Compression (dB)" to palette.style(CurveRole.MEASURED), "THD (%)" to palette.style(CurveRole.THD)))
             StepTable(state.steps, s)
         }
     }
@@ -89,6 +89,8 @@ fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, modifier: M
 
 @Composable
 private fun StepTable(steps: List<LevelStep>, s: MaxLevelSettings) {
+    val warning = ChartTheme.palette.status(Status.WARNING)
+    val critical = ChartTheme.palette.status(Status.CRITICAL)
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             for (h in listOf("Level", "Compr.", "Low", "Mid", "High", "THD")) {
@@ -101,14 +103,14 @@ private fun StepTable(steps: List<LevelStep>, s: MaxLevelSettings) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 val style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers)
                 Text("%.0f".format(st.levelDbfs), style = style, modifier = Modifier.weight(1f))
-                Text("%.1f".format(st.compressionDb), style = style, color = if (st.compressionDb >= s.compressionLimitDb) WARN else Color.Unspecified, modifier = Modifier.weight(1f))
+                Text("%.1f".format(st.compressionDb), style = style, color = if (st.compressionDb >= s.compressionLimitDb) warning else Color.Unspecified, modifier = Modifier.weight(1f))
                 Text(fmt(st.lowCompressionDb), style = style, modifier = Modifier.weight(1f))
                 Text(fmt(st.midCompressionDb), style = style, modifier = Modifier.weight(1f))
                 Text(fmt(st.highCompressionDb), style = style, modifier = Modifier.weight(1f))
                 Text(
                     if (st.clipped) "clip" else "%.1f %%".format(st.thdPercent),
                     style = style,
-                    color = if (bad && (st.thdPercent >= s.thdLimitPercent || st.clipped)) THD_COLOR else Color.Unspecified,
+                    color = if (bad && (st.thdPercent >= s.thdLimitPercent || st.clipped)) critical else Color.Unspecified,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -124,6 +126,9 @@ private fun LevelChart(steps: List<LevelStep>, s: MaxLevelSettings, modifier: Mo
     val measurer = rememberTextMeasurer()
     val grid = MaterialTheme.colorScheme.outlineVariant
     val label = TextStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+    // Compression is derived from the measured response (blue), distortion is THD (red), as everywhere.
+    val compressionColor = ChartTheme.palette.color(CurveRole.MEASURED)
+    val thdColor = ChartTheme.palette.color(CurveRole.THD)
     Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 18.dp)) {
         val maxComp = max(4.0, ceil(steps.maxOf { if (it.compressionDb.isFinite()) it.compressionDb else 0.0 }))
         val maxThd = max(10.0, ceil(steps.maxOf { if (it.thdPercent.isFinite()) it.thdPercent else 0.0 } / 5) * 5)
@@ -135,11 +140,11 @@ private fun LevelChart(steps: List<LevelStep>, s: MaxLevelSettings, modifier: Mo
             val t = measurer.measure("%.0f".format(level), label)
             drawText(t, topLeft = Offset(x(level) - t.size.width / 2, size.height + 2))
         }
-        drawLine(COMPRESSION_COLOR.copy(alpha = 0.6f), Offset(0f, yc(s.compressionLimitDb)), Offset(size.width, yc(s.compressionLimitDb)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
-        drawLine(THD_COLOR.copy(alpha = 0.6f), Offset(0f, yt(s.thdLimitPercent)), Offset(size.width, yt(s.thdLimitPercent)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
-        val lc = measurer.measure("%.0f dB".format(maxComp), label.copy(color = COMPRESSION_COLOR))
+        drawLine(compressionColor.copy(alpha = 0.6f), Offset(0f, yc(s.compressionLimitDb)), Offset(size.width, yc(s.compressionLimitDb)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+        drawLine(thdColor.copy(alpha = 0.6f), Offset(0f, yt(s.thdLimitPercent)), Offset(size.width, yt(s.thdLimitPercent)), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+        val lc = measurer.measure("%.0f dB".format(maxComp), label.copy(color = compressionColor))
         drawText(lc, topLeft = Offset(-lc.size.width - 4f, 0f))
-        val lt = measurer.measure("%.0f %%".format(maxThd), label.copy(color = THD_COLOR))
+        val lt = measurer.measure("%.0f %%".format(maxThd), label.copy(color = thdColor))
         drawText(lt, topLeft = Offset(size.width + 4f, 0f))
         fun curve(values: List<Double>, y: (Double) -> Float, color: Color) {
             val path = Path()
@@ -153,8 +158,8 @@ private fun LevelChart(steps: List<LevelStep>, s: MaxLevelSettings, modifier: Mo
             }
             drawPath(path, color, style = Stroke(width = 3f))
         }
-        curve(steps.map { it.compressionDb }, ::yc, COMPRESSION_COLOR)
-        curve(steps.map { it.thdPercent }, ::yt, THD_COLOR)
+        curve(steps.map { it.compressionDb }, ::yc, compressionColor)
+        curve(steps.map { it.thdPercent }, ::yt, thdColor)
     }
 }
 

@@ -13,7 +13,8 @@ import de.flkaiser.paanalyzer.room.TrackingStatus
 import de.flkaiser.paanalyzer.ui.PlanTransform
 import de.flkaiser.paanalyzer.ui.RoomPresentation
 import de.flkaiser.paanalyzer.ui.RoomSweep
-import de.flkaiser.paanalyzer.ui.HeatColors
+import de.flkaiser.paanalyzer.ui.ColorScales
+import de.flkaiser.paanalyzer.ui.colorScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -101,9 +102,12 @@ class RoomPresentationTest {
 
     @Test
     fun heatColorsRunFromDarkToYellow() {
-        assertEquals(Color(0xFF440154), HeatColors.at(0.0))
-        assertEquals(Color(0xFFFDE725), HeatColors.at(1.0))
-        assertEquals(HeatColors.at(1.0), HeatColors.at(7.0))
+        assertEquals(Color(0xFF440154), ColorScales.TIME.at(0.0))
+        assertEquals(Color(0xFFFDE725), ColorScales.TIME.at(1.0))
+        assertEquals(ColorScales.TIME.at(1.0), ColorScales.TIME.at(7.0))
+        // Levels use the waterfall's scale, everything else viridis.
+        assertEquals(ColorScales.LEVEL, RoomQuantity.LEVEL.colorScale())
+        assertEquals(ColorScales.TIME, RoomQuantity.RT60.colorScale())
     }
 
     @Test

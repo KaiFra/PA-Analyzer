@@ -8,7 +8,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -16,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.flkaiser.paanalyzer.dsp.BandLevels
 import de.flkaiser.paanalyzer.dsp.FrequencyWeighting
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.PlotMath
 
 /** How the live analyzer shows its spectrum. */
@@ -24,10 +25,6 @@ enum class SpectrumView(val label: String, val fraction: Int) {
     THIRDS("1/3 octave", 3),
     OCTAVES("Octave", 1),
 }
-
-private val BAR_TOP = Color(0xFF4FC3F7)
-private val BAR_BOTTOM = Color(0xFF1565C0)
-private val HOLD = Color(0xFFFF8A65)
 
 /**
  * Real-time analyzer bars (RTA): one bar per octave or 1/3-octave band, with an optional
@@ -45,6 +42,10 @@ fun BandBars(
     val grid = MaterialTheme.colorScheme.outlineVariant
     val labelStyle = TextStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
     val shown = if (weighting == FrequencyWeighting.Z) levels else levels.weighted(weighting)
+    // Band levels are the measured signal (blue), the hold ticks the peak hold (orange), as in the FFT view.
+    val palette = ChartTheme.palette
+    val bar = palette.color(CurveRole.MEASURED)
+    val holdColor = palette.color(CurveRole.PEAK_HOLD)
     Canvas(modifier) {
         val left = 32.dp.toPx()
         val bottom = 16.dp.toPx()
@@ -60,7 +61,7 @@ fun BandBars(
         val n = shown.bands.size
         val slot = w / n
         val gap = (slot * 0.18f).coerceAtMost(4.dp.toPx())
-        val brush = Brush.verticalGradient(listOf(BAR_TOP, BAR_BOTTOM), startY = 0f, endY = h)
+        val brush = Brush.verticalGradient(listOf(bar, bar.copy(alpha = 0.45f)), startY = 0f, endY = h)
         // Label every band when there is room, otherwise every third (the octaves).
         val labelEvery = if (slot > 26.dp.toPx()) 1 else 3
         for (i in 0 until n) {
@@ -72,7 +73,7 @@ fun BandBars(
             }
             hold?.getOrNull(i)?.takeIf { it.isFinite() }?.let { hv ->
                 val y = PlotMath.valueToY((hv + (if (weighting == FrequencyWeighting.Z) 0.0 else weighting.analogDb(shown.bands[i].centerHz))).coerceIn(yRange.start, yRange.endInclusive), yRange.start, yRange.endInclusive, h)
-                drawLine(HOLD, Offset(x, y), Offset(x + slot - gap, y), strokeWidth = 2.dp.toPx())
+                drawLine(holdColor, Offset(x, y), Offset(x + slot - gap, y), strokeWidth = 2.dp.toPx())
             }
             val octaveIndex = shown.bands[i].nominal.let { listOf("31.5", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k").contains(it) }
             if (labelEvery == 1 || octaveIndex) {

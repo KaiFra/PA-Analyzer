@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import de.flkaiser.paanalyzer.dsp.PreparedMeasurement
 import de.flkaiser.paanalyzer.dsp.WavFile
 import de.flkaiser.paanalyzer.settings.AppSettings
+import de.flkaiser.paanalyzer.settings.Appearance
 import de.flkaiser.paanalyzer.settings.SettingsForm
 import de.flkaiser.paanalyzer.settings.SettingsStore
 import kotlinx.coroutines.CancellationException
@@ -145,6 +146,8 @@ data class UiState(
     val reanalyzing: Boolean = false,
     /** One-off message for a snackbar. */
     val message: String? = null,
+    /** Light or dark theme and wallpaper colours. */
+    val appearance: Appearance = Appearance(),
 ) {
     val busy: Boolean get() = phase is Phase.Measuring || phase is Phase.Analyzing
 }
@@ -167,6 +170,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             visibleCurves = store.loadCurves() ?: Curves.DEFAULT_VISIBLE,
             eqSettings = store.loadEq(),
             calibration = calibrationStore.load(),
+            appearance = store.loadAppearance(),
             live = LiveUiState(
                 mode = store.loadLiveMode(),
                 bpmMethod = store.loadBpmMethod(),
@@ -213,6 +217,11 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         if (settings.validate().isNotEmpty()) return
         _state.update { it.copy(eqSettings = settings) }
         store.saveEq(settings)
+    }
+
+    override fun updateAppearance(appearance: Appearance) {
+        _state.update { it.copy(appearance = appearance) }
+        store.saveAppearance(appearance)
     }
 
     override fun onCleared() {

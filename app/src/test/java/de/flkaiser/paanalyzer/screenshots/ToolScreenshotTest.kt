@@ -52,10 +52,13 @@ class ToolScreenshotTest {
 
     private val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
 
-    private fun capture(name: String, dark: Boolean = true, content: @Composable () -> Unit) {
-        captureRoboImage(File(dir, "$name.png").path) {
-            PaAnalyzerTheme(dark = dark, dynamicColor = false) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+    /** Light as [name].png, dark as [name]-dark.png. */
+    private fun capture(name: String, content: @Composable () -> Unit) {
+        for (dark in listOf(false, true)) {
+            captureRoboImage(File(dir, if (dark) "$name-dark.png" else "$name.png").path) {
+                PaAnalyzerTheme(dark = dark, dynamicColor = false) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+                }
             }
         }
     }
@@ -99,7 +102,7 @@ class ToolScreenshotTest {
     fun levelMeter() = capture("tool-spl") { SplScreen(DemoTools.spl, NoSpl) }
 
     @Test
-    fun levelMeterSettings() = capture("tool-spl-settings", dark = false) { SplSettingsContent(DemoTools.spl, NoSpl) }
+    fun levelMeterSettings() = capture("tool-spl-settings") { SplSettingsContent(DemoTools.spl, NoSpl) }
 
     @Test
     fun alignment() = capture("tool-align") { AlignScreen(AlignUiState(settings = DemoTools.alignSettings, result = DemoTools.alignment), NoAlign) }
@@ -108,7 +111,7 @@ class ToolScreenshotTest {
     fun feedback() = capture("tool-feedback") { FeedbackScreen(DemoTools.feedback, NoFeedback) }
 
     @Test
-    fun maxLevel() = capture("tool-maxlevel", dark = false) { MaxLevelScreen(DemoTools.maxLevel, NoMax) }
+    fun maxLevel() = capture("tool-maxlevel") { MaxLevelScreen(DemoTools.maxLevel, NoMax) }
 
     @Test
     fun transfer() {
@@ -127,7 +130,7 @@ class ToolScreenshotTest {
     }
 
     @Test
-    fun mixerDialog() = capture("tool-mixer", dark = false) {
+    fun mixerDialog() = capture("tool-mixer") {
         val eq = EqDesigner.design(DemoMeasurement.result.frequencies, DemoMeasurement.result.fundamentalDb, EqSettings())
         MixerSendDialog(eq.filters, eq.highPass, onDismiss = {})
     }

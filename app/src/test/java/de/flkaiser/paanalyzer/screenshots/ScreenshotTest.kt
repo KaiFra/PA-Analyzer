@@ -25,6 +25,16 @@ import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqDesigner
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.settings.AppSettings
+import de.flkaiser.paanalyzer.settings.Appearance
+import de.flkaiser.paanalyzer.settings.ThemeMode
+import de.flkaiser.paanalyzer.ui.AppearanceSettings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import de.flkaiser.paanalyzer.settings.SettingsForm
 import de.flkaiser.paanalyzer.ui.AppActions
 import de.flkaiser.paanalyzer.ui.Comparison
@@ -42,7 +52,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import de.flkaiser.paanalyzer.dsp.BandSelection
@@ -91,18 +100,18 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun resultsPortrait() = capture("results-portrait", dark = false) { AppScaffold(state(Page.RESULTS), NoActions) }
+    fun resultsPortrait() = captureLightAndDark("results-portrait") { AppScaffold(state(Page.RESULTS), NoActions) }
 
     @Test
     @Config(qualifiers = "w860dp-h400dp-land-xhdpi")
-    fun resultsLandscape() = capture("results-landscape", dark = true) {
+    fun resultsLandscape() = captureLightAndDark("results-landscape") {
         val curves = setOf(Curves.FUNDAMENTAL, Curves.THD, Curves.harmonic(2), Curves.harmonic(3), Curves.RUB_BUZZ_RMS, Curves.RUB_BUZZ_NOISE)
         AppScaffold(state(Page.RESULTS, curves), NoActions)
     }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun compare() = capture("compare", dark = false) {
+    fun compare() = captureLightAndDark("compare") {
         // The demo speaker before EQ (open) and after the suggested EQ (compared).
         val r = DemoMeasurement.result
         val eq = EqDesigner.design(r.frequencies, r.fundamentalDb, EqSettings())
@@ -117,13 +126,13 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun eq() = capture("eq", dark = false) { AppScaffold(state(Page.EQ), NoActions) }
+    fun eq() = captureLightAndDark("eq") { AppScaffold(state(Page.EQ), NoActions) }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun live() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        capture("live", dark = true) {
+        captureLightAndDark("live") {
             AppScaffold(state(Page.LIVE).copy(live = LiveUiState(running = true)), NoActions)
         }
     }
@@ -132,40 +141,57 @@ class ScreenshotTest {
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun bpm() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        capture("bpm", dark = true) {
+        captureLightAndDark("bpm") {
             AppScaffold(state(Page.LIVE).copy(live = LiveUiState(mode = LiveMode.BPM, running = true)), NoActions)
         }
     }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun measure() = capture("measure", dark = false) { AppScaffold(state(Page.MEASURE), NoActions) }
+    fun measure() = captureLightAndDark("measure") { AppScaffold(state(Page.MEASURE), NoActions) }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun home() = capture("home", dark = false) { AppScaffold(state(Page.HOME), NoActions) }
+    fun home() = captureLightAndDark("home") { AppScaffold(state(Page.HOME), NoActions) }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun sweepSettings() = capture("sweep-settings", dark = false) { AppScaffold(state(Page.SWEEP_SETTINGS), NoActions) }
+    fun sweepSettings() = captureLightAndDark("sweep-settings") { AppScaffold(state(Page.SWEEP_SETTINGS), NoActions) }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun settings() = capture("settings", dark = false) { AppScaffold(state(Page.SETTINGS), NoActions) }
+    fun settings() = captureLightAndDark("settings") { AppScaffold(state(Page.SETTINGS), NoActions) }
+
+    /** Settings → Appearance: the theme switch and which colour means what. */
+    @Test
+    @Config(qualifiers = "w400dp-h420dp-xhdpi")
+    fun appearance() = captureLightAndDark("appearance") {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppearanceSettings(Appearance(ThemeMode.SYSTEM), onChange = {})
+            }
+        }
+    }
+
+    /** Light as [name].png, dark as [name]-dark.png. */
+    private fun captureLightAndDark(name: String, content: @Composable () -> Unit) {
+        capture(name, dark = false, content)
+        capture("$name-dark", dark = true, content)
+    }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun wiki() = capture("wiki", dark = false) { AppScaffold(state(Page.WIKI), NoActions) }
+    fun wiki() = captureLightAndDark("wiki") { AppScaffold(state(Page.WIKI), NoActions) }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun wikiArticle() = capture("wiki-article", dark = false) {
+    fun wikiArticle() = captureLightAndDark("wiki-article") {
         AppScaffold(state(Page.WIKI), NoActions, initialWikiPath = "harmonic-distortion")
     }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun wikiArticleDark() = capture("wiki-article-dark", dark = true) {
+    fun wikiSweep() = captureLightAndDark("wiki-sweep") {
         AppScaffold(state(Page.WIKI), NoActions, initialWikiPath = "sweep")
     }
 
@@ -185,22 +211,22 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun roomLevel() = capture("room-level", dark = false, roomApp(roomState(RoomQuantity.LEVEL)))
+    fun roomLevel() = captureLightAndDark("room-level", roomApp(roomState(RoomQuantity.LEVEL)))
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun roomReverberation() = capture("room-rt60", dark = true, roomApp(roomState(RoomQuantity.RT60, selected = 11)))
+    fun roomReverberation() = captureLightAndDark("room-rt60", roomApp(roomState(RoomQuantity.RT60, selected = 11)))
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun roomMode() {
         val mode = DemoRoom.survey.modes().first()
-        capture("room-mode", dark = false, roomApp(roomState(RoomQuantity.LEVEL, BandSelection.Tone(mode.frequencyHz))))
+        captureLightAndDark("room-mode", roomApp(roomState(RoomQuantity.LEVEL, BandSelection.Tone(mode.frequencyHz))))
     }
 
     @Test
     @Config(qualifiers = "w860dp-h400dp-land-xhdpi")
-    fun roomLandscape() = capture("room-landscape", dark = true, roomApp(roomState(RoomQuantity.C80), landscape = true))
+    fun roomLandscape() = captureLightAndDark("room-landscape", roomApp(roomState(RoomQuantity.C80), landscape = true))
 
     private fun capture(name: String, dark: Boolean, content: @Composable () -> Unit) {
         val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
@@ -281,6 +307,7 @@ class ScreenshotTest {
         override fun importFiles(uris: List<Uri>) {}
         override fun reanalyze(analysis: AnalysisSettings) {}
         override fun updateEqSettings(settings: EqSettings) {}
+        override fun updateAppearance(appearance: Appearance) {}
         override fun exportCurrent(): ExportData? = null
     }
 

@@ -9,16 +9,21 @@ import de.flkaiser.paanalyzer.report.PdfColor
 import de.flkaiser.paanalyzer.report.Report
 import de.flkaiser.paanalyzer.report.ReportBlock
 import de.flkaiser.paanalyzer.report.Series
+import androidx.compose.ui.graphics.Color
+import de.flkaiser.paanalyzer.ui.ChartPalette
+import de.flkaiser.paanalyzer.ui.CurveRole
+import de.flkaiser.paanalyzer.ui.Status
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Builds the PDF report of a measurement: response, distortion, EQ and settings. */
 object MeasurementReport {
-    private val BLUE = PdfColor.rgb(0x2F80ED)
-    private val RED = PdfColor.rgb(0xE53935)
-    private val GREEN = PdfColor.rgb(0x43A047)
-    private val ORANGE = PdfColor.rgb(0xFB8C00)
+    // Printed on white: the light steps of the app's chart colours, so curves look as in the app.
+    private val palette = ChartPalette.Light
+
+    private fun pdf(c: Color) = PdfColor(c.red.toDouble(), c.green.toDouble(), c.blue.toDouble())
+    private fun pdf(role: CurveRole) = pdf(palette.color(role))
 
     fun build(
         name: String,
@@ -32,17 +37,17 @@ object MeasurementReport {
         val s = result.settings
         val blocks = mutableListOf<ReportBlock>()
         blocks += ReportBlock.Heading("Frequency response")
-        val responseSeries = mutableListOf(Series("Measured", result.frequencies, result.fundamentalDb, BLUE))
+        val responseSeries = mutableListOf(Series("Measured", result.frequencies, result.fundamentalDb, pdf(CurveRole.MEASURED)))
         if (eq != null) {
-            responseSeries += Series("Target", eq.frequencies, eq.targetDb, PdfColor.GREY, dashed = true)
-            responseSeries += Series("With EQ", eq.frequencies, eq.predictedDb, GREEN)
+            responseSeries += Series("Target", eq.frequencies, eq.targetDb, pdf(CurveRole.TARGET), dashed = true)
+            responseSeries += Series("With EQ", eq.frequencies, eq.predictedDb, pdf(CurveRole.WITH_EQ))
         }
         blocks += ReportBlock.Chart(ChartSpec("Response (${s.smoothing.label})", responseSeries, xRange = s.startHz..s.endHz))
         blocks += ReportBlock.Chart(
             ChartSpec(
                 "Distortion (THD, dB re fundamental)",
-                listOf(Series("THD", result.frequencies, result.thdDb, RED)) +
-                    result.harmonics.take(2).map { Series("H${it.order}", result.frequencies, it.levelDb, if (it.order == 2) ORANGE else GREEN, width = 0.8) },
+                listOf(Series("THD", result.frequencies, result.thdDb, pdf(CurveRole.THD))) +
+                    result.harmonics.take(2).map { Series("H${it.order}", result.frequencies, it.levelDb, pdf(palette.harmonic(it.order)), width = 0.8) },
                 xRange = s.startHz..s.endHz,
                 height = 150.0,
             ),
@@ -83,10 +88,10 @@ object MeasurementReport {
                 ChartSpec(
                     "Sub, top and their sum",
                     listOf(
-                        Series("Sub", alignment.frequencies, alignment.firstDb, ORANGE),
-                        Series("Top", alignment.frequencies, alignment.secondDb, BLUE),
-                        Series("Sum now", alignment.frequencies, alignment.sumBeforeDb, PdfColor.GREY, dashed = true),
-                        Series("Sum aligned", alignment.frequencies, alignment.sumAfterDb, GREEN),
+                        Series("Sub", alignment.frequencies, alignment.firstDb, pdf(CurveRole.SUB)),
+                        Series("Top", alignment.frequencies, alignment.secondDb, pdf(CurveRole.TOP)),
+                        Series("Sum now", alignment.frequencies, alignment.sumBeforeDb, pdf(CurveRole.BEFORE), dashed = true),
+                        Series("Sum aligned", alignment.frequencies, alignment.sumAfterDb, pdf(CurveRole.WITH_EQ)),
                     ),
                     xRange = 20.0..2_000.0,
                 ),
@@ -104,7 +109,7 @@ object MeasurementReport {
                 result.calibration?.let { "Microphone calibration" to it },
             ),
         )
-        for (w in result.warnings) blocks += ReportBlock.Paragraph(w, RED)
+        for (w in result.warnings) blocks += ReportBlock.Paragraph(w, pdf(palette.status(Status.CRITICAL)))
         return Report(name.ifBlank { "Measurement" }, "$time · Audio Analyzer", blocks)
     }
 

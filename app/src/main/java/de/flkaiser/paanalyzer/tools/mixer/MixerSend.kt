@@ -22,7 +22,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,6 +33,8 @@ import de.flkaiser.paanalyzer.mixer.MixerTarget
 import de.flkaiser.paanalyzer.mixer.OscClient
 import de.flkaiser.paanalyzer.tools.ChoiceChips
 import de.flkaiser.paanalyzer.tools.ToolPrefs
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -152,14 +153,14 @@ fun MixerSendDialog(filters: List<EqFilter>, highPass: HighPassSuggestion?, onDi
                         "${p.bandsUsed} of ${c.model.bands(c.target)} EQ bands on ${c.target.label}; the other bands are set flat.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    for (n in p.notes) Text(n, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB8C00))
+                    for (n in p.notes) Text(n, style = MaterialTheme.typography.bodySmall, color = ChartTheme.palette.status(Status.WARNING))
                 }
                 Text(
                     "The phone must be in the mixer's Wi-Fi. This overwrites the EQ of the target.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                status?.let { (text, ok) -> Text(text, color = if (ok) Color(0xFF43A047) else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                status?.let { (text, ok) -> Text(text, color = ChartTheme.palette.status(if (ok) Status.GOOD else Status.CRITICAL), style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {

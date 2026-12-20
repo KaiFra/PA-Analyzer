@@ -3,13 +3,16 @@ package de.flkaiser.paanalyzer
 import de.flkaiser.paanalyzer.dsp.MeasurementResult
 import de.flkaiser.paanalyzer.dsp.RubBuzzResult
 import de.flkaiser.paanalyzer.dsp.SweepSettings
+import de.flkaiser.paanalyzer.ui.ChartPalette
 import de.flkaiser.paanalyzer.ui.Compare
+import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.Comparison
 import de.flkaiser.paanalyzer.ui.CurveKind
 import de.flkaiser.paanalyzer.ui.Curves
 import org.junit.Test
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class ComparisonTest {
@@ -61,7 +64,13 @@ class ComparisonTest {
     }
 
     @Test
-    fun colorsCycle() {
-        assertEquals(Compare.color(Comparison("a", "a", current, 0)), Compare.color(Comparison("b", "b", current, Compare.COLORS.size)))
+    fun everyComparedMeasurementHasItsOwnColour() {
+        for (palette in listOf(ChartPalette.Light, ChartPalette.Dark)) {
+            val colors = (0 until Compare.MAX).map { Compare.color(Comparison("m$it", "m$it", current, it), palette) }
+            assertEquals(Compare.MAX, colors.toSet().size)
+            // Never the open measurement's fundamental or THD colour.
+            assertFalse(palette.color(CurveRole.MEASURED) in colors)
+            assertFalse(palette.color(CurveRole.THD) in colors)
+        }
     }
 }

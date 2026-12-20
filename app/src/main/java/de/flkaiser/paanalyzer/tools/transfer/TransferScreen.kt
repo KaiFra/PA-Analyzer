@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import de.flkaiser.paanalyzer.dsp.TransferEstimate
@@ -32,13 +31,12 @@ import de.flkaiser.paanalyzer.tools.ReadoutCard
 import de.flkaiser.paanalyzer.tools.SettingsHeading
 import de.flkaiser.paanalyzer.tools.align.Legend
 import de.flkaiser.paanalyzer.ui.ChartState
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.CurveRole
+import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.ui.FrequencyPlot
 import de.flkaiser.paanalyzer.ui.PlotSeries
 import de.flkaiser.paanalyzer.wiki.WikiTopic
-
-private val MAG_COLOR = Color(0xFF2F80ED)
-private val PHASE_COLOR = Color(0xFF8E24AA)
-private val COHERENCE_COLOR = Color(0xFF9E9E9E)
 
 /**
  * Live transfer function: play music on the phone (to the PA) and hold it towards the PA; the
@@ -76,7 +74,7 @@ fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: M
                     else -> "%.1f".format(d.ms)
                 },
                 Modifier.weight(1f), unit = if (d != null && !state.searchingDelay) "ms" else "",
-                accent = if (d != null && !d.reliable) Color(0xFFFB8C00) else null,
+                accent = if (d != null && !d.reliable) ChartTheme.palette.status(Status.WARNING) else null,
             )
             ReadoutCard("Averaged", (state.estimate?.blocks ?: 0).toString(), Modifier.weight(1f), unit = "blocks")
         }
@@ -85,7 +83,7 @@ fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: M
             TextButton(onClick = actions::resetAverage, enabled = state.running) { Text("Restart average") }
         }
         if (state.delay?.reliable == false) {
-            Text("The delay is uncertain: is music playing, and does the microphone hear the PA?", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB8C00))
+            Text("The delay is uncertain: is music playing, and does the microphone hear the PA?", style = MaterialTheme.typography.bodySmall, color = ChartTheme.palette.status(Status.WARNING))
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         state.estimate?.let { TransferCharts(it, state.settings.minCoherence) }
@@ -99,11 +97,15 @@ fun TransferCharts(e: TransferEstimate, minCoherence: Double) {
     val phase = remember { ChartState(20.0..20_000.0, defaultY = -180.0..180.0) }
     val magY = mag.yRange ?: (-24.0..12.0)
     val coherenceDb = DoubleArray(e.coherence.size) { magY.start + (magY.endInclusive - magY.start) * 0.25 * e.coherence[it] }
+    // Magnitude and phase are one measured response, so both are drawn in its colour.
+    val palette = ChartTheme.palette
+    val response = palette.style(CurveRole.MEASURED)
+    val coherence = palette.style(CurveRole.COHERENCE)
     Text("Magnitude (0 dB = average of 200 Hz-2 kHz)", style = MaterialTheme.typography.labelMedium)
     FrequencyPlot(
         series = listOf(
-            PlotSeries(e.frequencies, coherenceDb, COHERENCE_COLOR, width = 1f, fill = true),
-            PlotSeries(e.frequencies, e.normalizedMagnitude(minCoherence), MAG_COLOR, width = 2.5f),
+            PlotSeries(e.frequencies, coherenceDb, coherence, fill = true),
+            PlotSeries(e.frequencies, e.normalizedMagnitude(minCoherence), response),
         ),
         xRange = mag.xRange,
         yRange = magY,
@@ -115,14 +117,14 @@ fun TransferCharts(e: TransferEstimate, minCoherence: Double) {
     val phaseShown = DoubleArray(e.phaseDeg.size) { if (e.coherence[it] >= minCoherence) e.phaseDeg[it] else Double.NaN }
     Text("Phase (degrees, delay removed)", style = MaterialTheme.typography.labelMedium)
     FrequencyPlot(
-        series = listOf(PlotSeries(e.frequencies, phaseShown, PHASE_COLOR, width = 2f)),
+        series = listOf(PlotSeries(e.frequencies, phaseShown, palette.style(CurveRole.MEASURED, width = 2f))),
         xRange = phase.xRange,
         yRange = phaseY,
         cursorHz = phase.cursorHz,
         gestures = phase.gestures { phaseY },
         modifier = Modifier.fillMaxWidth().height(150.dp),
     )
-    Legend(listOf("Magnitude" to MAG_COLOR, "Phase" to PHASE_COLOR, "Coherence" to COHERENCE_COLOR))
+    Legend(listOf("Magnitude and phase" to response, "Coherence" to coherence))
 }
 
 @Composable

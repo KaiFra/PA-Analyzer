@@ -52,20 +52,23 @@ import de.flkaiser.paanalyzer.tools.SettingsHeading
 import de.flkaiser.paanalyzer.tools.TabularNumbers
 import de.flkaiser.paanalyzer.tools.formatDb
 import de.flkaiser.paanalyzer.tools.shareFile
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.CurveRole
+import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.wiki.WikiTopic
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val OK_COLOR = Color(0xFF43A047)
-private val WARN_COLOR = Color(0xFFFB8C00)
-private val BAD_COLOR = Color(0xFFE53935)
-
-fun statusColor(status: LevelStatus): Color = when (status) {
-    LevelStatus.OK -> OK_COLOR
-    LevelStatus.WARNING -> WARN_COLOR
-    LevelStatus.EXCEEDED -> BAD_COLOR
-}
+/** Colour of a level state, from the app's status colours. */
+@Composable
+fun statusColor(status: LevelStatus): Color = ChartTheme.palette.status(
+    when (status) {
+        LevelStatus.OK -> Status.GOOD
+        LevelStatus.WARNING -> Status.WARNING
+        LevelStatus.EXCEEDED -> Status.CRITICAL
+    },
+)
 
 /**
  * The sound level meter: the current A level large, the DIN 15905-5 values (moving LAeq over
@@ -101,7 +104,7 @@ fun SplScreen(state: SplUiState, actions: SplActions, modifier: Modifier = Modif
             Text(
                 "Not calibrated: levels are a rough guess. Calibrate in the settings with a calibrator or a reference meter.",
                 style = MaterialTheme.typography.bodySmall,
-                color = WARN_COLOR,
+                color = ChartTheme.palette.status(Status.WARNING),
             )
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -140,7 +143,9 @@ private fun StatusLine(state: SplUiState) {
 /** Two-minute trend of the A level with the 99 dB line. */
 @Composable
 fun TrendChart(history: List<Float>, modifier: Modifier = Modifier) {
-    val line = MaterialTheme.colorScheme.primary
+    // The level is the measured signal (blue); the limit is a state (red, dashed).
+    val line = ChartTheme.palette.color(CurveRole.MEASURED)
+    val limit = ChartTheme.palette.status(Status.CRITICAL)
     val grid = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val labels = rememberTextMeasurer()
@@ -152,7 +157,7 @@ fun TrendChart(history: List<Float>, modifier: Modifier = Modifier) {
             drawLine(grid, Offset(0f, y(v)), Offset(size.width, y(v)), strokeWidth = 1f)
             drawText(labels, v.toInt().toString(), Offset(4f, y(v) - 16.dp.toPx()), style = TextStyle(color = labelColor, fontSize = 10.sp))
         }
-        drawLine(BAD_COLOR, Offset(0f, y(LevelLog.LAEQ_LIMIT_DB.toFloat())), Offset(size.width, y(LevelLog.LAEQ_LIMIT_DB.toFloat())), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
+        drawLine(limit, Offset(0f, y(LevelLog.LAEQ_LIMIT_DB.toFloat())), Offset(size.width, y(LevelLog.LAEQ_LIMIT_DB.toFloat())), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
         if (history.size < 2) return@Canvas
         val step = size.width / (SplViewModel.HISTORY - 1)
         val start = size.width - (history.size - 1) * step

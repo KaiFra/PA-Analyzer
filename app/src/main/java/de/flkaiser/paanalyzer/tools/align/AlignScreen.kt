@@ -2,6 +2,8 @@ package de.flkaiser.paanalyzer.tools.align
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.flkaiser.paanalyzer.dsp.AlignSource
@@ -30,14 +31,15 @@ import de.flkaiser.paanalyzer.tools.ReadoutCard
 import de.flkaiser.paanalyzer.tools.SettingsHeading
 import de.flkaiser.paanalyzer.tools.formatHz
 import de.flkaiser.paanalyzer.ui.ChartState
+import de.flkaiser.paanalyzer.ui.ChartTheme
+import de.flkaiser.paanalyzer.ui.CurveRole
+import de.flkaiser.paanalyzer.ui.CurveStyle
+import de.flkaiser.paanalyzer.ui.CurveSwatch
+import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.ui.FrequencyPlot
 import de.flkaiser.paanalyzer.ui.PlotSeries
 import de.flkaiser.paanalyzer.wiki.WikiTopic
 
-val SUB_COLOR = Color(0xFFFB8C00)
-val TOP_COLOR = Color(0xFF2F80ED)
-val SUM_COLOR = Color(0xFF43A047)
-val BEFORE_COLOR = Color(0xFF9E9E9E)
 
 /** Sub/top alignment: start, then the suggested delay and polarity with the summed response. */
 @Composable
@@ -65,6 +67,7 @@ fun AlignScreen(state: AlignUiState, actions: AlignActions, modifier: Modifier =
 
 @Composable
 fun AlignResultView(r: AlignmentResult) {
+    val palette = ChartTheme.palette
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val target = if (r.delaySource == AlignSource.FIRST) "sub" else "top"
         ReadoutCard(
@@ -77,24 +80,28 @@ fun AlignResultView(r: AlignmentResult) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ReadoutCard(
                 "Top polarity", if (r.invertSecond) "Invert" else "Normal", Modifier.weight(1f),
-                accent = if (r.invertSecond) Color(0xFFE53935) else null,
+                accent = if (r.invertSecond) palette.status(Status.CRITICAL) else null,
             )
             ReadoutCard("Crossover", formatHz(r.crossoverHz), Modifier.weight(1f), unit = if (r.crossoverDetected) "found" else "set")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ReadoutCard("Summation before", "%.0f".format(100 * r.summationBefore), Modifier.weight(1f), unit = "%")
-            ReadoutCard("After", "%.0f".format(100 * r.summationAfter), Modifier.weight(1f), unit = "%", accent = SUM_COLOR)
+            ReadoutCard("After", "%.0f".format(100 * r.summationAfter), Modifier.weight(1f), unit = "%", accent = palette.color(CurveRole.WITH_EQ))
         }
         Text(
             "At the crossover the sum is %+.1f dB over the louder source now, %+.1f dB with the suggestion.".format(r.crossoverGainBeforeDb, r.crossoverGainAfterDb),
             style = MaterialTheme.typography.bodySmall,
         )
         val chart = remember(r) { ChartState(20.0..2_000.0) }
+        val sub = palette.style(CurveRole.SUB)
+        val top = palette.style(CurveRole.TOP, width = 2f)
+        val before = palette.style(CurveRole.BEFORE)
+        val after = palette.style(CurveRole.WITH_EQ, width = 3f)
         val series = listOf(
-            PlotSeries(r.frequencies, r.firstDb, SUB_COLOR, width = 2f),
-            PlotSeries(r.frequencies, r.secondDb, TOP_COLOR, width = 2f),
-            PlotSeries(r.frequencies, r.sumBeforeDb, BEFORE_COLOR, dashed = true, width = 2f),
-            PlotSeries(r.frequencies, r.sumAfterDb, SUM_COLOR, width = 3f),
+            PlotSeries(r.frequencies, r.firstDb, sub),
+            PlotSeries(r.frequencies, r.secondDb, top),
+            PlotSeries(r.frequencies, r.sumBeforeDb, before),
+            PlotSeries(r.frequencies, r.sumAfterDb, after),
         )
         val peak = series.flatMap { s -> s.values.indices.filter { r.frequencies[it] <= 2_000 }.map { s.values[it] } }.filter { it.isFinite() }.maxOrNull() ?: 0.0
         val y = (Math.ceil(peak / 6) * 6 - 36)..(Math.ceil(peak / 6) * 6 + 6)
@@ -106,22 +113,26 @@ fun AlignResultView(r: AlignmentResult) {
             gestures = chart.gestures { y },
             modifier = Modifier.fillMaxWidth().height(240.dp),
         )
-        Legend(listOf("Sub" to SUB_COLOR, "Top" to TOP_COLOR, "Sum now" to BEFORE_COLOR, "Sum aligned" to SUM_COLOR))
+        Legend(listOf("Sub" to sub, "Top" to top, "Sum now" to before, "Sum aligned" to after))
         Text(
             "Arrival difference of the impulse peaks: %+.2f ms (the sub's peak comes late by its low-pass delay, so the suggestion uses the phase at the crossover).".format(r.arrivalDifferenceMs),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        for (w in r.warnings) Text(w, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB8C00))
+        for (w in r.warnings) Text(w, style = MaterialTheme.typography.bodySmall, color = palette.status(Status.WARNING))
     }
 }
 
+/** Legend of a tool's chart: each curve's line key ([CurveSwatch]) and name. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Legend(items: List<Pair<String, Color>>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for ((label, color) in items) {
-            Text("■ ", color = color, style = MaterialTheme.typography.labelMedium)
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, modifier = Modifier.padding(end = 4.dp))
+fun Legend(items: List<Pair<String, CurveStyle>>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((label, style) in items) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CurveSwatch(style)
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
+            }
         }
     }
 }
