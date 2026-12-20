@@ -1,0 +1,151 @@
+package de.flkaiser.paanalyzer.tools.feedback
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import de.flkaiser.paanalyzer.audio.AudioEngine
+import de.flkaiser.paanalyzer.audio.MicSource
+import de.flkaiser.paanalyzer.dsp.FeedbackCandidate
+import de.flkaiser.paanalyzer.dsp.FeedbackFinder
+import de.flkaiser.paanalyzer.dsp.FeedbackSettings
+import de.flkaiser.paanalyzer.dsp.LiveSettings
+import de.flkaiser.paanalyzer.dsp.LiveSpectrumAnalyzer
+import de.flkaiser.paanalyzer.dsp.RingingFrequency
+import de.flkaiser.paanalyzer.dsp.WindowFunction
+import de.flkaiser.paanalyzer.tools.ToolDevices
+import de.flkaiser.paanalyzer.tools.ToolPrefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentLinkedQueue
+
+data class FeedbackUiState(
+    val settings: FeedbackSettings = FeedbackSettings(),
+    val running: Boolean = false,
+    val frequencies: DoubleArray = DoubleArray(0),
+    val levelDb: DoubleArray = DoubleArray(0),
+    val candidates: List<FeedbackCandidate> = emptyList(),
+    val found: List<RingingFrequency> = emptyList(),
+    /** The newest frequency that started ringing, for a highlight. */
+    val latest: RingingFrequency? = null,
+    val error: String? = null,
+)
+
+interface FeedbackActions {
+    fun setVisible(visible: Boolean)
+    fun updateSettings(settings: FeedbackSettings)
+    fun clear()
+    fun remove(frequencyHz: Double)
+}
+
+/** Ringing out: the live spectrum through the [FeedbackFinder]. */
+class FeedbackViewModel(application: Application) : AndroidViewModel(application), FeedbackActions {
+    private val engine = AudioEngine(application)
+    private val prefs = ToolPrefs(application)
+    private val _state = MutableStateFlow(FeedbackUiState(settings = load()))
+    val state: StateFlow<FeedbackUiState> = _state.asStateFlow()
+    private var job: Job? = null
+    var devices = ToolDevices()
+    private val finder = FeedbackFinder(_state.value.settings)
+    /** Changes to the finder, applied on the audio thread (it is not thread-safe). */
+    private val pending = ConcurrentLinkedQueue<(FeedbackFinder) -> Unit>()
+
+    private fun load(): FeedbackSettings {
+        val d = FeedbackSettings()
+        return d.copy(
+            prominenceDb = prefs.double("fb.prominence", d.prominenceDb),
+            holdSec = prefs.double("fb.hold", d.holdSec),
+            minLevelDb = prefs.double("fb.minLevel", d.minLevelDb),
+            firstDepthDb = prefs.double("fb.depth", d.firstDepthDb),
+            maxDepthDb = prefs.double("fb.maxDepth", d.maxDepthDb),
+            notchQ = prefs.double("fb.q", d.notchQ),
+        ).takeIf { it.validate().isEmpty() } ?: d
+    }
+
+    override fun updateSettings(settings: FeedbackSettings) {
+        if (settings.validate().isNotEmpty()) return
+        prefs.edit {
+            put("fb.prominence", settings.prominenceDb)
+            put("fb.hold", settings.holdSec)
+            put("fb.minLevel", settings.minLevelDb)
+            put("fb.depth", settings.firstDepthDb)
+            put("fb.maxDepth", settings.maxDepthDb)
+            put("fb.q", settings.notchQ)
+        }
+        _state.update { it.copy(settings = settings) }
+        pending.add { it.settings = settings }
+    }
+
+    override fun clear() {
+        pending.add { it.clear() }
+        _state.update { it.copy(found = emptyList(), candidates = emptyList(), latest = null) }
+        if (job?.isActive != true) drain()
+    }
+
+    override fun remove(frequencyHz: Double) {
+        pending.add { it.remove(frequencyHz) }
+        _state.update { s -> s.copy(found = s.found.filterNot { FeedbackFinder.sameFrequency(it.frequencyHz, frequencyHz) }) }
+        if (job?.isActive != true) drain()
+    }
+
+    private fun drain() {
+        while (true) (pending.poll() ?: return).invoke(finder)
+    }
+
+    override fun setVisible(visible: Boolean) {
+        if (visible) start() else job?.cancel()
+    }
+
+    private fun start() {
+        if (job?.isActive == true) return
+        val input = devices.input(engine)
+        job = viewModelScope.launch {
+            _state.update { it.copy(running = true, error = null) }
+            try {
+                withContext(Dispatchers.IO) { run(input) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            } finally {
+                _state.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    private suspend fun run(input: android.media.AudioDeviceInfo?) {
+        val settings = LiveSettings(fftSize = 8_192, decimations = 2, window = WindowFunction.BLACKMAN_HARRIS, intervalMs = 50, averaging = 0.3)
+        val analyzer = LiveSpectrumAnalyzer(settings)
+        engine.openLiveMic(settings.sampleRate, input, MicSource.AUTO).use { mic ->
+            val buffer = FloatArray(settings.sampleRate / 100)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = mic.read(buffer)
+                drain()
+                val spectrum = analyzer.process(buffer, 0, n) ?: continue
+                val started = finder.process(spectrum)
+                _state.update {
+                    it.copy(
+                        frequencies = spectrum.frequencies,
+                        levelDb = spectrum.levelDb,
+                        candidates = finder.candidates,
+                        found = if (started.isEmpty() && finder.found.size == it.found.size) it.found else finder.found,
+                        latest = started.lastOrNull() ?: it.latest,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        job?.cancel()
+    }
+}

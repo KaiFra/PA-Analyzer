@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Sending EQ to digital mixers over Wi-Fi (OSC over UDP). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Live analyzer with phone audio: capturing other apps' playback needs a foreground service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />

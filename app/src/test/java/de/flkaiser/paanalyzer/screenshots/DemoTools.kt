@@ -1,0 +1,213 @@
+package de.flkaiser.paanalyzer.screenshots
+
+import de.flkaiser.paanalyzer.dsp.AlignmentResult
+import de.flkaiser.paanalyzer.dsp.AssessmentBlock
+import de.flkaiser.paanalyzer.dsp.BandLevels
+import de.flkaiser.paanalyzer.dsp.DelayEstimate
+import de.flkaiser.paanalyzer.dsp.EqFilter
+import de.flkaiser.paanalyzer.dsp.FeedbackFinder
+import de.flkaiser.paanalyzer.dsp.FilterType
+import de.flkaiser.paanalyzer.dsp.LevelReading
+import de.flkaiser.paanalyzer.dsp.LevelStatus
+import de.flkaiser.paanalyzer.dsp.LiveSettings
+import de.flkaiser.paanalyzer.dsp.LiveSpectrum
+import de.flkaiser.paanalyzer.dsp.LiveSpectrumAnalyzer
+import de.flkaiser.paanalyzer.dsp.LogGrid
+import de.flkaiser.paanalyzer.dsp.MaxLevelAnalyzer
+import de.flkaiser.paanalyzer.dsp.MaxLevelSettings
+import de.flkaiser.paanalyzer.dsp.MeasurementAnalyzer
+import de.flkaiser.paanalyzer.dsp.OctaveBands
+import de.flkaiser.paanalyzer.dsp.PlaybackPlan
+import de.flkaiser.paanalyzer.dsp.SweepSettings
+import de.flkaiser.paanalyzer.dsp.TimeAlignmentAnalyzer
+import de.flkaiser.paanalyzer.dsp.TransferEstimate
+import de.flkaiser.paanalyzer.dsp.TwoSweepPlan
+import de.flkaiser.paanalyzer.tools.align.AlignSettings
+import de.flkaiser.paanalyzer.tools.feedback.FeedbackUiState
+import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelUiState
+import de.flkaiser.paanalyzer.tools.spl.SplUiState
+import de.flkaiser.paanalyzer.tools.transfer.TransferUiState
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tanh
+import kotlin.random.Random
+
+/**
+ * Demo data for the tool screenshots. Where it is cheap, the real analysis runs on simulated
+ * signals (alignment, maximum level test, feedback, bands), so the pictures show what the app computes.
+ */
+object DemoTools {
+    private val fs = 48_000
+
+    // ---- Level meter ----
+
+    val spl: SplUiState by lazy {
+        val random = Random(4)
+        val history = List(1_200) { i -> (94 + 4 * sin(i / 37.0) + 2 * sin(i / 5.3) + random.nextDouble(-1.5, 1.5)).toFloat() }
+        val zone = ZoneId.systemDefault()
+        fun at(h: Int, m: Int) = LocalDateTime.of(2026, 7, 4, h, m).atZone(zone).toEpochSecond()
+        SplUiState(
+            running = true,
+            reading = LevelReading(
+                timeSec = 3_600.0, durationSec = 0.1, laDb = 96.4, lcDb = 104.8, lzDb = 106.1, laeqDb = 96.1, lceqDb = 104.2,
+                lafMaxDb = 97.0, lcPeakDb = 121.3, laeqTotalDb = 95.2, lcPeakMaxDb = 128.4, inputPeakDbfs = -9.0,
+            ),
+            history = history,
+            laeq30Db = 97.3,
+            laeqTotalDb = 95.2,
+            lcPeakMaxDb = 128.4,
+            status = LevelStatus.WARNING,
+            blocks = listOf(
+                AssessmentBlock(at(20, 0), 92.8, 122.0, 0.5),
+                AssessmentBlock(at(20, 30), 96.9, 127.5, 1.0),
+                AssessmentBlock(at(21, 0), 99.6, 128.4, 1.0),
+                AssessmentBlock(at(21, 30), 97.3, 126.1, 0.4),
+            ),
+            loggedSeconds = 5_160,
+        ).let { it.copy(settings = it.settings.copy(calibration = it.settings.calibration.copy(calibrated = true, offsetDb = 118.5))) }
+    }
+
+    // ---- Sub/top alignment ----
+
+    /** RBJ biquad on a signal. */
+    private fun biquad(x: DoubleArray, lowPass: Boolean, f: Double, q: Double): DoubleArray {
+        val w = 2 * PI * f / fs
+        val c = cos(w)
+        val alpha = sin(w) / (2 * q)
+        val a0 = 1 + alpha
+        val (b0, b1, b2) = if (lowPass) Triple((1 - c) / 2, 1 - c, (1 - c) / 2) else Triple((1 + c) / 2, -(1 + c), (1 + c) / 2)
+        val a1 = -2 * c / a0
+        val a2 = (1 - alpha) / a0
+        val y = DoubleArray(x.size)
+        var x1 = 0.0; var x2 = 0.0; var y1 = 0.0; var y2 = 0.0
+        for (i in x.indices) {
+            val v = (b0 * x[i] + b1 * x1 + b2 * x2) / a0 - a1 * y1 - a2 * y2
+            x2 = x1; x1 = x[i]; y2 = y1; y1 = v
+            y[i] = v
+        }
+        return y
+    }
+
+    private fun lr4(x: DoubleArray, lowPass: Boolean, f: Double) = biquad(biquad(x, lowPass, f, sqrt(0.5)), lowPass, f, sqrt(0.5))
+
+    val alignSettings = AlignSettings(sweepSec = 2.0)
+
+    val alignment: AlignmentResult by lazy {
+        val analyzer = TimeAlignmentAnalyzer(alignSettings.sweep())
+        val plan: TwoSweepPlan = analyzer.plan
+        val (first, second) = plan.render()
+        // Sub 90 Hz LR4, 4 ms further away than the top, which is 2 dB louder.
+        val sub = lr4(DoubleArray(first.size) { first[it].toDouble() }, true, 90.0)
+        val top = lr4(DoubleArray(second.size) { second[it].toDouble() }, false, 90.0)
+        val subDelay = 192
+        val random = Random(1)
+        val latency = 9_000
+        val recording = FloatArray(plan.recordSamples) { i ->
+            val j = i - latency
+            val s = if (j - subDelay in sub.indices) sub[j - subDelay] else 0.0
+            val t = if (j in top.indices) 1.25 * top[j] else 0.0
+            (s + t + 3e-5 * random.nextDouble(-1.0, 1.0)).toFloat()
+        }
+        analyzer.analyze(recording)
+    }
+
+    // ---- Feedback ----
+
+    val feedback: FeedbackUiState by lazy {
+        val settings = LiveSettings(fftSize = 8_192, averaging = 0.3)
+        val analyzer = LiveSpectrumAnalyzer(settings)
+        val finder = FeedbackFinder()
+        val random = Random(8)
+        var last: LiveSpectrum? = null
+        var low = 0.0
+        val block = FloatArray(480)
+        val rings = listOf(Triple(312.0, 1.0, 0.01), Triple(2_480.0, 2.5, 0.006), Triple(1_180.0, 4.0, 0.02))
+        var n = 0
+        while (n < 6 * fs) {
+            for (i in block.indices) {
+                val t = (n + i).toDouble() / fs
+                low = 0.97 * low + 0.03 * random.nextDouble(-1.0, 1.0)
+                var v = 0.004 * random.nextDouble(-1.0, 1.0) + 0.05 * low
+                for ((f, start, amp) in rings) if (t > start) v += amp * (1 - 0.5.pow((t - start) * 4)) * sin(2 * PI * f * t)
+                block[i] = v.toFloat()
+            }
+            analyzer.process(block)?.let {
+                last = it
+                finder.process(it)
+            }
+            n += block.size
+        }
+        val s = last!!
+        FeedbackUiState(running = true, frequencies = s.frequencies, levelDb = s.levelDb, candidates = finder.candidates, found = finder.found, latest = finder.found.maxByOrNull { it.lastSec })
+    }
+
+    // ---- Maximum level ----
+
+    val maxLevel: MaxLevelUiState by lazy {
+        val settings = MaxLevelSettings(startDbfs = -24.0, stopDbfs = 0.0, stepDb = 3.0, sweepSec = 1.0)
+        val analyzer = MaxLevelAnalyzer(settings)
+        for (level in settings.steps) {
+            val sweep = settings.sweepFor(level, SweepSettings(preSilenceSec = 0.2, postSilenceSec = 0.5))
+            val plan = PlaybackPlan(sweep)
+            val played = plan.render()
+            val latency = 4_800
+            // A speaker that limits softly: tanh with a little bass compression.
+            val rec = FloatArray(plan.recordSamples) { i ->
+                val j = i - latency
+                if (j in played.indices) (0.6 * tanh(2.2 * played[j]) / 2.2).toFloat() else 0f
+            }
+            val step = analyzer.add(MeasurementAnalyzer(sweep).analyze(rec))
+            if (analyzer.shouldStop(step)) break
+        }
+        MaxLevelUiState(settings = settings, steps = analyzer.results, result = analyzer.result(), stoppedEarly = analyzer.results.size < settings.steps.size)
+    }
+
+    // ---- Transfer function ----
+
+    val transfer: TransferUiState by lazy {
+        val f = LogGrid.create(20.0, 20_000.0, 24)
+        val bump = EqFilter(FilterType.PEAK, 120.0, 6.0, 1.4)
+        val dip = EqFilter(FilterType.PEAK, 2_500.0, -4.0, 2.0)
+        val random = Random(2)
+        val mag = DoubleArray(f.size) { i ->
+            val x = f[i]
+            bump.responseDb(x) + dip.responseDb(x) - 6 * (log10(x / 8_000).coerceAtLeast(0.0)) - 12 * (log10(45.0 / x).coerceAtLeast(0.0)) - 8 + random.nextDouble(-0.4, 0.4)
+        }
+        val phase = DoubleArray(f.size) { i -> ((-40 * log10(f[i] / 20) + 60 * sin(f[i] / 300)) + 180).mod(360.0) - 180 }
+        val coherence = DoubleArray(f.size) { i -> if (f[i] < 30) 0.4 else (0.97 - 0.2 * (log10(f[i] / 6_000).coerceAtLeast(0.0))).coerceIn(0.0, 1.0) }
+        TransferUiState(
+            running = true, captureActive = true,
+            delay = DelayEstimate(13_392, fs, 31.0),
+            estimate = TransferEstimate(f, mag, phase, coherence, DelayEstimate(13_392, fs, 31.0), 142),
+        )
+    }
+
+    // ---- RTA bands ----
+
+    fun bands(fraction: Int): BandLevels {
+        val settings = LiveSettings(averaging = 0.9)
+        val analyzer = LiveSpectrumAnalyzer(settings)
+        val random = Random(9)
+        // Pink-ish noise: sum of low-passed noises, through a room with a bass bump.
+        var a = 0.0; var b = 0.0; var c = 0.0
+        val block = FloatArray(480)
+        var last: LiveSpectrum? = null
+        repeat(400) {
+            for (i in block.indices) {
+                val w = random.nextDouble(-1.0, 1.0)
+                a = 0.997 * a + 0.03 * w
+                b = 0.96 * b + 0.06 * w
+                c = 0.6 * c + 0.12 * w
+                block[i] = (0.12 * (a + b + c + 0.1 * w)).toFloat()
+            }
+            analyzer.process(block)?.let { last = it }
+        }
+        return analyzer.bandLevels(last!!, OctaveBands.create(fraction))
+    }
+}

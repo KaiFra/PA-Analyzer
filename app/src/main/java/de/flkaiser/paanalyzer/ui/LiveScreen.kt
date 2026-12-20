@@ -2,6 +2,10 @@
 
 package de.flkaiser.paanalyzer.ui
 
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.saveable.rememberSaveable
+import de.flkaiser.paanalyzer.tools.bands.SpectrumView
+import de.flkaiser.paanalyzer.tools.bands.BandBars
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -183,11 +187,11 @@ fun LiveScreen(
     }
 }
 
-private fun hasMicPermission(context: Context) =
+internal fun hasMicPermission(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-private fun PermissionPrompt(onAllow: () -> Unit) {
+internal fun PermissionPrompt(onAllow: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -208,7 +212,16 @@ private fun PermissionPrompt(onAllow: () -> Unit) {
 @Composable
 private fun ChartWithPrompt(state: UiState, frame: State<LiveFrame?>, chart: ChartState, onPhoneAudio: () -> Unit, modifier: Modifier) {
     Box(modifier) {
-        SpectrumChart(frame, chart, Modifier.fillMaxSize())
+        var view by rememberSaveable { mutableStateOf(SpectrumView.LINE) }
+        SpectrumChart(frame, chart, view, Modifier.fillMaxSize())
+        Surface(
+            onClick = { view = SpectrumView.entries[(view.ordinal + 1) % SpectrumView.entries.size] },
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+        ) {
+            Text(view.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+        }
         if (state.live.source == LiveSource.PHONE && !state.live.phoneCaptureActive) {
             Card(Modifier.align(Alignment.Center).padding(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -318,7 +331,16 @@ private fun InputLevel(frame: State<LiveFrame?>, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun SpectrumChart(frame: State<LiveFrame?>, chart: ChartState, modifier: Modifier) {
+private fun SpectrumChart(frame: State<LiveFrame?>, chart: ChartState, view: SpectrumView, modifier: Modifier) {
+    val bands = when (view) {
+        SpectrumView.LINE -> null
+        SpectrumView.THIRDS -> frame.value?.thirds
+        SpectrumView.OCTAVES -> frame.value?.octaves
+    }
+    if (bands != null) {
+        BandBars(bands, chart.yRange ?: LIVE_Y, modifier)
+        return
+    }
     val spectrum = frame.value?.spectrum
     val series = buildList {
         if (spectrum != null) {

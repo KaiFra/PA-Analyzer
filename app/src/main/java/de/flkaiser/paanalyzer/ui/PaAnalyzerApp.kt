@@ -102,8 +102,12 @@ fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, 
         if (page == Page.SETTINGS && shownPage != Page.SETTINGS) settingsOpenedFrom = shownPage
         shownPage = page
     }
+    // Tools with their own ViewModel show their settings in place of the tool; back closes them.
+    var toolSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(page) { toolSettingsOpen = false }
     val back = backTarget(page, settingsOpenedFrom, lastMeasurePage)
-    BackHandler(enabled = back != null) { back?.let(viewModel::selectPage) }
+    val onBack: () -> Unit = { if (toolSettingsOpen) toolSettingsOpen = false else back?.let(viewModel::selectPage) }
+    BackHandler(enabled = back != null || toolSettingsOpen, onBack = onBack)
 
     // The live tools keep their settings in a dialog, opened from the gear in the top bar.
     var liveSettingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -124,12 +128,16 @@ fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, 
         }
         Page.SETTINGS -> Chrome("Settings")
         Page.SWEEP_SETTINGS -> Chrome("Frequency response settings")
+        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> {
+            val title = TOOL_PAGES.getValue(page)
+            if (toolSettingsOpen) Chrome("$title settings") else Chrome(title, settingsLabel = "$title settings", onSettings = { toolSettingsOpen = true })
+        }
         Page.ROOM -> Chrome("Room map", settingsLabel = "Room map settings", onSettings = { roomSettingsOpen = true })
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { chrome?.let { TopChrome(it, landscape) { back?.let(viewModel::selectPage) } } },
+        topBar = { chrome?.let { TopChrome(it, landscape, onBack) } },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (page) {
@@ -140,6 +148,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions, room: RoomContent = { _, 
                 Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
                 Page.SETTINGS -> SettingsScreen(state, viewModel)
                 Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
+                Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, toolSettingsOpen)
                 Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
             }
         }
