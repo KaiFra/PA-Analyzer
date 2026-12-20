@@ -82,8 +82,30 @@ class TapTracker(
         peakBpm = 0.0
     }
 
+    /** An immutable copy of the current numbers, for UIs that only redraw when a value changes. */
+    fun readings(): TapReadings = TapReadings(
+        taps = taps,
+        bpm = bpm,
+        recentBpm = recentBpm,
+        peakBpm = peakBpm,
+        previousTaps = previousTaps,
+        previousBpm = previousBpm,
+        previousPeakBpm = previousPeakBpm,
+    )
+
     private fun bpmOver(fromMs: Double, toMs: Double, intervals: Int): Double {
         val span = toMs - fromMs
         return if (span <= 0) 0.0 else intervals * 60_000.0 / span
     }
 }
+
+/** A snapshot of a [TapTracker]'s numbers. */
+data class TapReadings(
+    val taps: Int = 0,
+    val bpm: Double? = null,
+    val recentBpm: Double? = null,
+    val peakBpm: Double = 0.0,
+    val previousTaps: Int = 0,
+    val previousBpm: Double? = null,
+    val previousPeakBpm: Double = 0.0,
+)

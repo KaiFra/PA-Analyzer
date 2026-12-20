@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.flkaiser.paanalyzer.dsp.TapReadings
 import de.flkaiser.paanalyzer.dsp.TapTracker
 import de.flkaiser.paanalyzer.dsp.TempoFilterPreset
 import de.flkaiser.paanalyzer.dsp.TempoSettings
@@ -106,8 +107,10 @@ internal fun BpmScreen(
 ) {
     val live = state.live
     val tracker = remember { TapTracker() }
-    var taps by remember { mutableIntStateOf(0) } // changes on every tap, so the readouts recompose
-    val tapCount = taps
+    // The tracker itself is not observable: the screen shows a snapshot that is replaced after every
+    // tap or reset, so the readouts recompose right away. The pulse counter makes the circle flash.
+    var readings by remember { mutableStateOf(tracker.readings()) }
+    var pulse by remember { mutableIntStateOf(0) }
 
     val header: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -117,7 +120,7 @@ internal fun BpmScreen(
                     if (live.paused) Icon(Icons.Filled.PlayArrow, contentDescription = "Resume") else Icon(PauseIcon, contentDescription = "Pause")
                 }
             } else {
-                IconButton(onClick = { tracker.reset(); taps++ }, enabled = tapCount >= 0 && tracker.taps > 0) {
+                IconButton(onClick = { tracker.reset(); readings = tracker.readings() }, enabled = readings.taps > 0) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Reset taps")
                 }
             }
@@ -141,8 +144,13 @@ internal fun BpmScreen(
         info = { ListenInfo(state, frame, viewModel, onPhoneAudio, onFilters = { onShowFilters(true) }) }
         pad = { m -> BeatCircle(pulse = frame.value?.beats ?: 0, active = live.running, label = "LISTEN", modifier = m) }
     } else {
-        info = { TapInfo(tracker, tapCount) }
-        pad = { m -> TapPad(tracker, pulse = tapCount, onTap = { taps++ }, modifier = m) }
+        info = { TapInfo(readings, restartAfterMs = tracker.restartAfterMs) }
+        pad = { m ->
+            TapPad(tracker, pulse = pulse, onTap = {
+                readings = tracker.readings()
+                pulse++
+            }, modifier = m)
+        }
     }
 
     if (landscape) {
@@ -352,23 +360,23 @@ private fun BeatCircle(pulse: Int, active: Boolean, label: String, modifier: Mod
 // ---- Tap ----
 
 @Composable
-private fun TapInfo(tracker: TapTracker, @Suppress("UNUSED_PARAMETER") taps: Int) {
-    val caption = when (tracker.taps) {
+private fun TapInfo(readings: TapReadings, restartAfterMs: Double) {
+    val caption = when (readings.taps) {
         0 -> "Tap the circle along with the beat"
         1 -> "Keep tapping…"
-        else -> "Pause for ${(tracker.restartAfterMs / 1000).roundToInt()} s to start over"
+        else -> "Pause for ${(restartAfterMs / 1000).roundToInt()} s to start over"
     }
-    BpmReadout(tracker.bpm, caption, dimmed = tracker.taps < 2)
+    BpmReadout(readings.bpm, caption, dimmed = readings.taps < 2)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatTile("Taps", "${tracker.taps}", Modifier.weight(1f))
-        StatTile("Recent", formatBpm(tracker.recentBpm), Modifier.weight(1f))
-        StatTile("Peak", if (tracker.taps < 2) "-" else formatBpm(tracker.peakBpm), Modifier.weight(1f))
+        StatTile("Taps", "${readings.taps}", Modifier.weight(1f))
+        StatTile("Recent", formatBpm(readings.recentBpm), Modifier.weight(1f))
+        StatTile("Peak", if (readings.taps < 2) "-" else formatBpm(readings.peakBpm), Modifier.weight(1f))
     }
     Text(
-        if (tracker.previousTaps == 0) {
+        if (readings.previousTaps == 0) {
             "No previous session"
         } else {
-            "Previous: ${formatBpm(tracker.previousBpm)} BPM · ${tracker.previousTaps} taps · peak ${formatBpm(tracker.previousPeakBpm)}"
+            "Previous: ${formatBpm(readings.previousBpm)} BPM · ${readings.previousTaps} taps · peak ${formatBpm(readings.previousPeakBpm)}"
         },
         style = MaterialTheme.typography.bodySmall.merge(TABULAR),
         color = MaterialTheme.colorScheme.onSurfaceVariant,

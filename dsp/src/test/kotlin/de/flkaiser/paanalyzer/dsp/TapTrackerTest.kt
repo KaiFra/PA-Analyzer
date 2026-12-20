@@ -120,4 +120,23 @@ class TapTrackerTest {
         t.tap(1500.0)
         assertClose(120.0, t.bpm)
     }
+
+    @Test
+    fun readingsAreASnapshotOfTheCurrentNumbers() {
+        val t = TapTracker()
+        assertEquals(TapReadings(), t.readings())
+        t.tapSteadily(3, 500)
+        val during = t.readings()
+        assertEquals(3, during.taps)
+        assertClose(120.0, during.bpm)
+        assertClose(120.0, during.recentBpm)
+        t.reset()
+        // A new snapshot differs, so a UI holding it in state recomposes; the old one is unchanged.
+        val after = t.readings()
+        assertEquals(3, during.taps)
+        assertEquals(0, after.taps)
+        assertEquals(3, after.previousTaps)
+        assertClose(120.0, after.previousBpm)
+        assertTrue(during != after)
+    }
 }

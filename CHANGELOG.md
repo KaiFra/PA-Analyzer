@@ -28,6 +28,9 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - **Settings split**: the gear on the welcome page holds only global settings (devices, Bluetooth channel, mic calibration, about). Sweep settings moved to the frequency response tool; analyzer settings and tempo filters open from the gear of Spectrum and BPM counter.
 - The app is now called **Audio Analyzer**, with the new application ID `de.flkaiser.audioanalyzer`. It installs as a new app next to PA Analyzer; measurements and settings of PA Analyzer are not taken over (export them as CSV/WAV and import them).
 
+### Fixed
+- BPM counter, tap mode: the readouts now update on every tap, not only after switching to Listen and back.
+
 ## [0.4.1] – 2026-10-22
 
 ### Added
