@@ -20,6 +20,9 @@ interface AppActions {
     fun selectPage(page: Page)
     fun selectOutput(option: DeviceOption)
     fun selectInput(option: DeviceOption)
+
+    /** Looks for UPnP/DLNA renderers on the Wi-Fi and adds them to the outputs. */
+    fun searchNetwork()
     fun updateForm(form: SettingsForm)
     fun resetSettings()
     fun start()

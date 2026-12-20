@@ -487,7 +487,7 @@ private fun DetailsDialog(current: CurrentMeasurement, micSource: String, onDism
                 Text("${s.smoothing.label} smoothing, ${n(s.irWindowMs)} ms IR window")
                 Text("THD from harmonics 2–${s.maxHarmonic}, rub & buzz above order ${s.rubBuzzStartOrder}")
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes Bluetooth latency)".format(r.delayMs))
+                if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes Bluetooth or network latency)".format(r.delayMs))
                 if (!r.inputPeakDbfs.isNaN()) Text("Input peak: %.1f dBFS".format(r.inputPeakDbfs))
                 if (!r.irSnrDb.isNaN()) {
                     LabelWithInfo("Impulse response signal-to-noise: %.0f dB".format(r.irSnrDb), WikiTopic.MEASUREMENT_QUALITY, MaterialTheme.typography.bodyMedium, onDismiss)

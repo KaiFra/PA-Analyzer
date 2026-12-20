@@ -67,9 +67,9 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                             if (f.averages != "1") ", ${f.averages}× averaged" else "",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (state.selectedOutput?.isBluetooth != true) {
+                    if (state.selectedOutput?.isWireless != true) {
                         Text(
-                            "No Bluetooth output selected. Connect the PA's Bluetooth receiver or choose an output in Settings.",
+                            "No Bluetooth or network output selected. Connect the PA's Bluetooth receiver or choose an output in Settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -117,7 +117,7 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(current.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes Bluetooth latency)".format(r.delayMs))
+                        if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes Bluetooth or network latency)".format(r.delayMs))
                         if (!r.inputPeakDbfs.isNaN()) Text("Input peak: %.1f dBFS".format(r.inputPeakDbfs))
                         if (!r.irSnrDb.isNaN()) Text("Impulse response signal-to-noise: %.0f dB".format(r.irSnrDb))
                         for (w in r.warnings) Text("⚠ $w", color = MaterialTheme.colorScheme.error)

@@ -1,6 +1,6 @@
 package de.flkaiser.paanalyzer.audio
 
-/** Which side of a stereo Bluetooth link carries the sweep. */
+/** Which side of a stereo output (Bluetooth or network) carries the sweep. */
 enum class OutputChannel(val label: String) {
     BOTH("Both"),
     LEFT("Left"),

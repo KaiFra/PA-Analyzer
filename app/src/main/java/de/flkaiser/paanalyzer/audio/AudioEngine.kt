@@ -14,7 +14,17 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import androidx.core.content.ContextCompat
+import de.flkaiser.paanalyzer.audio.upnp.UpnpControl
+import de.flkaiser.paanalyzer.audio.upnp.UpnpRenderer
+import de.flkaiser.paanalyzer.audio.upnp.Wav
+import de.flkaiser.paanalyzer.audio.upnp.WavServer
 import de.flkaiser.paanalyzer.live.LiveInput
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -25,7 +35,10 @@ import kotlin.math.min
 
 class AudioException(message: String) : Exception(message)
 
-/** Plays the sweep on the chosen output (usually Bluetooth) while recording the microphone. */
+/**
+ * Plays the sweep on the chosen output (usually Bluetooth, or a UPnP/DLNA renderer on the network)
+ * while recording the microphone.
+ */
 class AudioEngine(private val context: Context) {
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
@@ -33,6 +46,12 @@ class AudioEngine(private val context: Context) {
     fun outputDevices(): List<AudioDeviceInfo> = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
 
     fun inputDevices(): List<AudioDeviceInfo> = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).toList()
+
+    /** The connected Android device behind [option], null for a network renderer or a device that is gone. */
+    fun outputDevice(option: DeviceOption?): AudioDeviceInfo? =
+        option?.takeIf { !it.isNetwork }?.let { o -> outputDevices().firstOrNull { it.id == o.id } }
+
+    fun inputDevice(option: DeviceOption?): AudioDeviceInfo? = option?.let { i -> inputDevices().firstOrNull { it.id == i.id } }
 
     /** True when the device offers the unprocessed source (no AGC, noise suppression or EQ). */
     val supportsUnprocessed: Boolean
@@ -49,8 +68,8 @@ class AudioEngine(private val context: Context) {
         sampleRate: Int,
         recordSamples: Int,
         channel: OutputChannel,
-        output: AudioDeviceInfo?,
-        input: AudioDeviceInfo?,
+        output: DeviceOption?,
+        input: DeviceOption?,
         onProgress: (Double) -> Unit,
     ): FloatArray = playFramesAndRecord(signal.size, { from, count, out -> channel.interleave(signal, from, count, out) }, sampleRate, recordSamples, output, input, onProgress)
 
@@ -62,8 +81,8 @@ class AudioEngine(private val context: Context) {
         stereo: FloatArray,
         sampleRate: Int,
         recordSamples: Int,
-        output: AudioDeviceInfo?,
-        input: AudioDeviceInfo?,
+        output: DeviceOption?,
+        input: DeviceOption?,
         onProgress: (Double) -> Unit,
     ): FloatArray = playFramesAndRecord(stereo.size / 2, { from, count, out -> stereo.copyInto(out, 0, 2 * from, 2 * (from + count)) }, sampleRate, recordSamples, output, input, onProgress)
 
@@ -72,16 +91,19 @@ class AudioEngine(private val context: Context) {
         fill: (from: Int, count: Int, out: FloatArray) -> Unit,
         sampleRate: Int,
         recordSamples: Int,
-        output: AudioDeviceInfo?,
-        input: AudioDeviceInfo?,
+        output: DeviceOption?,
+        input: DeviceOption?,
         onProgress: (Double) -> Unit,
     ): FloatArray = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw AudioException("Microphone permission is required.")
         }
-        val record = createRecord(sampleRate, input)
+        output?.renderer?.let { renderer ->
+            return@withContext playNetworkAndRecord(renderer, frames, fill, sampleRate, recordSamples, inputDevice(input), onProgress)
+        }
+        val record = createRecord(sampleRate, inputDevice(input))
         val track = try {
-            createTrack(sampleRate, output)
+            createTrack(sampleRate, outputDevice(output))
         } catch (e: Exception) {
             record.release()
             throw e
@@ -107,6 +129,109 @@ class AudioEngine(private val context: Context) {
         } finally {
             runCatching { track.pause(); track.flush(); track.stop() }
             track.release()
+            runCatching { record.stop() }
+            record.release()
+        }
+    }
+
+    /**
+     * Plays the frames on a network renderer: they are written to a WAV file that the phone serves
+     * over HTTP, and the renderer is told to play its URL. The renderer buffers for an unknown time
+     * before it plays, so the microphone records from before the start; once the renderer reports
+     * PLAYING, the returned window starts [NETWORK_LEAD_SEC] (the silence in front of the signal)
+     * minus [NETWORK_MARGIN_SEC] later. What is left of the renderer's latency then shows up as delay,
+     * like Bluetooth latency, and the deconvolution finds it.
+     */
+    private suspend fun playNetworkAndRecord(
+        renderer: UpnpRenderer,
+        frames: Int,
+        fill: (from: Int, count: Int, out: FloatArray) -> Unit,
+        sampleRate: Int,
+        recordSamples: Int,
+        input: AudioDeviceInfo?,
+        onProgress: (Double) -> Unit,
+    ): FloatArray = coroutineScope {
+        val stereo = FloatArray(2 * frames)
+        val chunk = FloatArray(2 * 4_096)
+        var position = 0
+        while (position < frames) {
+            val count = min(4_096, frames - position)
+            fill(position, count, chunk)
+            chunk.copyInto(stereo, 2 * position, 0, 2 * count)
+            position += count
+        }
+        val lead = (NETWORK_LEAD_SEC * sampleRate).toInt()
+        val wav = Wav.stereo16(stereo, sampleRate, leadFrames = lead, trailFrames = sampleRate / 2)
+        val address = try {
+            WavServer.localAddressFor(renderer.host)
+        } catch (e: Exception) {
+            throw AudioException("${renderer.name} can't be reached. Is the phone on the same Wi-Fi?")
+        }
+        val maxSamples = recordSamples + lead + (NETWORK_START_TIMEOUT_SEC * sampleRate).toInt()
+        val recording = FloatArray(maxSamples)
+        val record = createRecord(sampleRate, input)
+        val control = UpnpControl(renderer)
+        val server = WavServer(wav, address)
+        // Written by the recorder, read by the code that starts the renderer.
+        val recorded = AtomicInteger(0)
+        val windowStart = AtomicInteger(-1)
+        var recorder: Job? = null
+        try {
+            record.startRecording()
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw AudioException("The microphone could not be started. Is another app using it?")
+            }
+            // Recording runs on its own while the renderer is set up and started.
+            val recorderJob = async(Dispatchers.IO) {
+                while (isActive) {
+                    val start = windowStart.get()
+                    val end = if (start >= 0) start + recordSamples else maxSamples
+                    val done = recorded.get()
+                    if (done >= end) break
+                    if (start < 0 && done >= maxSamples) throw AudioException("${renderer.name} did not start playing in time.")
+                    recorded.addAndGet(readInto(record, recording, done, min(end - done, sampleRate / 20)))
+                    if (start >= 0) onProgress(((recorded.get() - start).toDouble() / recordSamples).coerceIn(0.0, 1.0))
+                }
+            }
+            recorder = recorderJob
+            try {
+                runCatching { control.stop() }
+                control.setUri(server.url, "Audio Analyzer test signal", WavServer.MIME)
+                control.play()
+            } catch (e: Exception) {
+                throw AudioException(e.message ?: "${renderer.name} could not be started.")
+            }
+            val playedAt = recorded.get()
+            val rate = "%.1f kHz".format(sampleRate / 1000.0)
+            var startedAt = -1
+            val deadline = System.currentTimeMillis() + NETWORK_START_TIMEOUT_SEC * 1000L - 500
+            while (startedAt < 0 && System.currentTimeMillis() < deadline) {
+                when (runCatching { control.transportState() }.getOrElse { "UNKNOWN" }) {
+                    "PLAYING" -> startedAt = recorded.get()
+                    // Renderers that don't answer GetTransportInfo: assume playback began with Play.
+                    "UNKNOWN", null -> startedAt = playedAt
+                    "STOPPED", "NO_MEDIA_PRESENT" -> if (server.requests > 0 && recorded.get() - playedAt > sampleRate * 3) {
+                        throw AudioException("${renderer.name} stopped right away. It may not play WAV at $rate; try 48 kHz.")
+                    }
+                }
+                if (startedAt < 0) delay(80)
+            }
+            if (startedAt < 0) {
+                throw AudioException(
+                    if (server.requests == 0) "${renderer.name} never fetched the test signal. A firewall or guest Wi-Fi may block it."
+                    else "${renderer.name} did not start playing. It may not play WAV at $rate; try 48 kHz.",
+                )
+            }
+            val start = (startedAt + lead - (NETWORK_MARGIN_SEC * sampleRate).toInt()).coerceIn(0, maxSamples - recordSamples)
+            windowStart.set(start)
+            recorderJob.await()
+            recording.copyOfRange(start, start + recordSamples)
+        } finally {
+            withContext(NonCancellable) {
+                recorder?.cancelAndJoin()
+                runCatching { control.stop() }
+            }
+            server.close()
             runCatching { record.stop() }
             record.release()
         }
@@ -250,5 +375,16 @@ class AudioEngine(private val context: Context) {
         }
         if (output != null) track.setPreferredDevice(output)
         return track
+    }
+
+    companion object {
+        /** Silence in front of the signal on network renderers, so a slow start doesn't cut it. */
+        const val NETWORK_LEAD_SEC = 1.5
+
+        /** How much earlier than the expected start the returned recording begins. */
+        const val NETWORK_MARGIN_SEC = 0.5
+
+        /** Longest time a renderer may take from Play until it plays. */
+        const val NETWORK_START_TIMEOUT_SEC = 12
     }
 }

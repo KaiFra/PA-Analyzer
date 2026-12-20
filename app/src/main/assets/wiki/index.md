@@ -22,6 +22,7 @@ What every result of Audio Analyzer means, how the app computes it and the physi
 - [Smoothing](smoothing.md) - Fractional-octave averaging of a curve
 - [Delay, input level and IR SNR](measurement-quality.md) - The quality figures of a measurement
 - [Microphone calibration](mic-calibration.md) - Correcting the microphone's own response
+- [Network output (UPnP/DLNA)](network-output.md) - Playing the sweep on a Wi-Fi receiver or speaker
 - [Averaging positions](position-average.md) - A spatial average for EQ decisions
 - [Comparing measurements](compare.md) - Before/after, left/right, and level alignment
 
