@@ -1,12 +1,11 @@
 package de.flkaiser.paanalyzer
 
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import de.flkaiser.paanalyzer.settings.Appearance
 import de.flkaiser.paanalyzer.settings.AppearanceCodec
 import de.flkaiser.paanalyzer.settings.ThemeMode
+import de.flkaiser.paanalyzer.ui.AppColors
 import de.flkaiser.paanalyzer.ui.COMPARISON_COLORS
 import de.flkaiser.paanalyzer.ui.ChartPalette
 import de.flkaiser.paanalyzer.ui.CurveRole
@@ -31,8 +30,12 @@ import kotlin.test.assertTrue
 
 class ChartColorsTest {
 
-    private val lightSurface = lightColorScheme().surface
-    private val darkSurface = darkColorScheme().surface
+    private val lightSurface = AppColors.Light.surface
+    private val darkSurface = AppColors.Dark.surface
+
+    // Cards, tiles and readouts (Material's default card colour).
+    private val lightCard = AppColors.Light.surfaceContainerHighest
+    private val darkCard = AppColors.Dark.surfaceContainerHighest
     private val all: Map<String, ThemedColor> =
         CurveRole.entries.associate { it.name to it.color } +
             HARMONIC_COLORS.mapIndexed { i, c -> "H${i + 2}" to c } +
@@ -91,6 +94,54 @@ class ChartColorsTest {
     }
 
     @Test
+    fun statusColoursReadAsLargeValuesOnCards() {
+        // Readouts (e.g. "Clean up to -12 dBFS") colour their large value by state.
+        for (status in Status.entries) {
+            assertTrue(contrast(status.color.light, lightCard) >= 3.0, "$status light on card: ${contrast(status.color.light, lightCard)}")
+            assertTrue(contrast(status.color.dark, darkCard) >= 3.0, "$status dark on card: ${contrast(status.color.dark, darkCard)}")
+        }
+    }
+
+    @Test
+    fun statusBannersReadAndKeepTheirHue() {
+        for (status in Status.entries) {
+            for (dark in listOf(false, true)) {
+                val container = status.container.pick(dark)
+                val text = status.onContainer.pick(dark)
+                assertTrue(contrast(text, container) >= 4.5, "$status ${if (dark) "dark" else "light"}: ${contrast(text, container)}")
+                val difference = abs(hue(container) - hue(status.color.pick(dark))).let { min(it, 360 - it) }
+                assertTrue(difference < 25, "$status container changes hue by $difference°")
+            }
+        }
+    }
+
+    @Test
+    fun appColoursAreBuiltAroundTheMeasuredBlue() {
+        for ((scheme, dark) in listOf(AppColors.Light to false, AppColors.Dark to true)) {
+            val name = if (dark) "dark" else "light"
+            val measured = CurveRole.MEASURED.color.pick(dark)
+            // One accent: buttons, links and tool icons are the hue of the measured curve.
+            for ((role, color) in listOf("primary" to scheme.primary, "primaryContainer" to scheme.primaryContainer, "secondaryContainer" to scheme.secondaryContainer)) {
+                val difference = abs(hue(color) - hue(measured)).let { min(it, 360 - it) }
+                assertTrue(difference < 15, "$name $role is $difference° away from the measured blue")
+            }
+            // No second accent hue.
+            assertEquals(scheme.secondary, scheme.tertiary)
+            assertEquals(scheme.secondaryContainer, scheme.tertiaryContainer)
+            // Text and buttons read.
+            assertTrue(contrast(scheme.onPrimary, scheme.primary) >= 4.5, "$name onPrimary")
+            assertTrue(contrast(scheme.onPrimaryContainer, scheme.primaryContainer) >= 4.5, "$name onPrimaryContainer")
+            assertTrue(contrast(scheme.primary, scheme.surface) >= 4.5, "$name link on page")
+            assertTrue(contrast(scheme.primary, scheme.surfaceContainerHighest) >= 4.5, "$name link on card")
+            assertTrue(contrast(scheme.onSurfaceVariant, scheme.surfaceContainerHighest) >= 4.5, "$name hint on card")
+            // An error is the same red as "over the limit".
+            assertEquals(Status.CRITICAL.color.pick(dark), scheme.error)
+            assertEquals(Status.CRITICAL.container.pick(dark), scheme.errorContainer)
+            assertTrue(contrast(scheme.onError, scheme.error) >= 4.5, "$name onError")
+        }
+    }
+
+    @Test
     fun everyHarmonicAndRoleInTheResultsChartIsDistinct() {
         for (palette in listOf(ChartPalette.Light, ChartPalette.Dark)) {
             val ids = listOf(Curves.FUNDAMENTAL, Curves.THD, Curves.RUB_BUZZ_RMS, Curves.RUB_BUZZ_PEAK, Curves.RUB_BUZZ_NOISE) + (2..10).map(Curves::harmonic)
@@ -117,7 +168,11 @@ class ChartColorsTest {
         val custom = Appearance(ThemeMode.DARK, dynamicColor = false)
         assertEquals(custom, AppearanceCodec.decode(AppearanceCodec.encode(custom)))
         assertEquals(Appearance(), AppearanceCodec.decode(emptyMap()))
-        assertEquals(Appearance(), AppearanceCodec.decode(mapOf("appearance.theme" to "PINK", "appearance.dynamicColor" to "maybe")))
+        assertEquals(Appearance(), AppearanceCodec.decode(mapOf("appearance.theme" to "PINK", "appearance.wallpaperColors" to "maybe")))
+        // The app's own colours by default; the old key was "on" for everyone, so it is ignored.
+        assertFalse(Appearance().dynamicColor)
+        assertFalse(AppearanceCodec.decode(mapOf("appearance.dynamicColor" to "true")).dynamicColor)
+        assertTrue(AppearanceCodec.decode(AppearanceCodec.encode(Appearance(dynamicColor = true))).dynamicColor)
     }
 
     @Test

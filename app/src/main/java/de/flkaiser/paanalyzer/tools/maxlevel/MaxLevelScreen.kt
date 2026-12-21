@@ -5,7 +5,6 @@ import de.flkaiser.paanalyzer.settings.LastSweep
 import de.flkaiser.paanalyzer.tools.OutputLine
 import de.flkaiser.paanalyzer.ui.CopyLastRun
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -94,7 +92,7 @@ fun MaxLevelScreen(state: MaxLevelUiState, actions: MaxLevelActions, audio: Audi
 
 @Composable
 private fun StepTable(steps: List<LevelStep>, s: MaxLevelSettings) {
-    val warning = ChartTheme.palette.status(Status.WARNING)
+    // A value at or over its stop limit is "over the limit", red, whichever limit it is.
     val critical = ChartTheme.palette.status(Status.CRITICAL)
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -108,7 +106,7 @@ private fun StepTable(steps: List<LevelStep>, s: MaxLevelSettings) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 val style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers)
                 Text("%.0f".format(st.levelDbfs), style = style, modifier = Modifier.weight(1f))
-                Text("%.1f".format(st.compressionDb), style = style, color = if (st.compressionDb >= s.compressionLimitDb) warning else Color.Unspecified, modifier = Modifier.weight(1f))
+                Text("%.1f".format(st.compressionDb), style = style, color = if (st.compressionDb >= s.compressionLimitDb) critical else Color.Unspecified, modifier = Modifier.weight(1f))
                 Text(fmt(st.lowCompressionDb), style = style, modifier = Modifier.weight(1f))
                 Text(fmt(st.midCompressionDb), style = style, modifier = Modifier.weight(1f))
                 Text(fmt(st.highCompressionDb), style = style, modifier = Modifier.weight(1f))
@@ -134,7 +132,8 @@ private fun LevelChart(steps: List<LevelStep>, s: MaxLevelSettings, modifier: Mo
     // Compression is derived from the measured response (blue), distortion is THD (red), as everywhere.
     val compressionColor = ChartTheme.palette.color(CurveRole.MEASURED)
     val thdColor = ChartTheme.palette.color(CurveRole.THD)
-    Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 18.dp)) {
+    // On the page background like every other chart.
+    Canvas(modifier.padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 18.dp)) {
         val maxComp = max(4.0, ceil(steps.maxOf { if (it.compressionDb.isFinite()) it.compressionDb else 0.0 }))
         val maxThd = max(10.0, ceil(steps.maxOf { if (it.thdPercent.isFinite()) it.thdPercent else 0.0 } / 5) * 5)
         fun x(level: Double) = ((level - s.startDbfs) / (s.stopDbfs - s.startDbfs) * size.width).toFloat()
