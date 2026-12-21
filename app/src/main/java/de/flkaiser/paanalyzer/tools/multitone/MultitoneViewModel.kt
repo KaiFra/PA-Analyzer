@@ -6,18 +6,24 @@ import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
 import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.data.CalibrationStore
+import de.flkaiser.paanalyzer.data.SaveTarget
+import de.flkaiser.paanalyzer.data.saveToolRecord
+import de.flkaiser.paanalyzer.dsp.MultitoneRecords
+import de.flkaiser.paanalyzer.dsp.WavFile
 import de.flkaiser.paanalyzer.dsp.MultitoneDocument
 import de.flkaiser.paanalyzer.dsp.MultitoneFile
 import de.flkaiser.paanalyzer.dsp.MultitoneResult
 import de.flkaiser.paanalyzer.dsp.MultitoneSettings
 import de.flkaiser.paanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,6 +52,9 @@ interface MultitoneActions {
     fun updateSettings(settings: MultitoneSettings)
     fun selectView(view: MultitoneView)
 
+    /** Saves the result with its recording into the open database ([target] object). */
+    fun save(name: String, target: SaveTarget)
+
     /** The result as CSV for sharing, with a file name; null without a result. */
     fun export(): Pair<String, String>?
 }
@@ -63,8 +72,8 @@ class MultitoneViewModel(application: Application) : AndroidViewModel(applicatio
     var audio = AudioSetup()
 
     /** The recording of the last run, kept to store it with the result. */
-    var lastRecording: FloatArray? = null
-        private set
+    private var lastRecording: FloatArray? = null
+    private var lastSampleRate = 48_000
 
     private fun load(): MultitoneSettings {
         val d = MultitoneSettings()
@@ -106,6 +115,7 @@ class MultitoneViewModel(application: Application) : AndroidViewModel(applicatio
                     _state.update { it.copy(stage = stage, progress = p) }
                 }
                 lastRecording = run.recording
+                lastSampleRate = run.sampleRate
                 _state.update { it.copy(result = run.result, createdAtMillis = run.createdAtMillis) }
             } catch (e: CancellationException) {
                 throw e
@@ -119,6 +129,16 @@ class MultitoneViewModel(application: Application) : AndroidViewModel(applicatio
 
     override fun cancel() {
         job?.cancel()
+    }
+
+    override fun save(name: String, target: SaveTarget) {
+        val s = _state.value
+        val result = s.result ?: return
+        val recording = lastRecording
+        viewModelScope.launch {
+            val wav = recording?.let { withContext(Dispatchers.Default) { WavFile.write(it, lastSampleRate) } }
+            saveToolRecord(getApplication(), MultitoneRecords.from(result, name, s.createdAtMillis, wav), target)
+        }
     }
 
     override fun export(): Pair<String, String>? {
