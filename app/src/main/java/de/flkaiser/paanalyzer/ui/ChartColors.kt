@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
  * (ChartColorsTest checks this). Curves that are drawn together in one chart are told apart
  * by hue, also with red-green colour blindness where possible; each chart also names its
  * curves next to the colour (chips or legend).
+ *
+ * Buttons, tiles and backgrounds use the theme ([AppColors] in Theme.kt), whose only accent is
+ * the blue of the measured curve.
  */
 
 /** One colour in the light and in the dark theme. */
@@ -126,13 +129,17 @@ enum class CurveRole(val label: String, val color: ThemedColor, val dash: Dash =
 
 /**
  * States, not curves: within limits, close to a limit, over it. Used for level limits (SPL),
- * ringing frequencies (feedback finder), warnings and readouts. Never used for a curve, so a
- * red line is always THD and a red label always means "over the limit".
+ * ringing frequencies (feedback finder), warnings, errors and readouts. Never used for a curve,
+ * so a red line is always THD and a red label always means "over the limit" or an error.
+ *
+ * [color] is for text, markers and limit lines. [container] is the background of a banner or a
+ * highlighted row in that state, with its text in [onContainer] (the same hue, Material's
+ * container steps). [CRITICAL] is also the theme's error colour ([AppColors]).
  */
-enum class Status(val color: ThemedColor) {
-    GOOD(themed(0xFF1E7B34, 0xFF6CCB7A)),
-    WARNING(themed(0xFF9A5200, 0xFFFFB74D)),
-    CRITICAL(themed(0xFFC62828, 0xFFFF6B6B)),
+enum class Status(val color: ThemedColor, val container: ThemedColor, val onContainer: ThemedColor) {
+    GOOD(themed(0xFF1E7B34, 0xFF6CCB7A), themed(0xFFB9F0B8, 0xFF1D5128), themed(0xFF1F5027, 0xFFB8F1B9)),
+    WARNING(themed(0xFF9A5200, 0xFFFFB74D), themed(0xFFFFDCC3, 0xFF633F00), themed(0xFF6C3A07, 0xFFFFDDB4)),
+    CRITICAL(themed(0xFFC62828, 0xFFFF6B6B), themed(0xFFFFDAD6, 0xFF733332), themed(0xFF73332E, 0xFFFFDAD8)),
 }
 
 /**
@@ -194,6 +201,11 @@ class ChartPalette(val dark: Boolean) {
 
     /** Text and accent colour of a state. */
     fun status(status: Status): Color = status.color.pick(dark)
+
+    /** Background of a banner or highlighted row in a state; its text uses [onStatusContainer]. */
+    fun statusContainer(status: Status): Color = status.container.pick(dark)
+
+    fun onStatusContainer(status: Status): Color = status.onContainer.pick(dark)
 
     companion object {
         val Light = ChartPalette(dark = false)

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -68,14 +67,10 @@ fun shareFile(context: Context, name: String, mime: String, bytes: ByteArray, ti
 /** Digits of equal width, so readouts that change often don't jitter. */
 val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 
-/** A labelled value in a rounded card, e.g. "LAeq 30 min  97.3 dB(A)". */
+/** A labelled value in a rounded card, e.g. "LAeq 30 min  97.3 dB(A)". Same card colour as every other card. */
 @Composable
 fun ReadoutCard(label: String, value: String, modifier: Modifier = Modifier, unit: String = "", accent: Color? = null, big: Boolean = false) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
+    Card(modifier = modifier, shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Row(verticalAlignment = Alignment.Bottom) {
