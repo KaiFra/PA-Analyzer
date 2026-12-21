@@ -1,5 +1,8 @@
 package de.flkaiser.paanalyzer.tools.align
 
+import de.flkaiser.paanalyzer.data.ActiveDatabase
+import de.flkaiser.paanalyzer.ui.SaveToDatabaseButton
+import de.flkaiser.paanalyzer.ui.defaultRecordName
 import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.settings.LastSweep
 import de.flkaiser.paanalyzer.tools.OutputLine
@@ -47,7 +50,7 @@ import de.flkaiser.paanalyzer.wiki.WikiTopic
 
 /** Sub/top alignment: start, then the suggested delay and polarity with the summed response. */
 @Composable
-fun AlignScreen(state: AlignUiState, actions: AlignActions, audio: AudioSetup? = null, modifier: Modifier = Modifier) {
+fun AlignScreen(state: AlignUiState, actions: AlignActions, audio: AudioSetup? = null, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val s = state.settings
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -63,7 +66,11 @@ fun AlignScreen(state: AlignUiState, actions: AlignActions, audio: AudioSetup? =
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.running) OutlinedButton(onClick = actions::cancel) { Text("Cancel") }
             else Button(onClick = actions::start) { Text(if (state.result == null) "Measure" else "Measure again") }
-            if (state.running) LinearProgressIndicator(progress = { state.progress.toFloat() }, modifier = Modifier.weight(1f))
+            if (state.running) {
+                LinearProgressIndicator(progress = { state.progress.toFloat() }, modifier = Modifier.weight(1f))
+            } else if (state.result != null) {
+                SaveToDatabaseButton(database, enabled = true, defaultName = { defaultRecordName("Sub/top alignment") }, onSave = actions::save)
+            }
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         state.result?.let { AlignResultView(it) }

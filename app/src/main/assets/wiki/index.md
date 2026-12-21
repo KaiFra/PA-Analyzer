@@ -11,6 +11,10 @@ What every result of Audio Analyzer means, how the app computes it and the physi
 - [Impulse response and transfer function](impulse-response.md) - The two descriptions of a linear system
 - [Audio settings](audio-setup.md) - Output, input, sample rate and processing for all tools
 
+## Databases
+
+- [Measurement databases](database.md) - Objects, measurements of every tool, comparing and the database file
+
 ## Frequency response
 
 - [Reading the results](results.md) - What each curve on the Results page shows

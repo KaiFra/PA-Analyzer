@@ -117,12 +117,22 @@ fun ResultsScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
         )
     }
     if (showSave && current != null) {
-        NameDialog(
-            title = if (current.savedId == null) "Save measurement" else "Rename measurement",
-            initial = current.name,
-            onConfirm = { showSave = false; viewModel.saveCurrent(it) },
-            onDismiss = { showSave = false },
-        )
+        if (current.savedId == null) {
+            SaveRecordDialog(
+                title = "Save measurement",
+                initialName = current.name,
+                database = state.database,
+                onSave = { name, target -> showSave = false; viewModel.saveCurrent(name, target) },
+                onDismiss = { showSave = false },
+            )
+        } else {
+            NameDialog(
+                title = "Rename measurement",
+                initial = current.name,
+                onConfirm = { showSave = false; viewModel.saveCurrent(it) },
+                onDismiss = { showSave = false },
+            )
+        }
     }
     if (showAnalysis && current != null) {
         AnalysisDialog(
@@ -414,7 +424,11 @@ private fun LibraryDialog(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(formatDate(entry.createdAtMillis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    listOf(entry.objectName, formatDate(entry.createdAtMillis)).filter { it.isNotEmpty() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             IconButton(onClick = { renaming = entry }) { Icon(Icons.Filled.Edit, contentDescription = "Rename") }
                             IconButton(onClick = { deleting = entry }) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }
@@ -450,7 +464,7 @@ private fun LibraryDialog(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete measurement?") },
-            text = { Text("“${entry.name}” will be removed from this phone.") },
+            text = { Text("“${entry.name}” will be removed from the database.") },
             confirmButton = { TextButton(onClick = { onDelete(entry.id); deleting = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )

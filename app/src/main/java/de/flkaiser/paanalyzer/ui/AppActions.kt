@@ -3,6 +3,7 @@ package de.flkaiser.paanalyzer.ui
 import android.content.Intent
 import android.net.Uri
 import de.flkaiser.paanalyzer.audio.DeviceOption
+import de.flkaiser.paanalyzer.data.SaveTarget
 import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqSettings
 import de.flkaiser.paanalyzer.dsp.LiveSettings
@@ -33,7 +34,8 @@ interface AppActions {
     fun dismissError()
     fun toggleCurve(id: String)
     fun messageShown()
-    fun saveCurrent(name: String)
+    /** Saves the open measurement into the database ([target] object), or renames it if it is saved already. */
+    fun saveCurrent(name: String, target: SaveTarget = SaveTarget.ACTIVE)
     fun loadSaved(id: String)
     fun renameSaved(id: String, name: String)
     fun deleteSaved(id: String)

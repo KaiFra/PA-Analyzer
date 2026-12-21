@@ -29,7 +29,7 @@ More: [Comparing measurements](../../app/src/main/assets/wiki/compare.md), [Aver
 
 ## Save, share, import
 
-**Save** keeps the measurement on the phone, together with its recording; the list button opens saved measurements (open, rename, delete) and imports CSV files. **Share** sends the measurement as CSV (readable by spreadsheets) plus the recording as 32-bit float WAV (for example for Audacity or REW). Import both files together to get a fully re-analysable copy, for example on another phone.
+**Save** puts the measurement into the open [database](database.md), together with its recording; the list button opens the saved frequency responses (open, rename, delete) and imports CSV files. **Share** sends the measurement as CSV (readable by spreadsheets) plus the recording as 32-bit float WAV (for example for Audacity or REW). Import both files together to get a fully re-analysable copy, for example on another phone.
 
 ## Sweep settings
 

@@ -142,6 +142,7 @@ class RoomViewModel internal constructor(
 
     private val engine = AudioEngine(application)
     private val repository = RoomRepository(application)
+    private val databases = de.flkaiser.paanalyzer.data.MeasurementDatabases.get(application)
     /** The camera tracking; the preview renderer draws its frames. */
     val tracker = ArCoreTracker(application)
     private val prefs = application.getSharedPreferences("room", android.content.Context.MODE_PRIVATE)
@@ -167,13 +168,39 @@ class RoomViewModel internal constructor(
 
     init {
         viewModelScope.launch {
-            val saved = repository.list()
-            _state.update { it.copy(saved = saved) }
-            // Continue with the newest survey.
-            saved.firstOrNull()?.let { entry ->
-                runCatching { repository.load(entry.id) }.onSuccess { survey ->
-                    _state.update { it.copy(survey = survey, surveyId = entry.id) }
+            continueNewest(databases.awaitReady())
+            var fileName = databases.state.value.active?.fileName
+            databases.state.collect { db ->
+                val active = db.active ?: return@collect
+                if (active.fileName != fileName) {
+                    // Another database was opened: continue with its newest survey, or a new one.
+                    fileName = active.fileName
+                    val now = System.currentTimeMillis()
+                    _state.update { it.copy(survey = RoomSurvey(defaultName(now), now), surveyId = null, selectedPointId = null, manualPosition = null) }
+                    continueNewest(db)
+                    return@collect
                 }
+                // Renamed or deleted on the database page.
+                val records = active.records.associateBy { it.id.toString() }
+                _state.update { s ->
+                    val record = s.surveyId?.let(records::get)
+                    s.copy(
+                        saved = repository.list(db),
+                        surveyId = if (record == null) null else s.surveyId,
+                        survey = if (record != null && record.name != s.survey.name) s.survey.copy(name = record.name) else s.survey,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Opens the newest survey of the database [db] (when it has one). */
+    private suspend fun continueNewest(db: de.flkaiser.paanalyzer.data.DatabasesState) {
+        val saved = repository.list(db)
+        _state.update { it.copy(saved = saved) }
+        saved.firstOrNull()?.let { entry ->
+            runCatching { repository.load(entry.id) }.onSuccess { survey ->
+                _state.update { it.copy(survey = survey, surveyId = entry.id) }
             }
         }
     }

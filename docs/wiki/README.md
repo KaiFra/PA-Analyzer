@@ -11,12 +11,14 @@ How to use the app, tool by tool. What a result means and how it is computed is 
 - [Tuning tools](tuning-tools.md) - sub/top alignment, max level test, feedback finder, transfer function
 - [Sound level meter](sound-level-meter.md) - LAeq, LCpeak and the DIN 15905-5 log
 - [Room map](room-map.md) - level, reverberation time, clarity and room modes as heatmaps
+- [Measurement databases](database.md) - save from every tool, open, compare across tools, share the file
 
 ## Reference
 
 - [In-app wiki articles](../../app/src/main/assets/wiki/index.md) - every result with the maths and physics behind it
 - [How the tools measure](../ALGORITHMS.md) - methods of the tuning tools and the sound level meter
 - [Colours](../COLORS.md) - the app colours and every curve colour in light and dark
+- [Database format](../DATABASE.md) - the record model, the SQLite file and how to add a measurement type
 - [Development](development.md) - building, tests, CI, release signing
 - [Roadmap](../ROADMAP.md) and [changelog](../../CHANGELOG.md)
 
