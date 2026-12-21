@@ -1,6 +1,6 @@
 # Measurement databases
 
-A database keeps measurements of every tool in one file: frequency responses, room maps, sub/top alignments, max level tests, transfer functions, feedback frequencies and sound level logs. It works like a project folder for a venue, a tour or a speaker: you can have several, switch between them, share one as a file and open it on another phone.
+A database keeps measurements of every tool in one file: frequency responses, room maps, sub/top alignments, transfer functions, feedback frequencies and sound level logs. It works like a project folder for a venue, a tour or a speaker: you can have several, switch between them, share one as a file and open it on another phone.
 
 ## Objects and measurements
 
@@ -15,7 +15,7 @@ The line *New measurements go to* at the top of the database page names the obje
 
 ## Looking at a measurement
 
-Tap a measurement to see its curves, results and setup. Frequency responses and room maps also open in their tool again (*Open in ...*), with all of the tool's views.
+Tap a measurement to see its curves, results and setup. Frequency responses and room maps also open in their tool again (*Open in tool*), with all of the tool's views.
 
 ## Comparing
 

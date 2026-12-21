@@ -3,14 +3,8 @@
 Every tool saves its results into the open **measurement database**: one SQLite file (extension
 `.aadb`) with objects (what was measured: a speaker, a position, a venue) and their measurements of
 any type. The user can create, switch, share and open databases on the database page; the welcome
-page shows the open one. How it looks and how comparing works is explained in the in-app wiki
-article [Measurement databases](../app/src/main/assets/wiki/database.md).
-
-<p>
-  <img src="screenshots/database.png" width="260" alt="Database page">
-  <img src="screenshots/database-record.png" width="260" alt="One measurement">
-  <img src="screenshots/database-compare.png" width="260" alt="Comparing measurements of two tools">
-</p>
+page shows the open one. How to use it: [wiki/database.md](wiki/database.md); how comparing works:
+the in-app article [Measurement databases](../app/src/main/assets/wiki/database.md).
 
 ## Model
 
