@@ -294,7 +294,8 @@ private fun EnvelopeGraph(envelope: DoubleArray?, modifier: Modifier) {
 @Composable
 private fun LevelMeter(levelDb: Double?, gateDb: Double) {
     fun fraction(db: Double) = ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).coerceIn(0.0, 1.0).toFloat()
-    val track = MaterialTheme.colorScheme.surfaceVariant
+    // Visible on the card in both themes (surfaceVariant is almost the card's own colour).
+    val track = MaterialTheme.colorScheme.outlineVariant
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val mark = MaterialTheme.colorScheme.onSurface
     val beat = ChartTheme.palette.color(CurveRole.BEAT)
@@ -332,6 +333,8 @@ private fun BeatCircle(pulse: Int, active: Boolean, label: String, modifier: Mod
         flash.animateTo(0f, tween(250))
     }
     val beat = ChartTheme.palette.color(CurveRole.BEAT)
+    // Filled like every card; the beat flashes in its colour over it.
+    val fill = MaterialTheme.colorScheme.surfaceContainerHighest
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter = minOf(maxWidth, maxHeight, 320.dp)
         Box(
@@ -339,7 +342,8 @@ private fun BeatCircle(pulse: Int, active: Boolean, label: String, modifier: Mod
                 .size(diameter)
                 .scale(1f + 0.04f * flash.value)
                 .aspectRatio(1f)
-                .background(beat.copy(alpha = 0.08f + 0.3f * flash.value), CircleShape)
+                .background(fill, CircleShape)
+                .background(beat.copy(alpha = 0.3f * flash.value), CircleShape)
                 .border(3.dp, beat.copy(alpha = if (active) 1f else 0.4f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {

@@ -116,7 +116,7 @@ private fun WikiContents(wiki: Wiki, onOpen: (String) -> Unit) {
 /** Rows of article links in one rounded group, like a block of settings. */
 @Composable
 private fun EntryGroup(entries: List<WikiIndexEntry>, onOpen: (String) -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
         Column {
             entries.forEachIndexed { i, entry ->
                 if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -193,7 +193,7 @@ private fun WikiBlock(block: Block, body: TextStyle, wiki: Wiki, onOpen: (String
         }
         is Block.Formula -> FormulaBlock(block.tex)
         is Block.Note -> Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHigh),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHighest),
         ) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(colors.primary))
             WikiText(block.content, MaterialTheme.typography.bodySmall.copy(lineHeight = 1.4.em), onOpen, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))

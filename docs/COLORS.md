@@ -1,5 +1,11 @@
 # Colours
 
+The app has **one accent colour, the blue of the measured curve**. Buttons, links, selected
+chips and tabs, the tool icons on the welcome page and the "Continue" card all use it; every
+card, tile, readout and list has the same background. Any other colour on a screen means
+something: a curve (below) or a state (fine, close to a limit, over it). Errors are the same
+red as "over the limit".
+
 A curve has **one colour in the whole app**: the measured response is blue on the Results tab, the
 EQ tab, in the live spectrum, the transfer function and the RTA bars; THD is always red, a target
 always grey and dashed. Every colour has a step for the light and one for the dark theme: the same
@@ -52,15 +58,18 @@ each keeps its colour when another one is removed. Their fundamental is solid, t
 
 ## States
 
-| State | Light | Dark | Used for |
-| --- | --- | --- | --- |
-| Good | `#1E7B34` | `#6CCB7A` | Within limits (SPL), clean level, mixer sent |
-| Warning | `#9A5200` | `#FFB74D` | Close to a limit, uncertain delay, notes |
-| Critical | `#C62828` | `#FF6B6B` | Limit exceeded, ringing frequencies, warnings in the report |
+| State | Light | Dark | Banner light | Banner dark | Used for |
+| --- | --- | --- | --- | --- | --- |
+| Good | `#1E7B34` | `#6CCB7A` | `#B9F0B8` / `#1F5027` | `#1D5128` / `#B8F1B9` | Within limits (SPL), clean level, mixer sent |
+| Warning | `#9A5200` | `#FFB74D` | `#FFDCC3` / `#6C3A07` | `#633F00` / `#FFDDB4` | Close to a limit, uncertain delay, notes |
+| Critical | `#C62828` | `#FF6B6B` | `#FFDAD6` / `#73332E` | `#733332` / `#FFDAD8` | Limit exceeded, ringing frequencies, warnings, errors |
 
 State colours are for text, markers and limit lines, never for a curve, so red on a chart line
-always means THD and a red label always means "over the limit". They reach 4.5:1 contrast for
-text in both themes.
+always means THD and a red label always means "over the limit" (or an error: the theme's error
+colour is the critical red). They reach 4.5:1 contrast for text on the page and 3:1 for the large
+values on cards, in both themes. A banner or a highlighted row in a state (the SPL status, the
+newest feedback frequency, an error card) has the banner background with its text colour
+(`palette.statusContainer(...)`, `palette.onStatusContainer(...)`), never a see-through tint.
 
 ## Colour scales
 
@@ -72,9 +81,30 @@ the level uses *inferno*, reverberation time, EDT, C80, C50 and D50 use *viridis
 are filled with their value's colour, the phone's position is drawn in the text colour; both have a
 ring in the background colour, so they stay visible on every colour of the map.
 
+## App colours
+
+The theme ([`AppColors`](../app/src/main/java/de/flkaiser/paanalyzer/ui/Theme.kt)) uses Material's
+tonal steps of the measured blue (`#1F6FD6`) and neutral backgrounds with a hint of it. There is no
+second accent: Material's *tertiary* is the same as the *secondary*.
+
+| Role | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| Primary | `#005CBB` | `#ABC7FF` | Buttons, links, selected tab, headings in settings, "Continue" card, tool icons on the welcome page |
+| Secondary container | `#DAE2F9` | `#3E4759` | Selected chips and segmented buttons |
+| Background | `#F9F9FF` | `#111318` | Page; every chart is drawn straight on it |
+| Card | `#E2E2E9` | `#33353A` | Cards, tool tiles, readouts, wiki lists, tool tabs, the BPM circle |
+| Text / muted text | `#1A1C20` / `#44474E` | `#E2E2E9` / `#C4C6D0` | |
+| Error | `#C62828` | `#FF6B6B` | Same as *Critical* |
+
+Rules for screens: a box of content is a `Card` (or `ReadoutCard`) with its default colour;
+a chart has no box of its own; emphasis uses `primary`, not a colour of its own; a state uses
+`Status`. `ChartColorsTest` checks that the accents keep the measured blue's hue and that text
+reads on page and cards. The window background before the first frame has the page colour too
+(`res/values*/colors.xml`).
+
 ## Theme
 
 Settings → Appearance: *System* follows the phone, *Light* and *Dark* override it (the status and
-navigation bar follow). *Colours from the wallpaper* (Material You, Android 12+, on by default)
-takes buttons and backgrounds from the wallpaper; chart colours stay as listed here. The cursor
-is neutral grey, so it is never mistaken for a curve.
+navigation bar follow). *Colours from the wallpaper* (Material You, Android 12+, off by default)
+takes buttons and backgrounds from the wallpaper instead of the blue above; chart and state
+colours stay as listed here. The cursor is neutral grey, so it is never mistaken for a curve.
