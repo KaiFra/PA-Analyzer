@@ -73,7 +73,7 @@ class ChartColorsTest {
             "live" to listOf(CurveRole.MEASURED, CurveRole.PEAK_HOLD, CurveRole.PEAK_MARKER).map { it.color },
             "compare" to listOf(CurveRole.MEASURED.color, CurveRole.THD.color) + COMPARISON_COLORS.take(2),
             "alignment" to listOf(CurveRole.SUB, CurveRole.TOP, CurveRole.BEFORE, CurveRole.WITH_EQ).map { it.color },
-            "max level" to listOf(CurveRole.MEASURED, CurveRole.THD).map { it.color },
+            "stepped measurement" to listOf(CurveRole.MEASURED, CurveRole.THD).map { it.color },
         )
         for ((chart, colors) in charts) {
             for (dark in listOf(false, true)) {

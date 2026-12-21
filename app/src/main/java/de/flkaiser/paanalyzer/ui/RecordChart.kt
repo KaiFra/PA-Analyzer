@@ -50,7 +50,7 @@ object RecordChartMath {
     fun yRange(quantity: Quantity, values: List<DoubleArray>): ClosedFloatingPointRange<Double> {
         val finite = values.flatMap { it.asList() }.filter { it.isFinite() }
         return when (quantity) {
-            Quantity.LEVEL, Quantity.SOUND_LEVEL, Quantity.OUTPUT_LEVEL -> PlotMath.autoRange(values)
+            Quantity.LEVEL, Quantity.SOUND_LEVEL, Quantity.OUTPUT_LEVEL, Quantity.OUTPUT_OVER_TIME -> PlotMath.autoRange(values)
             Quantity.DISTORTION, Quantity.RUB_BUZZ -> PlotMath.autoRange(values, minSpan = 30.0)
             Quantity.PHASE -> -180.0..180.0
             Quantity.COHERENCE, Quantity.DEFINITION -> 0.0..100.0
@@ -108,7 +108,7 @@ object RecordChartMath {
     fun formatY(quantity: Quantity, y: Double, locale: Locale = Locale.getDefault()): String = when {
         !y.isFinite() -> "-"
         quantity.unit == "s" -> String.format(locale, "%.2f s", y)
-        quantity == Quantity.DISTORTION_PER_STEP -> String.format(locale, "%.2f %%", y)
+        quantity == Quantity.DISTORTION_PER_STEP || quantity == Quantity.DISTORTION_OVER_TIME -> String.format(locale, "%.2f %%", y)
         quantity.unit == "%" -> String.format(locale, "%.0f %%", y)
         quantity.unit == "°" -> String.format(locale, "%.0f°", y)
         else -> String.format(locale, "%.1f %s", y, quantity.unit)

@@ -1,6 +1,6 @@
 # Measurement databases
 
-A database keeps measurements of every tool in one file: frequency responses, room maps, sub/top alignments, transfer functions, feedback frequencies and sound level logs. It works like a project folder for a venue, a tour or a speaker: you can have several, switch between them, share one as a file and open it on another phone.
+A database keeps measurements of every tool in one file: frequency responses, room maps, sub/top alignments, stepped measurements (series at rising levels, with the response of every step), transfer functions, feedback frequencies and sound level logs. It works like a project folder for a venue, a tour or a speaker: you can have several, switch between them, share one as a file and open it on another phone.
 
 ## Objects and measurements
 

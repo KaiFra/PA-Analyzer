@@ -1,12 +1,12 @@
 # Audio settings
 
-Output, input, sample rate and microphone processing are set once in **Settings → Audio** and used by every tool. A sweep, an alignment, a max level test, a room map point, the live spectrum, the sound level meter, the feedback finder and the transfer function all play and record through the same path, so results from different tools fit together.
+Output, input, sample rate and microphone processing are set once in **Settings → Audio** and used by every tool. A sweep, an alignment, a [stepped measurement](stepped.md), a room map point, the live spectrum, the sound level meter, the feedback finder and the transfer function all play and record through the same path, so results from different tools fit together.
 
 ## What is global
 
 | Setting | Used by |
 | --- | --- |
-| Output | Every tool that plays a test signal: frequency response, sub/top alignment, max level test, room map. Bluetooth or a [network renderer](network-output.md). |
+| Output | Every tool that plays a test signal: frequency response, sub/top alignment, stepped measurement, room map. Bluetooth or a [network renderer](network-output.md). |
 | Output channel | The same tools; the alignment always plays one sweep on each side. |
 | Input | Every tool that records. A USB measurement microphone is chosen on its own when it is plugged in. |
 | Sample rate | Every tool: 44.1, 48 or 96 kHz. 48 kHz suits almost every device. |
@@ -33,13 +33,13 @@ A higher rate does not improve a measurement up to 20 kHz; 96 kHz only makes sen
 
 ## Sweep signal: per tool
 
-The sweep itself (range, length, level) belongs to each tool, because the tools need different signals: the max level test sets the levels itself, the alignment always sweeps the full range. The tools that play a sweep remember the last one played by any tool. When it differs from their own, their settings show **Copy settings from last run**:
+The sweep itself (range, length, level) belongs to each tool, because the tools need different signals: the stepped measurement sets the levels itself, the alignment always sweeps the full range. The tools that play a sweep remember the last one played by any tool. When it differs from their own, their settings show **Copy settings from last run**:
 
 | Tool | Takes over |
 | --- | --- |
 | Frequency response | Start and end frequency, length, level |
 | Sub/top alignment | Length and level |
-| Max level test | Start and end frequency, length |
+| Stepped measurement | Start and end frequency, length |
 
 The room map uses the sweep of the frequency response tool, with its own length and level if set.
 

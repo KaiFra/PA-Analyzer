@@ -13,7 +13,7 @@ The model lives in the pure Kotlin module, in [`MeasurementRecord.kt`](../dsp/sr
 | Class | What it is |
 | --- | --- |
 | `MeasurementRecord` | One measurement: `type`, `name`, `createdAtMillis`, `setup`, `values`, `curves`, `attachments`, `notes` |
-| `MeasurementType` | Stored `id` and shown `label`: `frequency_response`, `multitone`, `room_map`, `alignment`, `max_level`, `transfer_function`, `feedback`, `sound_level` |
+| `MeasurementType` | Stored `id` and shown `label`: `frequency_response`, `multitone`, `room_map`, `alignment`, `stepped`, `transfer_function`, `feedback`, `sound_level` |
 | `ResultCurve` | `y` over `x` with a stable `key` (`fundamental`, `thd`, `h2`), a `label`, a `Quantity`, a colour `role`, `primary` (shown by default when comparing) and `step` (run number in a series, 0 otherwise) |
 | `Quantity` | What the values mean and which axes they have, e.g. `level` (dB over frequency), `distortion` (dB re fundamental), `phase`, `coherence`, `reverberation`, `compression` (dB over drive level), `sound_level` (dB over time). Curves of the same quantity can be overlaid, also across types |
 | `ResultValue` | A single result (`delay` 2.35 ms) or a text (`polarity` Invert) |
@@ -22,7 +22,8 @@ The model lives in the pure Kotlin module, in [`MeasurementRecord.kt`](../dsp/sr
 
 [`Records.kt`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/Records.kt) turns each tool's result into a
 record (`FrequencyResponseRecords`, `RoomRecords`, `AlignmentRecords`, `TransferRecords`,
-`FeedbackRecords`, `SoundLevelRecords`, `MaxLevelRecords`), and back for the types that open in their tool.
+`FeedbackRecords`, `SoundLevelRecords`), and back for the types that open in their tool. Stepped series are
+built by [`SteppedRecords`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/SteppedRecords.kt).
 [`RecordComparison.kt`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/RecordComparison.kt) picks the
 quantities and curves to compare, the level alignment and the result table.
 

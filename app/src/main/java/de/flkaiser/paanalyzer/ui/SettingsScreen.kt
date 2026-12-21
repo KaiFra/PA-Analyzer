@@ -68,7 +68,7 @@ fun SettingsScreen(state: UiState, viewModel: AppActions) {
         for (error in state.formErrors) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 
         Section("Audio (all tools)", help = WikiTopic.AUDIO_SETUP)
-        Hint("Every tool plays and records through these: the frequency response, the alignment, the max level test, the room map and the live tools.")
+        Hint("Every tool plays and records through these: the frequency response, the alignment, the stepped measurement, the room map and the live tools.")
         DevicePicker("Output", state.outputs, state.selectedOutput, enabled, viewModel::selectOutput)
         NetworkSearch(state, enabled, viewModel::searchNetwork)
         if (state.selectedOutput?.isNetwork == true) {

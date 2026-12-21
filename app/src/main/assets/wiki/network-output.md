@@ -8,7 +8,7 @@ In Settings → Audio, **Search** sends an SSDP request (a UDP multicast to 239.
 
 ## Playing the sweep
 
-The output is global (see [Audio settings](audio-setup.md)): once a renderer is chosen, every tool that plays a test signal uses it, the frequency response, the [sub/top alignment](time-alignment.md), the [max level test](max-level.md) and the [room map](room-map.md). The app remembers the renderer and picks it again after a restart, as soon as the search finds it.
+The output is global (see [Audio settings](audio-setup.md)): once a renderer is chosen, every tool that plays a test signal uses it, the frequency response, the [sub/top alignment](time-alignment.md), the [stepped measurement](stepped.md) and the [room map](room-map.md). The app remembers the renderer and picks it again after a restart, as soon as the search finds it.
 
 Android can't route its audio output to a UPnP device, so the app does what a music app does: it writes the sweep as a 16-bit WAV file, serves it from the phone over HTTP and tells the renderer to play that URL (SetAVTransportURI and Play). The file starts with 1.5 s of silence, so a renderer that fades in or starts late doesn't cut the sweep.
 

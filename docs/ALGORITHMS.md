@@ -57,14 +57,30 @@ decay (a struck note decays, feedback stays or grows) counts as ringing. Each fr
 notch suggestion (peak filter, Q 10, −6 dB) that gets 3 dB deeper each time the frequency rings
 again, down to −12 dB. Short blips, decaying notes, glides and broad bumps are ignored.
 
-## Maximum level test (`MaxLevelSettings`, `MaxLevelAnalyzer`)
+## Stepped measurement and maximum level (`StepPlan`, `StepSeries`, `SweepSteps`)
 
-Sweeps at rising levels (e.g. −30 to 0 dBFS in 3 dB steps). For each step the response is
-compared with the first (quietest) one: the median level lost against a linear rise is the
-compression, overall and below 200 Hz / 200 Hz-2 kHz / above 2 kHz. THD comes from the
-synchronized sweep's harmonic analysis. Compression of 1 dB or THD of 3 % mark where the system
-starts to limit; the sequence stops early at 3 dB or 10 % (or when the microphone clips) to
-spare the speakers.
+A measurement is repeated while one parameter changes: the level rises (e.g. -30 to 0 dBFS in
+3 dB steps), or the same level is repeated with pauses (thermal compression). Each step is
+handed to `StepSeries` as a `StepObservation`: the response relative to the drive and the
+metrics the measurement computes itself. Compression is the median level lost against the
+first step, overall and below 200 Hz / 200 Hz-2 kHz / above 2 kHz. For sweeps, THD is the
+energy average over the swept range (and the worst single frequency); the output level is
+drive + mean response 200 Hz-2 kHz + the sound level meter's calibration (SPL of a full-scale
+sine). After every step the enabled limits (compression, THD, THD worst, multitone distortion,
+output level) are checked; once one is reached, or the microphone clips, `nextLevel()` returns
+null and no louder step is played. Values within twice their noise-only reading don't count.
+With fine steps the step halves (down to 0.5 dB) once a value passes half its limit or the next
+step would pass the output target. The summary gives the last clean step and, per limit, where
+it was crossed, interpolated linearly between the steps around it.
+
+## Multitone distortion (`MultitoneSignal`, `MultitonePlayback`, `MultitoneAnalyzer`)
+
+- **Signal**: tones at $f_i = k_i f_s / N$, $N$ a power of two (one period), $R$ per octave from the start frequency, each rounded to the nearest **odd** bin so even-order products fall between the tones. Equal amplitudes (pink). Phases: 16 pseudo-random sets with fixed seeds, the one closest to the crest factor target; if all are above it, the lowest is improved with the clipping algorithm (clip at 2 x RMS, keep the phases at the tone bins, impose the amplitudes again). Sparse log-spaced tones reach about 10.5 dB at best.
+- **Sequence**: lead, 2 silent periods (noise), gap, 1 + M periods of tone plus 0.2 s guard, tail; the recording runs 1.5 s longer for output latency.
+- **Onset**: 5 ms RMS blocks; threshold halfway in dB between the 10th and 90th percentile; the first quarter second mostly above it.
+- **Clock offset**: coarse ratio from the FFT cross-correlation of the first and last analysed period (search up to 2000 ppm, parabolic peak). Refined twice from the phase advance of every tone between consecutive periods (weighted least squares, $\delta = -\sum w s_i k_i / (2\pi \sum w k_i^2)$), the first pass only with tones that can't wrap. Resampling with a Kaiser-windowed sinc (48 taps, beta 8, 512 interpolated phases).
+- **Analysis**: per period FFT without window; mean spectrum (fundamental and distortion), spread between periods (non-coherent part), noise power of the silent periods divided by M. Band level of tone $i$: all unexcited bins between tones $i-1$ and $i+1$. TMD over all unexcited bins from the first to the last tone. Spectrum view: highest unexcited bin per 1/96 octave.
+- **Checks**: input clipping, weak correlation, tones changing between periods (spread at the tones above 1e-4 and 10 x the noise), distortion that does not repeat (spread between the tones above 4 x noise and 30 % of the distortion), distortion within 3 dB of the noise.
 
 ## Multitone distortion (`MultitoneSignal`, `MultitonePlayback`, `MultitoneAnalyzer`)
 

@@ -1,6 +1,6 @@
 package de.flkaiser.paanalyzer
 
-import de.flkaiser.paanalyzer.dsp.MaxLevelSettings
+import de.flkaiser.paanalyzer.dsp.StepSweep
 import de.flkaiser.paanalyzer.dsp.SweepSettings
 import de.flkaiser.paanalyzer.settings.AppSettings
 import de.flkaiser.paanalyzer.settings.LastSweep
@@ -59,11 +59,10 @@ class LastSweepTest {
     }
 
     @Test
-    fun maxLevelTakesRangeAndLengthButNotTheLevel() {
-        val base = MaxLevelSettings()
+    fun steppedSweepTakesRangeAndLength() {
+        val base = StepSweep()
         val copied = last.applyTo(base)
-        assertEquals(base.copy(startHz = 30.0, endHz = 18_000.0, sweepSec = 6.0), copied)
-        assertEquals(base.startDbfs, copied.startDbfs)
+        assertEquals(StepSweep(startHz = 30.0, endHz = 18_000.0, sweepSec = 6.0), copied)
         // A range the test can't use leaves the settings unchanged.
         val narrow = LastSweep("x", 500.0, 2_000.0, 3.0, -10.0)
         assertTrue(narrow.applyTo(base).validate().isEmpty())

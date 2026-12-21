@@ -51,7 +51,7 @@ enum class WikiTopic(val id: String) {
     // PA tuning tools
     TIME_ALIGNMENT("time-alignment"),
     FEEDBACK("feedback"),
-    MAX_LEVEL("max-level"),
+    STEPPED("stepped"),
     MULTITONE("multitone"),
     TRANSFER_FUNCTION("transfer-function"),
 

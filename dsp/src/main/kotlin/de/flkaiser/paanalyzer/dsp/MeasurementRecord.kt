@@ -23,7 +23,7 @@ import java.util.Locale
 enum class ResultAxis(val id: String, val label: String, val unit: String, val logarithmic: Boolean) {
     FREQUENCY("frequency", "Frequency", "Hz", logarithmic = true),
 
-    /** Level of the test signal, e.g. the steps of the max level test. */
+    /** Level of the test signal, e.g. the steps of a stepped measurement. */
     DRIVE_LEVEL("drive_level", "Drive level", "dBFS", logarithmic = false),
     TIME("time", "Time", "s", logarithmic = false),
     ;
@@ -61,19 +61,24 @@ class Quantity(val id: String, val label: String, val unit: String, val axis: Re
         val CLARITY = Quantity("clarity", "Clarity", "dB")
         val DEFINITION = Quantity("definition", "Definition D50", "%")
 
-        /** Max level test: how much the output falls short of the level of the lowest step. */
+        /** Stepped measurement over the level: how much the response falls short of the first step's. */
         val COMPRESSION = Quantity("compression", "Compression", "dB", ResultAxis.DRIVE_LEVEL)
 
-        /** Max level test: distortion of each step. */
-        val DISTORTION_PER_STEP = Quantity("distortion_step", "THD", "%", ResultAxis.DRIVE_LEVEL)
+        /** Stepped measurement over the level: distortion of each step (THD, multitone distortion). */
+        val DISTORTION_PER_STEP = Quantity("distortion_step", "Distortion", "%", ResultAxis.DRIVE_LEVEL)
 
-        /** Max level test: output level of each step (drive level plus the response's mid level). */
-        val OUTPUT_LEVEL = Quantity("output_level", "Output level", "dB", ResultAxis.DRIVE_LEVEL)
+        /** Stepped measurement over the level: output level of each step at the microphone. */
+        val OUTPUT_LEVEL = Quantity("output_level", "Output level", "dB SPL", ResultAxis.DRIVE_LEVEL)
+
+        /** Repeated runs at one level, over the time since the first: compression, distortion, output level. */
+        val COMPRESSION_OVER_TIME = Quantity("compression_time", "Compression", "dB", ResultAxis.TIME)
+        val DISTORTION_OVER_TIME = Quantity("distortion_time", "Distortion", "%", ResultAxis.TIME)
+        val OUTPUT_OVER_TIME = Quantity("output_time", "Output level", "dB SPL", ResultAxis.TIME)
 
         /** Sound level over time, e.g. LAeq of each minute. */
         val SOUND_LEVEL = Quantity("sound_level", "Sound level", "dB", ResultAxis.TIME)
 
-        val KNOWN = listOf(LEVEL, DISTORTION, RUB_BUZZ, PHASE, COHERENCE, REVERBERATION, CLARITY, DEFINITION, COMPRESSION, DISTORTION_PER_STEP, OUTPUT_LEVEL, SOUND_LEVEL)
+        val KNOWN = listOf(LEVEL, DISTORTION, RUB_BUZZ, PHASE, COHERENCE, REVERBERATION, CLARITY, DEFINITION, COMPRESSION, DISTORTION_PER_STEP, OUTPUT_LEVEL, COMPRESSION_OVER_TIME, DISTORTION_OVER_TIME, OUTPUT_OVER_TIME, SOUND_LEVEL)
 
         /** The known quantity with [id], or one made from the stored label, unit and axis (written by a newer version). */
         fun of(id: String, label: String = id, unit: String = "", axis: ResultAxis = ResultAxis.FREQUENCY): Quantity =
@@ -153,12 +158,13 @@ class MeasurementType(val id: String, val label: String) {
         val MULTITONE = MeasurementType("multitone", "Multitone")
         val ROOM_MAP = MeasurementType("room_map", "Room map")
         val ALIGNMENT = MeasurementType("alignment", "Sub/top alignment")
-        val MAX_LEVEL = MeasurementType("max_level", "Max level test")
+        /** A series of sweeps or multitones at rising levels or repeated (see SteppedRecords). */
+        val STEPPED = MeasurementType("stepped", "Stepped measurement")
         val TRANSFER_FUNCTION = MeasurementType("transfer_function", "Transfer function")
         val FEEDBACK = MeasurementType("feedback", "Feedback finder")
         val SOUND_LEVEL = MeasurementType("sound_level", "Sound level")
 
-        val KNOWN = listOf(FREQUENCY_RESPONSE, MULTITONE, ROOM_MAP, ALIGNMENT, MAX_LEVEL, TRANSFER_FUNCTION, FEEDBACK, SOUND_LEVEL)
+        val KNOWN = listOf(FREQUENCY_RESPONSE, MULTITONE, ROOM_MAP, ALIGNMENT, STEPPED, TRANSFER_FUNCTION, FEEDBACK, SOUND_LEVEL)
 
         fun of(id: String): MeasurementType = KNOWN.firstOrNull { it.id == id } ?: MeasurementType(id, id.replace('_', ' ').replaceFirstChar { it.uppercase() })
     }

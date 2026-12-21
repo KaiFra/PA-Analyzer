@@ -2,7 +2,7 @@ package de.flkaiser.paanalyzer.settings
 
 import android.content.Context
 import androidx.core.content.edit
-import de.flkaiser.paanalyzer.dsp.MaxLevelSettings
+import de.flkaiser.paanalyzer.dsp.StepSweep
 import de.flkaiser.paanalyzer.dsp.SweepSettings
 import de.flkaiser.paanalyzer.tools.align.AlignSettings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,14 +45,14 @@ data class LastSweep(
         levelDbfs = levelDbfs.coerceIn(AlignSettings.LEVEL_RANGE),
     )
 
-    /** The max level test sets the levels itself; it takes over the frequency range and length. */
-    fun applyTo(settings: MaxLevelSettings): MaxLevelSettings {
-        val copied = settings.copy(
-            startHz = startHz.coerceIn(MaxLevelSettings.START_HZ_RANGE),
-            endHz = endHz.coerceIn(MaxLevelSettings.END_HZ_RANGE),
-            sweepSec = durationSec.coerceIn(MaxLevelSettings.SWEEP_SEC_RANGE),
+    /** A stepped measurement sets the levels itself; it takes over the frequency range and length. */
+    fun applyTo(sweep: StepSweep): StepSweep {
+        val copied = sweep.copy(
+            startHz = startHz.coerceIn(StepSweep.START_HZ_RANGE),
+            endHz = endHz.coerceIn(StepSweep.END_HZ_RANGE),
+            sweepSec = durationSec.coerceIn(StepSweep.SWEEP_SEC_RANGE),
         )
-        return if (copied.validate().isEmpty()) copied else settings
+        return if (copied.validate().isEmpty()) copied else sweep
     }
 
     companion object {

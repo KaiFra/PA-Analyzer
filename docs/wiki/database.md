@@ -11,7 +11,7 @@ Every tool saves into the open **database**: one file per venue, tour or speaker
 ## Saving
 
 - **Save** in a tool asks for a name and the object. *New measurements go to* at the top of the database page sets the object it suggests; the dialog can also pick another object or create one.
-- Tools that save: frequency response (with its recording), room map (automatically after each point), sub/top alignment, multitone distortion (with its recording), transfer function, feedback finder and the sound level log.
+- Tools that save: frequency response (with its recording), room map (automatically after each point), sub/top alignment, stepped measurement (the whole series with every step), multitone distortion (with its recording), transfer function, feedback finder and the sound level log.
 - Measurements and rooms saved by earlier versions are copied into *My measurements*, object *Earlier measurements*, on the first start. The old files stay on the phone.
 
 ## The database page

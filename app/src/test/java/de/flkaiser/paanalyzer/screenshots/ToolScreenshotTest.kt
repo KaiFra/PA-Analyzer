@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.flkaiser.paanalyzer.dsp.FeedbackSettings
 import de.flkaiser.paanalyzer.dsp.FrequencyWeighting
-import de.flkaiser.paanalyzer.dsp.MaxLevelSettings
 import de.flkaiser.paanalyzer.report.ReportRenderer
 import de.flkaiser.paanalyzer.tools.align.AlignActions
 import de.flkaiser.paanalyzer.tools.align.AlignScreen
@@ -24,8 +23,6 @@ import de.flkaiser.paanalyzer.tools.align.AlignUiState
 import de.flkaiser.paanalyzer.tools.bands.BandBars
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackActions
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackScreen
-import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelActions
-import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelScreen
 import de.flkaiser.paanalyzer.tools.mixer.MixerSendDialog
 import de.flkaiser.paanalyzer.dsp.MultitoneSettings
 import de.flkaiser.paanalyzer.tools.multitone.MultitoneActions
@@ -37,6 +34,10 @@ import de.flkaiser.paanalyzer.tools.spl.SplActions
 import de.flkaiser.paanalyzer.tools.spl.SplScreen
 import de.flkaiser.paanalyzer.tools.spl.SplSettings
 import de.flkaiser.paanalyzer.tools.spl.SplSettingsContent
+import de.flkaiser.paanalyzer.tools.steps.SteppedActions
+import de.flkaiser.paanalyzer.tools.steps.SteppedScreen
+import de.flkaiser.paanalyzer.tools.steps.SteppedSettings
+import de.flkaiser.paanalyzer.tools.steps.SteppedSettingsContent
 import de.flkaiser.paanalyzer.tools.transfer.TransferActions
 import de.flkaiser.paanalyzer.tools.transfer.TransferScreen
 import de.flkaiser.paanalyzer.tools.transfer.TransferSettings
@@ -50,7 +51,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Screenshots of the tools added in 0.5 (level meter, alignment, feedback, max level, transfer function, RTA, mixer, report). */
+/** Screenshots of the tools added in 0.5 (level meter, alignment, feedback, stepped measurement, transfer function, RTA, mixer, report). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w400dp-h820dp-xhdpi")
@@ -94,10 +95,11 @@ class ToolScreenshotTest {
         override fun save(name: String, target: SaveTarget) {}
     }
 
-    private object NoMax : MaxLevelActions {
+    private object NoSteps : SteppedActions {
         override fun start() {}
-        override fun cancel() {}
-        override fun updateSettings(settings: MaxLevelSettings) {}
+        override fun stop() {}
+        override fun updateSettings(settings: SteppedSettings) {}
+        override fun save(name: String, target: SaveTarget) {}
     }
 
     private object NoMultitone : MultitoneActions {
@@ -130,7 +132,10 @@ class ToolScreenshotTest {
     fun feedback() = capture("tool-feedback") { FeedbackScreen(DemoTools.feedback, NoFeedback) }
 
     @Test
-    fun maxLevel() = capture("tool-maxlevel") { MaxLevelScreen(DemoTools.maxLevel, NoMax) }
+    fun stepped() = capture("tool-stepped") { SteppedScreen(DemoTools.stepped, NoSteps) }
+
+    @Test
+    fun steppedSettings() = capture("tool-stepped-settings") { SteppedSettingsContent(DemoTools.stepped.settings, {}) }
 
     @Test
     fun multitone() {

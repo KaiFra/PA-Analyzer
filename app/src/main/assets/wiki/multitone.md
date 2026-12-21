@@ -105,7 +105,7 @@ The result shows the offset found, e.g. "clock +23.4 ppm" (positive: the output 
 ## See also
 
 - [Harmonic distortion and THD](harmonic-distortion.md)
-- [Maximum level test](max-level.md)
+- [Stepped measurement and maximum level](stepped.md)
 - [FFT, resolution and windows](fft-and-windows.md)
 - [Signal-to-noise ratio and averaging](signal-to-noise.md)
 - [Network output (UPnP/DLNA)](network-output.md)

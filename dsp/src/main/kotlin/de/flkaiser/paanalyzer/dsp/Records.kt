@@ -172,42 +172,6 @@ object AlignmentRecords {
     }
 }
 
-/** Max level tests: compression, distortion and output of each step over the drive level. */
-object MaxLevelRecords {
-    val TYPE = MeasurementType.MAX_LEVEL
-
-    fun from(result: MaxLevelResult, settings: MaxLevelSettings, name: String, createdAtMillis: Long, sampleRate: Int): MeasurementRecord {
-        val steps = result.steps
-        val x = DoubleArray(steps.size) { steps[it].levelDbfs }
-        fun curve(key: String, label: String, q: Quantity, role: CurveRoleId, primary: Boolean = false, v: (LevelStep) -> Double) =
-            ResultCurve(key, label, q, x, DoubleArray(steps.size) { v(steps[it]) }, role, primary)
-        val curves = listOf(
-            curve("compression", "Compression", Quantity.COMPRESSION, CurveRoleId.MEASURED, primary = true) { it.compressionDb },
-            curve("compression_low", "Compression < 200 Hz", Quantity.COMPRESSION, CurveRoleId.SUB) { it.lowCompressionDb },
-            curve("compression_mid", "Compression 200 Hz-2 kHz", Quantity.COMPRESSION, CurveRoleId.OTHER) { it.midCompressionDb },
-            curve("compression_high", "Compression > 2 kHz", Quantity.COMPRESSION, CurveRoleId.TOP) { it.highCompressionDb },
-            curve("thd", "THD (average)", Quantity.DISTORTION_PER_STEP, CurveRoleId.DISTORTION, primary = true) { it.thdPercent },
-            curve("thd_max", "THD (worst)", Quantity.DISTORTION_PER_STEP, CurveRoleId.HARMONIC) { it.maxThdPercent },
-            curve("output", "Output level", Quantity.OUTPUT_LEVEL, CurveRoleId.MEASURED, primary = true) { it.levelDbfs + it.responseDb },
-        )
-        val values = buildList {
-            add(ResultValue("max_clean", "Highest clean step", result.maxCleanDbfs ?: Double.NaN, "dBFS"))
-            add(ResultValue("compression_start", "Compression from", result.compressionStartDbfs ?: Double.NaN, "dBFS"))
-            add(ResultValue("distortion_start", "Distortion from", result.distortionStartDbfs ?: Double.NaN, "dBFS"))
-            add(ResultValue.text("limited_by", "Limited by", result.limitedBy ?: "Nothing within the tested range"))
-            add(ResultValue("steps", "Steps measured", steps.size.toDouble(), decimals = 0))
-            if (steps.any { it.clipped }) add(ResultValue.text("clipped", "Warning", "The microphone input clipped"))
-        }
-        val setup = listOf(
-            SetupEntry("Levels", "${RecordText.num(settings.startDbfs)} to ${RecordText.num(settings.stopDbfs)} dBFS in ${RecordText.num(settings.stepDb)} dB steps"),
-            SetupEntry("Sweep", "${RecordText.hz(settings.startHz)}-${RecordText.hz(settings.endHz)}, ${RecordText.seconds(settings.sweepSec)}"),
-            SetupEntry("Limits", "${RecordText.num(settings.compressionLimitDb)} dB compression, ${RecordText.num(settings.thdLimitPercent)} % THD"),
-            SetupEntry("Sample rate", "$sampleRate Hz"),
-        )
-        return MeasurementRecord(TYPE, name, createdAtMillis, setup, values, curves)
-    }
-}
-
 /** A snapshot of the live transfer function. Magnitude and phase are blanked where the coherence is too low, as plotted. */
 object TransferRecords {
     val TYPE = MeasurementType.TRANSFER_FUNCTION

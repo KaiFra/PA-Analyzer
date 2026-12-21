@@ -91,21 +91,6 @@ class MeasurementRecordTest {
     }
 
     @Test
-    fun maxLevelCurvesRunOverTheDriveLevel() {
-        val steps = listOf(-30.0, -27.0, -24.0).mapIndexed { i, l ->
-            LevelStep(l, -5.0 - i * 0.5, i * 0.5, 0.0, i * 0.5, i * 1.0, 1.0 + i, 2.0 + i, 1000.0, -20.0 + i, false)
-        }
-        val result = MaxLevelResult(steps, maxCleanDbfs = -27.0, compressionStartDbfs = -24.0, distortionStartDbfs = null, limitedBy = "Compression")
-        val record = MaxLevelRecords.from(result, MaxLevelSettings(), "Max", 1L, 48_000)
-        val compression = record.curve("compression")!!
-        assertEquals(ResultAxis.DRIVE_LEVEL, compression.quantity.axis)
-        assertContentEquals(doubleArrayOf(-30.0, -27.0, -24.0), compression.x)
-        assertEquals(-24.0 - 6.0, record.curve("output")!!.y[2], 1e-9)
-        assertEquals("Compression", record.value("limited_by")!!.text)
-        assertTrue(record.value("distortion_start")!!.value.isNaN())
-    }
-
-    @Test
     fun valuesFormatWithTheirUnit() {
         assertEquals("2.35 ms", ResultValue("d", "Delay", 2.345, "ms", decimals = 2).format(Locale.ROOT))
         assertEquals("-", ResultValue("d", "Delay", Double.NaN, "ms").format(Locale.ROOT))

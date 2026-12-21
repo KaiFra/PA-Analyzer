@@ -31,7 +31,7 @@ curve gets a new role there. The PDF report is printed on white and uses the lig
 | Role | Light | Dark | Line | Used for |
 | --- | --- | --- | --- | --- |
 | Measured | `#1F6FD6` | `#4B9CF5` | solid | Frequency response (fundamental), EQ "measured", live spectrum, RTA bars, transfer function magnitude and phase, level trend, compression, multitone fundamental |
-| THD | `#E03A3C` | `#F06466` | solid | Total harmonic distortion (Results, max level test, report), multitone distortion |
+| THD | `#E03A3C` | `#F06466` | solid | Total harmonic distortion (Results, stepped measurement, report), multitone distortion |
 | Rub & buzz RMS | `#7A52D8` | `#A88EF0` | solid | Rub & buzz |
 | Rub & buzz peak | `#9B7DE4` | `#C9B8F7` | solid, thin | Lighter step of the same hue |
 | Noise floor | `#8C8C8C` | `#8A8A8A` | dotted | Rub & buzz noise floor, multitone noise floor |

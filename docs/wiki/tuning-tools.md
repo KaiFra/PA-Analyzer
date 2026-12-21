@@ -4,7 +4,7 @@ Tools for setting up a PA before and during an event. Each has its own settings 
 
 <p>
   <img src="../screenshots/tool-align.png" width="200" alt="Sub/top alignment">
-  <img src="../screenshots/tool-maxlevel.png" width="200" alt="Max level test">
+  <img src="../screenshots/tool-stepped.png" width="200" alt="Stepped measurement">
   <img src="../screenshots/tool-multitone.png" width="200" alt="Multitone distortion">
   <img src="../screenshots/tool-feedback.png" width="200" alt="Feedback finder">
   <img src="../screenshots/tool-transfer.png" width="200" alt="Live transfer function">
@@ -16,11 +16,13 @@ Connect sub and tops so that one plays the **left** and the other the **right** 
 
 More: [Sub/top time alignment](../../app/src/main/assets/wiki/time-alignment.md).
 
-## Max level test
+## Stepped measurement
 
-Plays short sweeps at rising levels (start, step, number of steps and sweep length in the gear) and compares each with the first: when the response **compresses** (loses level) or the **THD** rises above the limit, the test stops and shows the last clean step. Start well below the PA's limit and keep ears protected.
+Runs a sweep or a multitone again and again while the level rises (start, stop and step in the gear), or repeats it at one level with pauses to show how the system heats up. Under **Stop at** you switch on the limits: compression, THD, THD at the worst frequency, multitone distortion or an output level in dB SPL. After each step the app checks them; once one is reached, the next, louder step is not played. A clipping microphone always stops, and **Stop** ends the series at any time. Near a limit the step halves, so the last step before it is smaller.
 
-More: [Maximum level test](../../app/src/main/assets/wiki/max-level.md).
+The result shows the last clean step, where each limit was reached, compression and distortion over the level, the response and distortion of every step, and a table. **Save** stores the series as one measurement in the open database. The multitone uses the signal set in the multitone tool. Start well below the PA's limit and keep ears protected.
+
+More: [Stepped measurement](../../app/src/main/assets/wiki/stepped.md).
 
 ## Multitone distortion
 

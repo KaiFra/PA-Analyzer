@@ -82,7 +82,7 @@ fun typeIcon(type: MeasurementType): ImageVector = when (type) {
     MeasurementType.MULTITONE -> MultitoneIcon
     MeasurementType.ROOM_MAP -> RoomIcon
     MeasurementType.ALIGNMENT -> Icons.Filled.Build
-    MeasurementType.MAX_LEVEL -> Icons.Filled.KeyboardArrowUp
+    MeasurementType.STEPPED -> Icons.Filled.KeyboardArrowUp
     MeasurementType.TRANSFER_FUNCTION -> Icons.Filled.Refresh
     MeasurementType.FEEDBACK -> Icons.Filled.Warning
     MeasurementType.SOUND_LEVEL -> Icons.Filled.Notifications
