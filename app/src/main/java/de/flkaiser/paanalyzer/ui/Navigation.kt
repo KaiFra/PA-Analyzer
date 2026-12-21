@@ -100,6 +100,7 @@ fun HomeScreen(state: UiState, viewModel: AppActions) {
             state.current?.let { current ->
                 ContinueCard(current.name) { viewModel.selectPage(Page.RESULTS) }
             }
+            DatabaseCard(state.database) { viewModel.selectPage(Page.DATABASE) }
             for (group in ToolGroup.entries) {
                 val tiles = TOOLS.filter { it.group == group }
                 if (tiles.isEmpty()) continue

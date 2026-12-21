@@ -6,6 +6,11 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
+import de.flkaiser.paanalyzer.data.SaveTarget
+import de.flkaiser.paanalyzer.data.saveToolRecord
+import de.flkaiser.paanalyzer.dsp.RecordText
+import de.flkaiser.paanalyzer.dsp.SetupEntry
+import de.flkaiser.paanalyzer.dsp.TransferRecords
 import de.flkaiser.paanalyzer.audio.AudioException
 import de.flkaiser.paanalyzer.dsp.DelayEstimate
 import de.flkaiser.paanalyzer.dsp.LiveTransferFunction
@@ -56,6 +61,9 @@ interface TransferActions {
     /** Searches the delay again (e.g. after moving the microphone) and restarts the average. */
     fun findDelay()
     fun resetAverage()
+
+    /** Saves the current average (magnitude, phase, coherence, delay) into the open database ([target] object). */
+    fun save(name: String, target: SaveTarget)
 }
 
 /** Live transfer function: what the phone sends to the PA against what the microphone hears. */
@@ -115,6 +123,20 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
 
     override fun findDelay() {
         delayRequested = true
+    }
+
+    override fun save(name: String, target: SaveTarget) {
+        val estimate = _state.value.estimate ?: return
+        val s = _state.value.settings
+        val setup = listOf(
+            SetupEntry("Signal", "phone audio against the microphone"),
+            SetupEntry("FFT size", "${s.fftSize} points"),
+            SetupEntry("Averaging", RecordText.num(s.averaging, 2)),
+            SetupEntry("Smoothing", "1/${s.smoothing} octave"),
+            SetupEntry("Sample rate", "${audio.sampleRate} Hz"),
+        )
+        val record = TransferRecords.from(estimate, s.minCoherence, name, System.currentTimeMillis(), setup)
+        viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
     }
 
     override fun resetAverage() {

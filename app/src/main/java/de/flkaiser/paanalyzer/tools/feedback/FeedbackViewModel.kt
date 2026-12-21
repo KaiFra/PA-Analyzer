@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
+import de.flkaiser.paanalyzer.data.SaveTarget
+import de.flkaiser.paanalyzer.data.saveToolRecord
+import de.flkaiser.paanalyzer.dsp.FeedbackRecords
 import de.flkaiser.paanalyzer.dsp.FeedbackCandidate
 import de.flkaiser.paanalyzer.dsp.FeedbackFinder
 import de.flkaiser.paanalyzer.dsp.FeedbackSettings
@@ -43,6 +46,9 @@ interface FeedbackActions {
     fun updateSettings(settings: FeedbackSettings)
     fun clear()
     fun remove(frequencyHz: Double)
+
+    /** Saves the result into the open database ([target] object). */
+    fun save(name: String, target: SaveTarget)
 }
 
 /** Ringing out: the live spectrum through the [FeedbackFinder]. */
@@ -97,6 +103,12 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
         pending.add { it.clear() }
         _state.update { it.copy(found = emptyList(), candidates = emptyList(), latest = null) }
         if (job?.isActive != true) drain()
+    }
+
+    override fun save(name: String, target: SaveTarget) {
+        val s = _state.value
+        val record = FeedbackRecords.from(s.found, s.frequencies, s.levelDb, s.settings, name, System.currentTimeMillis())
+        viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
     }
 
     override fun remove(frequencyHz: Double) {

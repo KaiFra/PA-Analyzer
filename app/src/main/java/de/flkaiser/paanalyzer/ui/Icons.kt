@@ -166,6 +166,69 @@ val RoomIcon: ImageVector = ImageVector.Builder(
     }
 }.build()
 
+/** A database: a stack of discs, for the measurement databases. */
+val DatabaseIcon: ImageVector = ImageVector.Builder(
+    name = "Database",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        // Top disc.
+        moveTo(4f, 6f)
+        arcTo(8f, 3f, 0f, true, true, 20f, 6f)
+        arcTo(8f, 3f, 0f, true, true, 4f, 6f)
+        close()
+        // Sides.
+        moveTo(4f, 6f)
+        lineTo(4f, 18f)
+        moveTo(20f, 6f)
+        lineTo(20f, 18f)
+        // Middle and bottom rims.
+        moveTo(4f, 12f)
+        arcTo(8f, 3f, 0f, false, false, 20f, 12f)
+        moveTo(4f, 18f)
+        arcTo(8f, 3f, 0f, false, false, 20f, 18f)
+    }
+}.build()
+
+/** Two overlaid curves, for comparing measurements. */
+val CompareIcon: ImageVector = ImageVector.Builder(
+    name = "Compare",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(3f, 15f)
+        curveTo(7f, 15f, 8f, 7f, 12f, 7f)
+        curveTo(16f, 7f, 17f, 12f, 21f, 12f)
+    }
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeAlpha = 0.55f,
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(3f, 19f)
+        curveTo(7f, 19f, 9f, 13f, 13f, 14f)
+        curveTo(17f, 15f, 18f, 17f, 21f, 17f)
+    }
+}.build()
+
 /** A line spectrum: tall tones with small distortion products between them, for the multitone tool. */
 val MultitoneIcon: ImageVector = ImageVector.Builder(
     name = "Multitone",

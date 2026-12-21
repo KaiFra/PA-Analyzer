@@ -5,6 +5,7 @@ All notable changes to Audio Analyzer. Versions follow [Semantic Versioning](htt
 ## [0.5.0] - unreleased
 
 ### Added
+- **Measurement databases**, after the way Klippel dB-Lab organises measurements: a database is one file with objects (a speaker, a position, a venue) and their measurements of every tool, each with its setup, results, raw data and notes. Frequency response, room map, sub/top alignment, transfer function, feedback finder and sound level meter save into it with **Save** (name and object). The database page (tile on the welcome page) lists objects and measurements, filters by type, moves, renames and deletes; databases can be created, switched, renamed, shared as a file and opened from a file. A measurement opens on its own page with its curves, results, setup and notes, frequency responses and room maps also in their tool. **Compare** overlays any measurements, also of different tools (a sweep's response next to a transfer function), with level alignment and a table of results and settings that differ. Measurements and room maps of earlier versions are copied into a database *My measurements* on the first start. File format in [docs/DATABASE.md](docs/DATABASE.md), wiki article *Measurement databases*.
 - **Sub/top alignment**: one sweep on each stereo channel, suggested delay and polarity around the crossover, chart of the sum before and after.
 - **Max level test**: sweeps at rising levels, stops at compression or distortion.
 - **Feedback finder**: detects ringing frequencies and suggests notch filters.

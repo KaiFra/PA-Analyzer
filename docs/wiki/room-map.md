@@ -23,7 +23,7 @@ The room map shows how a PA covers a room: walk through the audience area, measu
 4. Optional: stand at the speaker and press **Speaker here**, so the map shows it.
 5. At each spot stand still and press **Measure here**. The sweep plays, the room decays in the silence after it (at least 3 s), and the point appears on the map. 5-10 spots spread over the audience area are a good start; more spots give a finer map.
 
-Every room is saved automatically after each point. Tap the room's name to open another one, start a new one or rename it; the share button exports it as CSV (one row per point and octave band, plus the low-frequency responses), readable by spreadsheets.
+Every room is saved automatically after each point, into the open [database](database.md). Tap the room's name to open another one, start a new one or rename it; the share button exports it as CSV (one row per point and octave band, plus the low-frequency responses), readable by spreadsheets.
 
 ### Alignment
 

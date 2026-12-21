@@ -24,7 +24,7 @@ Android app that turns a phone into a measurement tool for PA systems and live s
 - **Sound level meter** with the DIN 15905-5 log
 - **Transfer function** with music instead of sweeps
 
-Every result is explained in a built-in wiki, one tap away from each tool.
+Every tool saves into measurement databases, where measurements of all tools can be opened and compared. Every result is explained in a built-in wiki, one tap away from each tool.
 
 ## Download
 
