@@ -15,7 +15,7 @@ The line *New measurements go to* at the top of the database page names the obje
 
 ## Looking at a measurement
 
-Tap a measurement to see its curves, results and setup. Frequency responses and room maps also open in their tool again (*Open in ...*), with all of the tool's views.
+Tap a measurement to see its curves, results and setup. Frequency responses and room maps also open in their tool again (*Open in tool*), with all of the tool's views.
 
 ## Comparing
 

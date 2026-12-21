@@ -170,7 +170,7 @@ private fun ValueSection(title: String, values: List<ResultValue>) {
     SectionTitle(title)
     for (v in values) {
         val warning = v.key.startsWith("warning")
-        LabeledRow(v.label, v.format(), valueColor = if (warning) MaterialTheme.colorScheme.error else null)
+        LabeledRow(v.label, v.format(), valueColor = if (warning) ChartTheme.palette.status(Status.WARNING) else null)
     }
 }
 
