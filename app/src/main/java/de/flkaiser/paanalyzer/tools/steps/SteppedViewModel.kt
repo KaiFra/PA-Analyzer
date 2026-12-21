@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
 import de.flkaiser.paanalyzer.audio.AudioSetup
 import de.flkaiser.paanalyzer.data.CalibrationStore
+import de.flkaiser.paanalyzer.data.SaveTarget
+import de.flkaiser.paanalyzer.data.saveToolRecord
 import de.flkaiser.paanalyzer.dsp.LevelCalibration
 import de.flkaiser.paanalyzer.dsp.MeasurementAnalyzer
 import de.flkaiser.paanalyzer.dsp.MeasurementResult
@@ -15,6 +17,10 @@ import de.flkaiser.paanalyzer.dsp.MultitoneResult
 import de.flkaiser.paanalyzer.dsp.MultitoneSettings
 import de.flkaiser.paanalyzer.dsp.MultitoneSteps
 import de.flkaiser.paanalyzer.dsp.PlaybackPlan
+import de.flkaiser.paanalyzer.dsp.RecordText
+import de.flkaiser.paanalyzer.dsp.SetupEntry
+import de.flkaiser.paanalyzer.dsp.StepData
+import de.flkaiser.paanalyzer.dsp.SteppedRecords
 import de.flkaiser.paanalyzer.dsp.StepKind
 import de.flkaiser.paanalyzer.dsp.StepLimit
 import de.flkaiser.paanalyzer.dsp.StepMetric
@@ -101,6 +107,9 @@ interface SteppedActions {
     fun start()
     fun stop()
     fun updateSettings(settings: SteppedSettings)
+
+    /** Saves the series into the open database ([target] object). */
+    fun save(name: String, target: SaveTarget)
 }
 
 /**
@@ -139,6 +148,36 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             periodSec = prefs.double("mt.period", d.periodSec),
             averages = prefs.int("mt.averages", d.averages),
         ).takeIf { it.validate().isEmpty() } ?: d
+    }
+
+    /** The series shown, as it was measured, for saving. */
+    private class Run(val settings: SteppedSettings, val startedAtMillis: Long, val sampleRate: Int, val calibration: String?, val splCalibrated: Boolean)
+
+    private var run: Run? = null
+
+    override fun save(name: String, target: SaveTarget) {
+        val r = run ?: return
+        val s = _state.value
+        val summary = s.summary ?: return
+        if (s.running || summary.points.isEmpty()) return
+        val steps = when (r.settings.kind) {
+            StepKind.SWEEP -> sweepResults.mapIndexed { i, m -> StepData.sweep(m, "$name, step ${i + 1}", r.startedAtMillis) }
+            StepKind.MULTITONE -> multitoneResults.mapIndexed { i, m -> StepData.multitone(m, "$name, step ${i + 1}", r.startedAtMillis) }
+        }
+        val signal = when (r.settings.kind) {
+            StepKind.SWEEP -> r.settings.sweep.let { "Sweep ${RecordText.hz(it.startHz)}-${RecordText.hz(it.endHz)}, ${RecordText.seconds(it.sweepSec)}" }
+            StepKind.MULTITONE -> r.settings.multitone.let {
+                "Multitone ${RecordText.hz(it.startHz)}-${RecordText.hz(it.endHz)}, ${it.tonesPerOctave} tones per octave, crest factor ${RecordText.num(it.crestFactorDb, 0)} dB, ${it.averages} averages"
+            }
+        }
+        val setup = listOf(
+            SetupEntry("Measurement", signal),
+            SetupEntry("Sample rate", "${r.sampleRate} Hz"),
+            SetupEntry("Microphone calibration", r.calibration ?: "none"),
+            SetupEntry("Output level", if (r.splCalibrated) "sound level meter calibration" else "estimate (sound level meter not calibrated)"),
+        )
+        val record = SteppedRecords.from(summary, r.settings.plan, r.settings.kind, steps, name, r.startedAtMillis, setup, s.stoppedByHand)
+        viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
     }
 
     /** Takes over changes made in the multitone tool; called when the tool or its settings open. */
@@ -210,6 +249,7 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         if (settings.kind == StepKind.SWEEP) lastSweep.record(LastSweep.of(TOOL, settings.sweep.sweepFor(settings.plan.plannedLevels.last())))
         sweepResults = emptyList()
         multitoneResults = emptyList()
+        run = Run(settings, System.currentTimeMillis(), audio.sampleRate, calibration?.name, prefs.bool("spl.calibrated", false))
         job = viewModelScope.launch {
             _state.update {
                 it.copy(running = true, summary = null, curves = emptyList(), stoppedByHand = false, error = null, splCalibrated = prefs.bool("spl.calibrated", false))

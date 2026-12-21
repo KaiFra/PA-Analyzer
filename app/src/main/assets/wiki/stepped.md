@@ -7,7 +7,10 @@ A stepped measurement runs the same measurement again and again while one parame
 - **Level**: the drive level rises from a start to a stop level, for example -30 to 0 dBFS in 3 dB steps.
 - **Repeat**: the same level a given number of times, with a pause between the runs. Compression against the first run is then **thermal compression**, or a limiter that pulls in over time.
 
-The measurement itself is a [synchronized sweep](sweep.md), which gives the frequency response and the [harmonic distortion](harmonic-distortion.md) of every step.
+The measurement itself is either
+
+- a [synchronized sweep](sweep.md), which gives the frequency response and the [harmonic distortion](harmonic-distortion.md) of every step, or
+- a [multitone](multitone.md) with the signal set in the multitone tool, which gives the response at the tones and the distortion between them (harmonics and intermodulation). Its level is the RMS level; the peaks lie a crest factor higher, so the levels stop that far below 0 dBFS.
 
 ## Limits
 
@@ -18,7 +21,10 @@ After every step the results are checked against the limits that are switched on
 | Compression | Level lost against the first step, median over frequency |
 | THD | Harmonic distortion, averaged over the swept range |
 | THD worst | Highest THD at any single frequency |
-| Output level | Sine level at the microphone, 200 Hz to 2 kHz, in dB SPL |
+| Multitone distortion | All distortion between the tones, relative to the tones |
+| Output level | Level at the microphone in dB SPL |
+
+A distortion value counts only when it is at least twice what the background noise alone would read (the multitone measures its noise floor). In a noisy room the quietest steps then don't stop the series.
 
 A clipping microphone always stops the series, because the results of louder steps would be wrong.
 
@@ -44,18 +50,22 @@ $$
 
 ## Output level
 
-The output level is the level of the sine at the microphone while the sweep passes 200 Hz to 2 kHz, as the [sound level meter](sound-level.md) would show it, unweighted:
+For a sweep, the output level is the level of the sine at the microphone while the sweep passes 200 Hz to 2 kHz, as the [sound level meter](sound-level.md) would show it, unweighted:
 
 $$
 L = L_\text{drive} + \overline{H_\text{dB}} + L_\text{cal}
 $$
 
-$L_\text{cal}$ is the level of a full-scale sine from the sound level meter's calibration. Without a calibration the app uses 120 dB and marks the value as an estimate.
+$L_\text{cal}$ is the level of a full-scale sine from the sound level meter's calibration. Without a calibration the app uses 120 dB and marks the value as an estimate. For a multitone it is the level of the whole signal: its RMS level, plus the energy average of the response over all tones, plus 3 dB because $L_\text{cal}$ refers to a sine's peak.
 
 ## Where the limit lies
 
 - **Clean up to**: the last step before the first one over a limit.
 - **Reached at**: where a value crossed its limit, interpolated linearly between the step before and the step that reached it.
+
+## Saving
+
+**Save** stores the whole series as one measurement in the open [database](database.md): compression, distortion and output level over the level (or over time), the values above, and the response and distortion of every step. On the measurement's page the step curves can be switched on; they are coloured from the first to the last step. Each step's own data is kept as well, so series of two speakers can be compared like any other measurements.
 
 ## The physics
 

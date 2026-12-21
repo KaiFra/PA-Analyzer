@@ -4,6 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
+import de.flkaiser.paanalyzer.data.SaveTarget
+import de.flkaiser.paanalyzer.data.saveToolRecord
+import de.flkaiser.paanalyzer.dsp.RecordText
+import de.flkaiser.paanalyzer.dsp.SetupEntry
+import de.flkaiser.paanalyzer.dsp.AlignmentRecords
 import de.flkaiser.paanalyzer.dsp.AlignmentResult
 import de.flkaiser.paanalyzer.dsp.SweepSettings
 import de.flkaiser.paanalyzer.dsp.TimeAlignmentAnalyzer
@@ -52,6 +57,9 @@ interface AlignActions {
     fun start()
     fun cancel()
     fun updateSettings(settings: AlignSettings)
+
+    /** Saves the result into the open database ([target] object). */
+    fun save(name: String, target: SaveTarget)
 }
 
 /** Sub/top time alignment: one sweep on each side of the stereo link, then delay and polarity. */
@@ -99,6 +107,8 @@ class AlignViewModel(application: Application) : AndroidViewModel(application), 
                     plan.renderStereo(firstOnLeft = s.subOnLeft), plan.sweep.sampleRate, plan.recordSamples, audio.output, audio.input, audio.micSource,
                 ) { p -> _state.update { it.copy(progress = 0.9 * p) } }
                 val result = withContext(Dispatchers.Default) { analyzer.analyze(recording) }
+                resultAtMillis = System.currentTimeMillis()
+                resultSetup = setup(s, sweep.sampleRate)
                 _state.update { it.copy(result = result, progress = 1.0) }
             } catch (e: CancellationException) {
                 throw e
@@ -112,6 +122,23 @@ class AlignViewModel(application: Application) : AndroidViewModel(application), 
 
     override fun cancel() {
         job?.cancel()
+    }
+
+    private var resultAtMillis = 0L
+    private var resultSetup = emptyList<SetupEntry>()
+
+    private fun setup(s: AlignSettings, sampleRate: Int) = listOf(
+        SetupEntry("Sweep", RecordText.sweep(20.0, 20_000.0, s.sweepSec, s.levelDbfs) + " per side"),
+        SetupEntry("Sub plays on", if (s.subOnLeft) "left channel" else "right channel"),
+        SetupEntry("Crossover", s.crossoverHz?.let { RecordText.hz(it) } ?: "found in the measurement"),
+        SetupEntry("Max delay", "${RecordText.num(s.maxDelayMs, 0)} ms"),
+        SetupEntry("Sample rate", "$sampleRate Hz"),
+    )
+
+    override fun save(name: String, target: SaveTarget) {
+        val result = _state.value.result ?: return
+        val record = AlignmentRecords.from(result, name, resultAtMillis.takeIf { it > 0 } ?: System.currentTimeMillis(), resultSetup)
+        viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
     }
 
     companion object {

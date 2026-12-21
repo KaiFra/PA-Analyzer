@@ -53,7 +53,7 @@ import kotlin.random.Random
 
 /**
  * Demo data for the tool screenshots. Where it is cheap, the real analysis runs on simulated
- * signals (alignment, maximum level test, feedback, bands), so the pictures show what the app computes.
+ * signals (alignment, stepped measurement, feedback, bands), so the pictures show what the app computes.
  */
 object DemoTools {
     private val fs = 48_000

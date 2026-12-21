@@ -42,6 +42,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.data.ActiveDatabase
 import de.flkaiser.paanalyzer.dsp.StepKind
 import de.flkaiser.paanalyzer.dsp.StepLimit
 import de.flkaiser.paanalyzer.dsp.StepMetric
@@ -60,16 +61,16 @@ import de.flkaiser.paanalyzer.tools.SettingsHeading
 import de.flkaiser.paanalyzer.tools.TabularNumbers
 import de.flkaiser.paanalyzer.tools.align.Legend
 import de.flkaiser.paanalyzer.tools.formatHz
-import de.flkaiser.paanalyzer.ui.ChartPalette
 import de.flkaiser.paanalyzer.ui.ChartState
 import de.flkaiser.paanalyzer.ui.ChartTheme
-import de.flkaiser.paanalyzer.ui.ColorScales
 import de.flkaiser.paanalyzer.ui.CopyLastRun
 import de.flkaiser.paanalyzer.ui.CurveRole
 import de.flkaiser.paanalyzer.ui.Dash
 import de.flkaiser.paanalyzer.ui.FrequencyPlot
 import de.flkaiser.paanalyzer.ui.PlotMath
 import de.flkaiser.paanalyzer.ui.PlotSeries
+import de.flkaiser.paanalyzer.ui.SaveToDatabaseButton
+import de.flkaiser.paanalyzer.ui.defaultRecordName
 import de.flkaiser.paanalyzer.ui.Status
 import de.flkaiser.paanalyzer.ui.pathEffect
 import de.flkaiser.paanalyzer.wiki.WikiTopic
@@ -77,7 +78,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 @Composable
-fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSetup? = null, modifier: Modifier = Modifier) {
+fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSetup? = null, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val s = state.settings
     val palette = ChartTheme.palette
     // Some phones throttle audio with the screen off; a series can take minutes.
@@ -98,13 +99,16 @@ fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSe
         audio?.let { OutputLine(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.running) OutlinedButton(onClick = actions::stop) { Text("Stop") } else Button(onClick = actions::start) { Text("Start") }
+            if (!state.running && state.summary?.points?.isNotEmpty() == true) {
+                SaveToDatabaseButton(database, enabled = true, defaultName = { defaultRecordName("Stepped measurement") }, onSave = actions::save)
+            }
             if (state.running) {
                 val done = state.summary?.points?.size ?: 0
                 val planned = max(s.plan.plannedLevels.size, done + 1)
                 Column(Modifier.weight(1f)) {
                     val text = when {
                         state.pauseLeftSec != null -> "Pause before run ${done + 1}: ${state.pauseLeftSec} s"
-                        state.currentLevel != null -> "Step ${done + 1}: %.1f dBFS".format(state.currentLevel).replace(".0 ", " ")
+                        state.currentLevel != null -> "Step ${done + 1}: ${formatX(state.currentLevel, StepParameter.LEVEL)}"
                         else -> "Starting…"
                     }
                     Text(text, style = MaterialTheme.typography.labelMedium)
@@ -169,7 +173,7 @@ private fun Readouts(summary: StepSummary, state: SteppedUiState, s: SteppedSett
         when (summary.parameter) {
             StepParameter.LEVEL -> ReadoutCard(
                 "Clean up to",
-                summary.lastClean?.let { "%.1f".format(it.levelDbfs).removeSuffix(".0") } ?: "-",
+                summary.lastClean?.let { formatX(it.levelDbfs, StepParameter.LEVEL).removeSuffix(" dBFS") } ?: "-",
                 Modifier.weight(1f),
                 unit = "dBFS",
                 accent = palette.status(Status.GOOD),
@@ -201,13 +205,6 @@ private fun shortLabel(metric: StepMetric): String = when (metric) {
     StepMetric.OUTPUT_LEVEL -> "Level"
 }
 
-/** Colour of step [number] of [count]: a sequential scale, quiet steps dark, loud steps bright. */
-private fun stepColor(palette: ChartPalette, number: Int, count: Int): Color {
-    val t = if (count <= 1) 1.0 else (number - 1).toDouble() / (count - 1)
-    // Keep the ends that vanish on the background: yellow on white, violet on black.
-    return ColorScales.TIME.at(if (palette.dark) 0.3 + 0.7 * t else 0.75 * t)
-}
-
 /** Response or distortion of every step over frequency. */
 @Composable
 private fun StepCurvesChart(curves: List<StepCurves>, kind: StepKind) {
@@ -219,7 +216,7 @@ private fun StepCurvesChart(curves: List<StepCurves>, kind: StepKind) {
     val fmax = curves.maxOf { it.frequencies.last() }
     val chart = remember(fmin, fmax, showDistortion) { ChartState(fmin..fmax) }
     val series = curves.map { c ->
-        PlotSeries(c.frequencies, if (showDistortion) c.distortionDb else c.responseDb, stepColor(palette, c.number, curves.size), width = if (c.number == curves.size) 2.5f else 1.5f)
+        PlotSeries(c.frequencies, if (showDistortion) c.distortionDb else c.responseDb, palette.step(c.number, curves.size), width = if (c.number == curves.size) 2.5f else 1.5f)
     }
     val autoY = {
         if (showDistortion) -80.0..0.0 else PlotMath.autoRange(series.map { it.values }, minSpan = 30.0, maxSpan = 60.0, step = 5.0)
@@ -235,7 +232,7 @@ private fun StepCurvesChart(curves: List<StepCurves>, kind: StepKind) {
     // Scale from the first to the last step.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(curves.first().label, style = MaterialTheme.typography.labelMedium)
-        val colors = (1..curves.size).map { stepColor(palette, it, curves.size) }
+        val colors = (1..curves.size).map { palette.step(it, curves.size) }
         Box(Modifier.width(80.dp).height(6.dp).background(if (colors.size > 1) Brush.horizontalGradient(colors) else Brush.horizontalGradient(listOf(colors[0], colors[0])), RoundedCornerShape(3.dp)))
         Text(curves.last().label, style = MaterialTheme.typography.labelMedium)
     }
@@ -269,7 +266,7 @@ private fun StepTable(summary: StepSummary, s: SteppedSettings) {
         HorizontalDivider()
         for (p in summary.points) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                Text("%.1f".format(p.x).removeSuffix(".0").let { if (summary.parameter == StepParameter.REPEAT) "%.0f".format(p.x) else it }, style = style, modifier = Modifier.weight(1f))
+                Text(formatX(p.x, summary.parameter).substringBefore(' '), style = style, modifier = Modifier.weight(1f))
                 for ((h, value) in columns) {
                     val v = value(p)
                     val metric = metricOf[h]

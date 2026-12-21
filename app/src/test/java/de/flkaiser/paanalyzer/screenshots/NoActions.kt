@@ -34,7 +34,7 @@ internal object NoActions : AppActions {
     override fun dismissError() {}
     override fun toggleCurve(id: String) {}
     override fun messageShown() {}
-    override fun saveCurrent(name: String) {}
+    override fun saveCurrent(name: String, target: de.flkaiser.paanalyzer.data.SaveTarget) {}
     override fun loadSaved(id: String) {}
     override fun renameSaved(id: String, name: String) {}
     override fun deleteSaved(id: String) {}

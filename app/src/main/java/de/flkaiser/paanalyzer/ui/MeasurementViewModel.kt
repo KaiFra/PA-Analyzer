@@ -18,7 +18,11 @@ import de.flkaiser.paanalyzer.audio.DeviceSelection
 import de.flkaiser.paanalyzer.audio.upnp.UpnpDiscovery
 import de.flkaiser.paanalyzer.audio.upnp.UpnpRenderer
 import de.flkaiser.paanalyzer.data.CalibrationStore
+import de.flkaiser.paanalyzer.data.ActiveDatabase
+import de.flkaiser.paanalyzer.data.DatabasesState
+import de.flkaiser.paanalyzer.data.MeasurementDatabases
 import de.flkaiser.paanalyzer.data.MeasurementRepository
+import de.flkaiser.paanalyzer.data.SaveTarget
 import de.flkaiser.paanalyzer.data.SavedEntry
 import de.flkaiser.paanalyzer.dsp.AnalysisSettings
 import de.flkaiser.paanalyzer.dsp.EqDesigner
@@ -76,7 +80,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Screens of the app. [HOME] is the welcome page with the tool tiles; back goes there from every tool. */
-enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS, SPL, ALIGN, FEEDBACK, STEPPED, MULTITONE, TRANSFER, ROOM, WIKI }
+enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS, SPL, ALIGN, FEEDBACK, STEPPED, MULTITONE, TRANSFER, ROOM, WIKI, DATABASE, RECORD, COMPARE }
 
 sealed interface Phase {
     data object Idle : Phase
@@ -143,6 +147,8 @@ data class UiState(
     val phase: Phase = Phase.Idle,
     val current: CurrentMeasurement? = null,
     val library: List<SavedEntry> = emptyList(),
+    /** The open measurement database: where every tool saves (see [MeasurementDatabases]). */
+    val database: ActiveDatabase? = null,
     val visibleCurves: Set<String> = Curves.DEFAULT_VISIBLE,
     /** Saved measurements drawn on top of the current one. */
     val comparisons: List<Comparison> = emptyList(),
@@ -179,6 +185,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     private var discoveryJob: Job? = null
     private val store = SettingsStore(application)
     private val repository = MeasurementRepository(application)
+    private val databases = MeasurementDatabases.get(application)
     private val calibrationStore = CalibrationStore(application)
     private val lastSweepStore = LastSweepStore.get(application)
     private var job: Job? = null
@@ -218,7 +225,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
         refreshDevices()
         searchNetwork()
-        refreshLibrary()
+        viewModelScope.launch { databases.state.collect(::onDatabaseChanged) }
         viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
         // Keep the EQ suggestion in step with the current measurement and the EQ settings.
         viewModelScope.launch {
@@ -399,20 +406,24 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     override fun messageShown() = _state.update { it.copy(message = null) }
 
     /** Saves the current measurement under [name], or renames it if it is already saved. */
-    override fun saveCurrent(name: String) {
+    override fun saveCurrent(name: String, target: SaveTarget) {
         val current = _state.value.current ?: return
         val cleanName = name.trim().ifEmpty { current.name }
         launchIo("Could not save the measurement") {
+            val message: String
             val entry = if (current.savedId == null) {
-                repository.save(current.result, cleanName, current.createdAtMillis, current.recording)
+                val objectId = target.newObjectName?.let { databases.addObject(it) } ?: target.objectId
+                repository.save(current.result, cleanName, current.createdAtMillis, current.recording, objectId).also { e ->
+                    val db = databases.state.value.active
+                    val obj = db?.records?.firstOrNull { it.id.toString() == e.id }?.let { db.objectName(it.objectId) }.orEmpty()
+                    message = "Saved “${e.name}” in $obj"
+                }
             } else {
-                repository.rename(current.savedId, cleanName)
+                repository.rename(current.savedId, cleanName).also { message = "Renamed to “${it.name}”" }
             }
             _state.update {
-                it.copy(current = current.copy(name = entry.name, savedId = entry.id), message = "Saved as “${entry.name}”")
+                it.copy(current = current.copy(name = entry.name, savedId = entry.id), message = message)
             }
-            refreshLibrary()
-        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
         }
     }
 
@@ -429,7 +440,6 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             s.copy(current = current ?: s.current)
         }
         refreshLibrary()
-        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun deleteSaved(id: String) = launchIo("Could not delete the measurement") {
@@ -442,7 +452,6 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             )
         }
         refreshLibrary()
-        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun averageSaved(ids: List<String>) = launchIo("Could not average the measurements") {
@@ -457,7 +466,6 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(message = "Averaged ${docs.size} positions (levels aligned at 200 Hz – 2 kHz): " + docs.joinToString(", ") { d -> d.name })
         }
         refreshLibrary()
-        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun compareSaved(ids: List<String>) = launchIo("Could not open the measurements to compare") {
@@ -502,7 +510,6 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         show(doc, entry.id, wav?.let { WavFile.read(it).samples })
         _state.update { it.copy(message = "Imported “${entry.name}”" + if (wav == null) " (without recording)" else "") }
         refreshLibrary()
-        viewModelScope.launch { lastSweepStore.last.collect { last -> _state.update { it.copy(lastSweep = last) } } }
     }
 
     override fun reanalyze(analysis: AnalysisSettings) {
@@ -836,9 +843,36 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun refreshLibrary() {
-        viewModelScope.launch {
-            val entries = runCatching { repository.list() }.getOrDefault(emptyList())
-            _state.update { it.copy(library = entries) }
+        _state.update { it.copy(library = repository.list()) }
+    }
+
+    /** Database file of the last update, to notice a switch to another database. */
+    private var databaseFile: String? = null
+
+    /**
+     * Keeps the library, the open measurement and the comparisons in step with the database:
+     * after a switch to another database (or a deletion there) the open measurement is no longer saved.
+     */
+    private fun onDatabaseChanged(db: DatabasesState) {
+        val active = db.active ?: return
+        val switched = databaseFile != null && databaseFile != active.fileName
+        databaseFile = active.fileName
+        val records = active.records.associateBy { it.id.toString() }
+        _state.update { s ->
+            val current = s.current?.let { c ->
+                val saved = c.savedId?.takeIf { !switched }?.let(records::get)
+                when {
+                    c.savedId == null -> c
+                    saved == null -> c.copy(savedId = null)
+                    else -> c.copy(name = saved.name)
+                }
+            }
+            s.copy(
+                library = repository.list(db),
+                database = active,
+                current = current,
+                comparisons = if (switched) emptyList() else s.comparisons.filter { it.id in records },
+            )
         }
     }
 

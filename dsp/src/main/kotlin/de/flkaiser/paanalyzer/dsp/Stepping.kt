@@ -198,7 +198,7 @@ data class StopReason(val metric: StepMetric?, val value: Double, val threshold:
 
 /** "-12 dBFS", "45 s". */
 fun formatX(x: Double, parameter: StepParameter): String = when (parameter) {
-    StepParameter.LEVEL -> "%.1f dBFS".format(x).replace(".0 ", " ")
+    StepParameter.LEVEL -> (if (abs(x - Math.round(x)) < 0.05) "%.0f dBFS" else "%.1f dBFS").format(x)
     StepParameter.REPEAT -> "%.0f s".format(x)
 }
 

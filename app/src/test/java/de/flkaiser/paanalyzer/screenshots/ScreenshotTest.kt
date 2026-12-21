@@ -41,6 +41,7 @@ import de.flkaiser.paanalyzer.ui.AppActions
 import de.flkaiser.paanalyzer.ui.Comparison
 import de.flkaiser.paanalyzer.dsp.MeasurementResult
 import de.flkaiser.paanalyzer.ui.AppScaffold
+import de.flkaiser.paanalyzer.ui.DatabaseHost
 import de.flkaiser.paanalyzer.ui.ExportData
 import de.flkaiser.paanalyzer.ui.CurrentMeasurement
 import de.flkaiser.paanalyzer.ui.Curves
@@ -153,7 +154,7 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
-    fun home() = captureLightAndDark("home") { AppScaffold(state(Page.HOME), NoActions) }
+    fun home() = captureLightAndDark("home") { AppScaffold(state(Page.HOME).copy(database = DemoDatabase.active), NoActions) }
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
@@ -182,6 +183,24 @@ class ScreenshotTest {
     private fun captureLightAndDark(name: String, content: @Composable () -> Unit) {
         capture(name, dark = false, content)
         capture("$name-dark", dark = true, content)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun database() = captureLightAndDark("database") {
+        AppScaffold(state(Page.DATABASE).copy(database = DemoDatabase.active), NoActions, database = DatabaseHost(DemoDatabase.list()))
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun databaseRecord() = captureLightAndDark("database-record") {
+        AppScaffold(state(Page.RECORD).copy(database = DemoDatabase.active), NoActions, database = DatabaseHost(DemoDatabase.record()))
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun databaseCompare() = captureLightAndDark("database-compare") {
+        AppScaffold(state(Page.COMPARE).copy(database = DemoDatabase.active), NoActions, database = DatabaseHost(DemoDatabase.comparison()))
     }
 
     @Test

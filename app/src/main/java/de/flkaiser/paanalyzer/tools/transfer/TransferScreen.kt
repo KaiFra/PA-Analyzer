@@ -1,5 +1,8 @@
 package de.flkaiser.paanalyzer.tools.transfer
 
+import de.flkaiser.paanalyzer.data.ActiveDatabase
+import de.flkaiser.paanalyzer.ui.SaveToDatabaseButton
+import de.flkaiser.paanalyzer.ui.defaultRecordName
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +46,7 @@ import de.flkaiser.paanalyzer.wiki.WikiTopic
  * chart shows how the PA and room change the music, without sweeps.
  */
 @Composable
-fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: Modifier = Modifier) {
+fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val context = LocalContext.current
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -80,7 +83,8 @@ fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: M
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = actions::findDelay, enabled = state.running) { Text("Find delay") }
-            TextButton(onClick = actions::resetAverage, enabled = state.running) { Text("Restart average") }
+            TextButton(onClick = actions::resetAverage, enabled = state.running) { Text("Restart") }
+            SaveToDatabaseButton(database, enabled = state.estimate != null, defaultName = { defaultRecordName("Transfer function") }, onSave = actions::save)
         }
         if (state.delay?.reliable == false) {
             Text("The delay is uncertain: is music playing, and does the microphone hear the PA?", style = MaterialTheme.typography.bodySmall, color = ChartTheme.palette.status(Status.WARNING))

@@ -56,6 +56,7 @@ private val FREQUENCY_RESPONSE = listOf(Page.MEASURE to "Sweep", Page.RESULTS to
 internal fun backTarget(page: Page, settingsOpenedFrom: Page, lastMeasurePage: Page): Page? = when (page) {
     Page.HOME -> null
     Page.SWEEP_SETTINGS -> lastMeasurePage
+    Page.RECORD, Page.COMPARE -> Page.DATABASE
     // Settings opened from a tool (its audio card) lead back to that tool.
     Page.SETTINGS -> settingsOpenedFrom.takeIf { it != Page.HOME && it != Page.SETTINGS && it != Page.WIKI } ?: Page.HOME
     else -> Page.HOME
@@ -83,19 +84,42 @@ internal fun helpTopic(page: Page, liveMode: LiveMode): WikiTopic? = when (page)
     Page.MULTITONE -> WikiTopic.MULTITONE
     Page.TRANSFER -> WikiTopic.TRANSFER_FUNCTION
     Page.ROOM -> WikiTopic.ROOM_MAP
+    Page.DATABASE, Page.RECORD, Page.COMPARE -> WikiTopic.DATABASE
     Page.HOME, Page.SETTINGS, Page.WIKI -> null
 }
 
 @Composable
-fun PaAnalyzerApp(viewModel: MeasurementViewModel = viewModel(), roomViewModel: RoomViewModel = viewModel()) {
+fun PaAnalyzerApp(
+    viewModel: MeasurementViewModel = viewModel(),
+    roomViewModel: RoomViewModel = viewModel(),
+    databaseViewModel: DatabaseViewModel = viewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    AppScaffold(state, viewModel) { landscape, settingsOpen, onSettingsOpen ->
+    val databaseState by databaseViewModel.state.collectAsStateWithLifecycle()
+    val openInTool: (Long, de.flkaiser.paanalyzer.dsp.MeasurementType) -> Unit = { id, type ->
+        when (type) {
+            de.flkaiser.paanalyzer.dsp.MeasurementType.FREQUENCY_RESPONSE -> viewModel.loadSaved(id.toString())
+            de.flkaiser.paanalyzer.dsp.MeasurementType.ROOM_MAP -> {
+                roomViewModel.openSurvey(id.toString())
+                viewModel.selectPage(Page.ROOM)
+            }
+            else -> Unit
+        }
+    }
+    AppScaffold(state, viewModel, database = DatabaseHost(databaseState, databaseViewModel, openInTool)) { landscape, settingsOpen, onSettingsOpen ->
         val roomState by roomViewModel.state.collectAsStateWithLifecycle()
         RoomScreen(roomState, roomViewModel, state, landscape, settingsOpen, onSettingsOpen) { modifier ->
             ArCameraPreview(roomViewModel.tracker, modifier)
         }
     }
 }
+
+/** The database pages' state and actions, and how a measurement opens in its tool. */
+class DatabaseHost(
+    val state: DatabaseUiState = DatabaseUiState(),
+    val actions: DatabaseActions = NoDatabaseActions,
+    val openInTool: (Long, de.flkaiser.paanalyzer.dsp.MeasurementType) -> Unit = { _, _ -> },
+)
 
 /** Content of the room map tool: (landscape, settings dialog open, open or close the dialog). */
 typealias RoomContent = @Composable (landscape: Boolean, settingsOpen: Boolean, onSettingsOpen: (Boolean) -> Unit) -> Unit
@@ -105,7 +129,13 @@ typealias RoomContent = @Composable (landscape: Boolean, settingsOpen: Boolean, 
  * [initialWikiPath] opens the wiki at an article (see [WikiStack]) when the page is [Page.WIKI].
  */
 @Composable
-fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String = "", room: RoomContent = { _, _, _ -> }) {
+fun AppScaffold(
+    state: UiState,
+    viewModel: AppActions,
+    initialWikiPath: String = "",
+    database: DatabaseHost = DatabaseHost(),
+    room: RoomContent = { _, _, _ -> },
+) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val snackbar = remember { SnackbarHostState() }
@@ -115,6 +145,14 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
         state.message?.let {
             snackbar.showSnackbar(it)
             viewModel.messageShown()
+        }
+    }
+    // Messages of the tools and the database pages.
+    val toolMessage by AppMessages.message.collectAsStateWithLifecycle()
+    LaunchedEffect(toolMessage) {
+        toolMessage?.let {
+            AppMessages.shown(it)
+            snackbar.showSnackbar(it)
         }
     }
 
@@ -192,6 +230,9 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
         }
         Page.ROOM -> Chrome("Room map", settingsLabel = "Room map settings", onSettings = { roomSettingsOpen = true }, help = help)
         Page.WIKI -> Chrome("Wiki")
+        Page.DATABASE -> Chrome("Database", help = help)
+        Page.RECORD -> Chrome("Measurement", help = help)
+        Page.COMPARE -> Chrome("Compare", help = help)
     }
 
     CompositionLocalProvider(LocalWikiOpener provides openWiki) {
@@ -210,6 +251,9 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
                     Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
                     Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.MULTITONE, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
                     Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
+                    Page.DATABASE -> DatabaseScreen(database.state, database.actions, viewModel)
+                    Page.RECORD -> RecordScreen(database.state, database.actions, viewModel, database.openInTool)
+                    Page.COMPARE -> CompareScreen(database.state, database.actions)
                     Page.WIKI -> WikiScreen(wikiPath.ifEmpty { WikiStack.CONTENTS }) { id -> wikiPath = WikiStack.push(wikiPath, id) }
                 }
             }

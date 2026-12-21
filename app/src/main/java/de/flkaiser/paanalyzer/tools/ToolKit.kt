@@ -65,6 +65,18 @@ fun shareFile(context: Context, name: String, mime: String, bytes: ByteArray, ti
     context.startActivity(Intent.createChooser(send, title))
 }
 
+/** Shares a file that is already in the app's cache (e.g. a copy of the database) through the share sheet. */
+fun shareExistingFile(context: Context, file: File, mime: String, title: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = mime
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, file.name)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, title))
+}
+
 /** Digits of equal width, so readouts that change often don't jitter. */
 val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 

@@ -1,5 +1,6 @@
 package de.flkaiser.paanalyzer.screenshots
 
+import de.flkaiser.paanalyzer.data.SaveTarget
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,12 +77,14 @@ class ToolScreenshotTest {
         override fun resetCalibration() {}
         override fun clearLog() {}
         override fun logCsv(): String? = null
+        override fun save(name: String, target: SaveTarget) {}
     }
 
     private object NoAlign : AlignActions {
         override fun start() {}
         override fun cancel() {}
         override fun updateSettings(settings: AlignSettings) {}
+        override fun save(name: String, target: SaveTarget) {}
     }
 
     private object NoFeedback : FeedbackActions {
@@ -89,12 +92,14 @@ class ToolScreenshotTest {
         override fun updateSettings(settings: FeedbackSettings) {}
         override fun clear() {}
         override fun remove(frequencyHz: Double) {}
+        override fun save(name: String, target: SaveTarget) {}
     }
 
     private object NoSteps : SteppedActions {
         override fun start() {}
         override fun stop() {}
         override fun updateSettings(settings: SteppedSettings) {}
+        override fun save(name: String, target: SaveTarget) {}
     }
 
     private object NoMultitone : MultitoneActions {
@@ -110,6 +115,7 @@ class ToolScreenshotTest {
         override fun updateSettings(settings: TransferSettings) {}
         override fun findDelay() {}
         override fun resetAverage() {}
+        override fun save(name: String, target: SaveTarget) {}
     }
 
     @Test

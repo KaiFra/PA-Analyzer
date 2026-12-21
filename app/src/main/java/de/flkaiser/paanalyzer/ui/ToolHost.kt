@@ -93,14 +93,14 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 SplSettingsContent(s, vm)
             } else {
                 Visible(vm::setVisible)
-                SplScreen(s, vm)
+                SplScreen(s, vm, database = state.database)
             }
         }
         Page.ALIGN -> {
             val vm: AlignViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else AlignScreen(s, vm, devices)
+            if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else AlignScreen(s, vm, devices, database = state.database)
         }
         Page.FEEDBACK -> {
             val vm: FeedbackViewModel = viewModel()
@@ -110,7 +110,7 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 FeedbackSettingsContent(s.settings, vm::updateSettings)
             } else {
                 Visible(vm::setVisible)
-                FeedbackScreen(s, vm)
+                FeedbackScreen(s, vm, database = state.database)
             }
         }
         Page.STEPPED -> {
@@ -119,7 +119,7 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             // The multitone's signal is set in the multitone tool.
             LaunchedEffect(showSettings) { vm.refreshMultitone() }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else SteppedScreen(s, vm, devices)
+            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else SteppedScreen(s, vm, devices, database = state.database)
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()
@@ -135,7 +135,7 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 TransferSettingsContent(s.settings, vm::updateSettings, devices.sampleRate)
             } else {
                 Visible(vm::setVisible)
-                TransferScreen(s, vm)
+                TransferScreen(s, vm, database = state.database)
             }
         }
         else -> Unit
