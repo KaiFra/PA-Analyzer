@@ -29,6 +29,9 @@ import de.flkaiser.paanalyzer.tools.feedback.FeedbackViewModel
 import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelScreen
 import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelSettingsContent
 import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelViewModel
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneScreen
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneSettingsContent
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneViewModel
 import de.flkaiser.paanalyzer.tools.spl.SplScreen
 import de.flkaiser.paanalyzer.tools.spl.SplSettingsContent
 import de.flkaiser.paanalyzer.tools.spl.SplViewModel
@@ -42,11 +45,12 @@ internal val TOOL_PAGES = mapOf(
     Page.ALIGN to "Sub/top alignment",
     Page.FEEDBACK to "Feedback finder",
     Page.MAX_LEVEL to "Max level test",
+    Page.MULTITONE to "Multitone distortion",
     Page.TRANSFER to "Transfer function",
 )
 
 /** Tools that play a test signal; the others only listen. */
-private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.MAX_LEVEL)
+private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.MAX_LEVEL, Page.MULTITONE)
 
 /**
  * Shows one of the [TOOL_PAGES], or its settings when [showSettings] is set.
@@ -113,6 +117,12 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
             if (showSettings) MaxLevelSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else MaxLevelScreen(s, vm, devices)
+        }
+        Page.MULTITONE -> {
+            val vm: MultitoneViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices, database = state.database)
         }
         Page.TRANSFER -> {
             val vm: TransferViewModel = viewModel()

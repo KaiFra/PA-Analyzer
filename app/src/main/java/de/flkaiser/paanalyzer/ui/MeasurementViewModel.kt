@@ -80,7 +80,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Screens of the app. [HOME] is the welcome page with the tool tiles; back goes there from every tool. */
-enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS, SPL, ALIGN, FEEDBACK, MAX_LEVEL, TRANSFER, ROOM, WIKI, DATABASE, RECORD, COMPARE }
+enum class Page { HOME, MEASURE, RESULTS, EQ, LIVE, SETTINGS, SWEEP_SETTINGS, SPL, ALIGN, FEEDBACK, MAX_LEVEL, MULTITONE, TRANSFER, ROOM, WIKI, DATABASE, RECORD, COMPARE }
 
 sealed interface Phase {
     data object Idle : Phase

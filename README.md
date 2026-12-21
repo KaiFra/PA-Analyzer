@@ -14,7 +14,7 @@ Android app that turns a phone into a measurement tool for PA systems and live s
 
 - **Frequency response** with THD, harmonics and rub & buzz, from an exponential sweep
 - **EQ suggestions** for your mixer, sent straight to an X32 or X Air, and a PDF report
-- **Sub/top alignment**, **max level test** and **feedback finder**
+- **Sub/top alignment**, **max level test**, **multitone distortion** and **feedback finder**
 - **Room map**: level, reverberation time, clarity and room modes as heatmaps
 
 **Live**

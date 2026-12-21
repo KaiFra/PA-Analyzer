@@ -81,6 +81,7 @@ internal fun helpTopic(page: Page, liveMode: LiveMode): WikiTopic? = when (page)
     Page.ALIGN -> WikiTopic.TIME_ALIGNMENT
     Page.FEEDBACK -> WikiTopic.FEEDBACK
     Page.MAX_LEVEL -> WikiTopic.MAX_LEVEL
+    Page.MULTITONE -> WikiTopic.MULTITONE
     Page.TRANSFER -> WikiTopic.TRANSFER_FUNCTION
     Page.ROOM -> WikiTopic.ROOM_MAP
     Page.DATABASE, Page.RECORD, Page.COMPARE -> WikiTopic.DATABASE
@@ -219,7 +220,7 @@ fun AppScaffold(
         }
         Page.SETTINGS -> Chrome("Settings")
         Page.SWEEP_SETTINGS -> Chrome("Frequency response settings", help = help)
-        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> {
+        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.MULTITONE, Page.TRANSFER -> {
             val title = TOOL_PAGES.getValue(page)
             if (toolSettingsOpen) {
                 Chrome("$title settings", help = help)
@@ -248,7 +249,7 @@ fun AppScaffold(
                     Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
                     Page.SETTINGS -> SettingsScreen(state, viewModel)
                     Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
-                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
+                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.MULTITONE, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
                     Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
                     Page.DATABASE -> DatabaseScreen(database.state, database.actions, viewModel)
                     Page.RECORD -> RecordScreen(database.state, database.actions, viewModel, database.openInTool)
