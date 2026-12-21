@@ -32,7 +32,7 @@ Android app for measuring a PA system with your phone: it plays an exponential s
 </p>
 <p>
   <img src="docs/screenshots/tool-align.png" width="200" alt="Sub/top alignment">
-  <img src="docs/screenshots/tool-maxlevel.png" width="200" alt="Max level test">
+  <img src="docs/screenshots/tool-stepped.png" width="200" alt="Stepped measurement">
   <img src="docs/screenshots/tool-feedback.png" width="200" alt="Feedback finder">
   <img src="docs/screenshots/tool-spl.png" width="200" alt="Sound level meter">
   <img src="docs/screenshots/tool-transfer.png" width="200" alt="Live transfer function">

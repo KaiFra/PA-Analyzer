@@ -6,7 +6,7 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 
 ### Added
 - **Sub/top alignment**: one sweep on each stereo channel, suggested delay and polarity around the crossover, chart of the sum before and after.
-- **Max level test**: sweeps at rising levels, stops at compression or distortion.
+- **Stepped measurement** (the max level test, extended): a sweep stepped in level from a start to a stop level, or repeated at one level with pauses (thermal compression). Stops by itself before the next louder step once a limit is reached: compression, THD (average or worst frequency), output level in dB SPL, or a clipping microphone; Stop ends it at any time. Finer steps near a limit. Shows where each limit was reached, the response and THD of every step in one chart, and a table per step.
 - **Feedback finder**: detects ringing frequencies and suggests notch filters.
 - **Sound level meter** with A/C weighting, Fast/Slow, LAeq, LCpeak, 30-minute blocks and CSV log after DIN 15905-5, with level calibration.
 - **Live transfer function**: phone audio against microphone with automatic delay, magnitude, phase and coherence.

@@ -13,19 +13,25 @@ import de.flkaiser.paanalyzer.dsp.LiveSettings
 import de.flkaiser.paanalyzer.dsp.LiveSpectrum
 import de.flkaiser.paanalyzer.dsp.LiveSpectrumAnalyzer
 import de.flkaiser.paanalyzer.dsp.LogGrid
-import de.flkaiser.paanalyzer.dsp.MaxLevelAnalyzer
-import de.flkaiser.paanalyzer.dsp.MaxLevelSettings
 import de.flkaiser.paanalyzer.dsp.MeasurementAnalyzer
 import de.flkaiser.paanalyzer.dsp.OctaveBands
 import de.flkaiser.paanalyzer.dsp.PlaybackPlan
+import de.flkaiser.paanalyzer.dsp.StepKind
+import de.flkaiser.paanalyzer.dsp.StepPlan
+import de.flkaiser.paanalyzer.dsp.StepSeries
+import de.flkaiser.paanalyzer.dsp.StepSweep
 import de.flkaiser.paanalyzer.dsp.SweepSettings
+import de.flkaiser.paanalyzer.dsp.SweepSteps
+import de.flkaiser.paanalyzer.dsp.formatX
 import de.flkaiser.paanalyzer.dsp.TimeAlignmentAnalyzer
 import de.flkaiser.paanalyzer.dsp.TransferEstimate
 import de.flkaiser.paanalyzer.dsp.TwoSweepPlan
 import de.flkaiser.paanalyzer.tools.align.AlignSettings
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackUiState
-import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelUiState
 import de.flkaiser.paanalyzer.tools.spl.SplUiState
+import de.flkaiser.paanalyzer.tools.steps.StepCurves
+import de.flkaiser.paanalyzer.tools.steps.SteppedSettings
+import de.flkaiser.paanalyzer.tools.steps.SteppedUiState
 import de.flkaiser.paanalyzer.tools.transfer.TransferUiState
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -147,25 +153,33 @@ object DemoTools {
         FeedbackUiState(running = true, frequencies = s.frequencies, levelDb = s.levelDb, candidates = finder.candidates, found = finder.found, latest = finder.found.maxByOrNull { it.lastSec })
     }
 
-    // ---- Maximum level ----
+    // ---- Stepped measurement ----
 
-    val maxLevel: MaxLevelUiState by lazy {
-        val settings = MaxLevelSettings(startDbfs = -24.0, stopDbfs = 0.0, stepDb = 3.0, sweepSec = 1.0)
-        val analyzer = MaxLevelAnalyzer(settings)
-        for (level in settings.steps) {
-            val sweep = settings.sweepFor(level, SweepSettings(preSilenceSec = 0.2, postSilenceSec = 0.5))
+    val stepped: SteppedUiState by lazy {
+        val settings = SteppedSettings(plan = StepPlan(startDbfs = -24.0, stopDbfs = 0.0, stepDb = 3.0), sweep = StepSweep(sweepSec = 1.0))
+        val series = StepSeries(settings.plan, StepKind.SWEEP)
+        val curves = ArrayList<StepCurves>()
+        while (true) {
+            val level = series.nextLevel() ?: break
+            val sweep = settings.sweep.sweepFor(level, SweepSettings(preSilenceSec = 0.2, postSilenceSec = 0.5))
             val plan = PlaybackPlan(sweep)
             val played = plan.render()
             val latency = 4_800
-            // A speaker that limits softly: tanh with a little bass compression.
+            // A speaker that limits softly: tanh, and a little less bass the louder it plays.
+            val bass = 1.0 - 0.6 * (level + 24.0) / 24.0
+            var low = 0.0
             val rec = FloatArray(plan.recordSamples) { i ->
                 val j = i - latency
-                if (j in played.indices) (0.6 * tanh(2.2 * played[j]) / 2.2).toFloat() else 0f
+                if (j !in played.indices) return@FloatArray 0f
+                val x = played[j].toDouble()
+                low += 0.002 * (x - low)
+                (0.6 * tanh(2.2 * (x - (1 - bass) * 0.5 * low)) / 2.2).toFloat()
             }
-            val step = analyzer.add(MeasurementAnalyzer(sweep).analyze(rec))
-            if (analyzer.shouldStop(step)) break
+            val result = MeasurementAnalyzer(sweep).analyze(rec)
+            val point = series.add(SweepSteps.observe(result, timeSec = 0.0, splOffsetDb = 120.0))
+            curves += StepCurves(point.number, formatX(point.x, settings.plan.parameter), result.frequencies, result.fundamentalDb, result.thdDb)
         }
-        MaxLevelUiState(settings = settings, steps = analyzer.results, result = analyzer.result(), stoppedEarly = analyzer.results.size < settings.steps.size)
+        SteppedUiState(settings = settings, summary = series.summary(), curves = curves, splCalibrated = true)
     }
 
     // ---- Transfer function ----

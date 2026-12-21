@@ -57,14 +57,21 @@ decay (a struck note decays, feedback stays or grows) counts as ringing. Each fr
 notch suggestion (peak filter, Q 10, −6 dB) that gets 3 dB deeper each time the frequency rings
 again, down to −12 dB. Short blips, decaying notes, glides and broad bumps are ignored.
 
-## Maximum level test (`MaxLevelSettings`, `MaxLevelAnalyzer`)
+## Stepped measurement and maximum level (`StepPlan`, `StepSeries`, `SweepSteps`)
 
-Sweeps at rising levels (e.g. −30 to 0 dBFS in 3 dB steps). For each step the response is
-compared with the first (quietest) one: the median level lost against a linear rise is the
-compression, overall and below 200 Hz / 200 Hz-2 kHz / above 2 kHz. THD comes from the
-synchronized sweep's harmonic analysis. Compression of 1 dB or THD of 3 % mark where the system
-starts to limit; the sequence stops early at 3 dB or 10 % (or when the microphone clips) to
-spare the speakers.
+A measurement is repeated while one parameter changes: the level rises (e.g. -30 to 0 dBFS in
+3 dB steps), or the same level is repeated with pauses (thermal compression). Each step is
+handed to `StepSeries` as a `StepObservation`: the response relative to the drive and the
+metrics the measurement computes itself. Compression is the median level lost against the
+first step, overall and below 200 Hz / 200 Hz-2 kHz / above 2 kHz. For sweeps, THD is the
+energy average over the swept range (and the worst single frequency); the output level is
+drive + mean response 200 Hz-2 kHz + the sound level meter's calibration (SPL of a full-scale
+sine). After every step the enabled limits (compression, THD, THD worst, multitone distortion,
+output level) are checked; once one is reached, or the microphone clips, `nextLevel()` returns
+null and no louder step is played. Values within twice their noise-only reading don't count.
+With fine steps the step halves (down to 0.5 dB) once a value passes half its limit or the next
+step would pass the output target. The summary gives the last clean step and, per limit, where
+it was crossed, interpolated linearly between the steps around it.
 
 ## Live transfer function (`DelayFinder`, `LiveTransferFunction`)
 

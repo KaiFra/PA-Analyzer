@@ -26,12 +26,12 @@ import de.flkaiser.paanalyzer.tools.align.AlignViewModel
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackScreen
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackSettingsContent
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackViewModel
-import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelScreen
-import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelSettingsContent
-import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelViewModel
 import de.flkaiser.paanalyzer.tools.spl.SplScreen
 import de.flkaiser.paanalyzer.tools.spl.SplSettingsContent
 import de.flkaiser.paanalyzer.tools.spl.SplViewModel
+import de.flkaiser.paanalyzer.tools.steps.SteppedScreen
+import de.flkaiser.paanalyzer.tools.steps.SteppedSettingsContent
+import de.flkaiser.paanalyzer.tools.steps.SteppedViewModel
 import de.flkaiser.paanalyzer.tools.transfer.TransferScreen
 import de.flkaiser.paanalyzer.tools.transfer.TransferSettingsContent
 import de.flkaiser.paanalyzer.tools.transfer.TransferViewModel
@@ -41,12 +41,12 @@ internal val TOOL_PAGES = mapOf(
     Page.SPL to "Sound level meter",
     Page.ALIGN to "Sub/top alignment",
     Page.FEEDBACK to "Feedback finder",
-    Page.MAX_LEVEL to "Max level test",
+    Page.STEPPED to "Stepped measurement",
     Page.TRANSFER to "Transfer function",
 )
 
 /** Tools that play a test signal; the others only listen. */
-private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.MAX_LEVEL)
+private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.STEPPED)
 
 /**
  * Shows one of the [TOOL_PAGES], or its settings when [showSettings] is set.
@@ -108,11 +108,11 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 FeedbackScreen(s, vm)
             }
         }
-        Page.MAX_LEVEL -> {
-            val vm: MaxLevelViewModel = viewModel()
+        Page.STEPPED -> {
+            val vm: SteppedViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) MaxLevelSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else MaxLevelScreen(s, vm, devices)
+            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else SteppedScreen(s, vm, devices)
         }
         Page.TRANSFER -> {
             val vm: TransferViewModel = viewModel()

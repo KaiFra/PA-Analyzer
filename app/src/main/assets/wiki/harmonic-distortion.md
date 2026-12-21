@@ -62,5 +62,5 @@ Excursion rises by 12 dB per octave towards low frequencies at constant sound pr
 ## See also
 
 - [Rub and buzz](rub-and-buzz.md)
-- [Maximum level test](max-level.md)
+- [Stepped measurement and maximum level](stepped.md)
 - [Exponential sine sweep](sweep.md)
