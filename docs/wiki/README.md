@@ -17,7 +17,7 @@ How to use the app, tool by tool. What a result means and how it is computed is 
 
 - [In-app wiki articles](../../app/src/main/assets/wiki/index.md) - every result with the maths and physics behind it
 - [How the tools measure](../ALGORITHMS.md) - methods of the tuning tools and the sound level meter
-- [Colours](../COLORS.md) - every curve colour in light and dark
+- [Colours](../COLORS.md) - the app colours and every curve colour in light and dark
 - [Database format](../DATABASE.md) - the record model, the SQLite file and how to add a measurement type
 - [Development](development.md) - building, tests, CI, release signing
 - [Roadmap](../ROADMAP.md) and [changelog](../../CHANGELOG.md)

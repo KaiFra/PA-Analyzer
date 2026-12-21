@@ -127,7 +127,12 @@ fun SplScreen(state: SplUiState, actions: SplActions, modifier: Modifier = Modif
 
 @Composable
 private fun StatusLine(state: SplUiState) {
-    val color = statusColor(state.status)
+    val status = when (state.status) {
+        LevelStatus.OK -> Status.GOOD
+        LevelStatus.WARNING -> Status.WARNING
+        LevelStatus.EXCEEDED -> Status.CRITICAL
+    }
+    val palette = ChartTheme.palette
     val text = when (state.status) {
         LevelStatus.OK -> "Below the DIN 15905-5 limits (99 dB(A) over 30 min, 135 dB(C) peak)"
         LevelStatus.WARNING -> "Close to the DIN 15905-5 limits"
@@ -136,11 +141,11 @@ private fun StatusLine(state: SplUiState) {
     val logged = state.loggedSeconds
     val duration = if (logged >= 60) "%d:%02d h logged".format(logged / 3600, logged / 60 % 60) else "$logged s logged"
     Row(
-        Modifier.fillMaxWidth().background(color.copy(alpha = 0.15f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().background(palette.statusContainer(status), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Text(duration, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = palette.onStatusContainer(status), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(duration, style = MaterialTheme.typography.labelSmall, color = palette.onStatusContainer(status))
     }
 }
 
@@ -153,7 +158,8 @@ fun TrendChart(history: List<Float>, modifier: Modifier = Modifier) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val labels = rememberTextMeasurer()
-    Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(8.dp)) {
+    // On the page background like every other chart.
+    Canvas(modifier.padding(vertical = 8.dp)) {
         val lo = 40f
         val hi = 120f
         fun y(v: Float) = size.height * (1 - (v.coerceIn(lo, hi) - lo) / (hi - lo))

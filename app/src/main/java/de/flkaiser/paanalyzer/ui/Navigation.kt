@@ -131,8 +131,6 @@ private fun ContinueCard(name: String, onClick: () -> Unit) {
 
 @Composable
 private fun ToolGroupSection(group: ToolGroup, tiles: List<ToolTile>, viewModel: AppActions) {
-    val accent = if (group == ToolGroup.TUNE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
-    val onAccent = if (group == ToolGroup.TUNE) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiary
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(group.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -140,27 +138,29 @@ private fun ToolGroupSection(group: ToolGroup, tiles: List<ToolTile>, viewModel:
         }
         for (row in tiles.chunked(2)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (tile in row) ToolTileCard(tile, accent, onAccent, Modifier.weight(1f)) { tile.open(viewModel) }
+                for (tile in row) ToolTileCard(tile, Modifier.weight(1f)) { tile.open(viewModel) }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
+/** A tool's tile. Every tile has the same colours (the app's one accent); the groups are told apart by their headings. */
 @Composable
-private fun ToolTileCard(tile: ToolTile, accent: Color, onAccent: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun ToolTileCard(tile: ToolTile, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = colors.surfaceContainerHighest,
         modifier = modifier.heightIn(min = 56.dp),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent),
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(tile.icon, contentDescription = null, tint = onAccent, modifier = Modifier.size(20.dp))
+                Icon(tile.icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(20.dp))
             }
             Text(tile.label, style = MaterialTheme.typography.titleSmall, maxLines = 2)
         }

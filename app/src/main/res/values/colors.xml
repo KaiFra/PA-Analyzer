@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FF1B2A41</color>
+    <!-- Same as AppColors.Light.surface (Theme.kt). -->
+    <color name="app_background">#FFF9F9FF</color>
 </resources>
