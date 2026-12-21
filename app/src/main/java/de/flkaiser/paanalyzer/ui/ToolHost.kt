@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,9 @@ import de.flkaiser.paanalyzer.tools.align.AlignViewModel
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackScreen
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackSettingsContent
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackViewModel
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneScreen
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneSettingsContent
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneViewModel
 import de.flkaiser.paanalyzer.tools.spl.SplScreen
 import de.flkaiser.paanalyzer.tools.spl.SplSettingsContent
 import de.flkaiser.paanalyzer.tools.spl.SplViewModel
@@ -42,11 +46,12 @@ internal val TOOL_PAGES = mapOf(
     Page.ALIGN to "Sub/top alignment",
     Page.FEEDBACK to "Feedback finder",
     Page.STEPPED to "Stepped measurement",
+    Page.MULTITONE to "Multitone distortion",
     Page.TRANSFER to "Transfer function",
 )
 
 /** Tools that play a test signal; the others only listen. */
-private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.STEPPED)
+private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.STEPPED, Page.MULTITONE)
 
 /**
  * Shows one of the [TOOL_PAGES], or its settings when [showSettings] is set.
@@ -111,8 +116,16 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
         Page.STEPPED -> {
             val vm: SteppedViewModel = viewModel()
             SideEffect { vm.audio = devices }
+            // The multitone's signal is set in the multitone tool.
+            LaunchedEffect(showSettings) { vm.refreshMultitone() }
             val s by vm.state.collectAsStateWithLifecycle()
             if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else SteppedScreen(s, vm, devices)
+        }
+        Page.MULTITONE -> {
+            val vm: MultitoneViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices)
         }
         Page.TRANSFER -> {
             val vm: TransferViewModel = viewModel()

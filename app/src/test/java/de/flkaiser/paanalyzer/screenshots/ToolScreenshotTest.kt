@@ -23,6 +23,11 @@ import de.flkaiser.paanalyzer.tools.bands.BandBars
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackActions
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackScreen
 import de.flkaiser.paanalyzer.tools.mixer.MixerSendDialog
+import de.flkaiser.paanalyzer.dsp.MultitoneSettings
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneActions
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneScreen
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneSettingsContent
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneView
 import de.flkaiser.paanalyzer.tools.report.MeasurementReport
 import de.flkaiser.paanalyzer.tools.spl.SplActions
 import de.flkaiser.paanalyzer.tools.spl.SplScreen
@@ -92,6 +97,14 @@ class ToolScreenshotTest {
         override fun updateSettings(settings: SteppedSettings) {}
     }
 
+    private object NoMultitone : MultitoneActions {
+        override fun start() {}
+        override fun cancel() {}
+        override fun updateSettings(settings: MultitoneSettings) {}
+        override fun selectView(view: MultitoneView) {}
+        override fun export(): Pair<String, String>? = null
+    }
+
     private object NoTransfer : TransferActions {
         override fun setVisible(visible: Boolean) {}
         override fun updateSettings(settings: TransferSettings) {}
@@ -116,6 +129,15 @@ class ToolScreenshotTest {
 
     @Test
     fun steppedSettings() = capture("tool-stepped-settings") { SteppedSettingsContent(DemoTools.stepped.settings, {}) }
+
+    @Test
+    fun multitone() {
+        capture("tool-multitone") { MultitoneScreen(DemoTools.multitone(), NoMultitone) }
+        capture("tool-multitone-spectrum") { MultitoneScreen(DemoTools.multitone(MultitoneView.SPECTRUM), NoMultitone) }
+    }
+
+    @Test
+    fun multitoneSettings() = capture("tool-multitone-settings") { MultitoneSettingsContent(MultitoneSettings(), {}) }
 
     @Test
     fun transfer() {

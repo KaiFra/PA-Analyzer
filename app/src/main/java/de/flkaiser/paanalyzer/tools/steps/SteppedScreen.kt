@@ -148,15 +148,18 @@ private fun intro(s: SteppedSettings): String {
     val p = s.plan
     val what = when (s.kind) {
         StepKind.SWEEP -> "sweeps (%s to %s)".format(formatHz(s.sweep.startHz), formatHz(s.sweep.endHz))
-        StepKind.MULTITONE -> "multitones"
+        StepKind.MULTITONE -> "multitones (%s to %s, crest factor %.0f dB)".format(formatHz(s.multitone.startHz), formatHz(s.multitone.endHz), s.multitone.crestFactorDb)
     }
     val limits = p.activeLimits(s.kind).joinToString(" or ") { "${it.metric.label} ${it.metric.format(it.threshold)}" }
     fun n(v: Double) = "%.0f".format(v)
     return when (p.parameter) {
-        StepParameter.LEVEL -> "Plays $what from ${n(p.startDbfs)} to ${n(p.stopDbfs)} dBFS in ${n(p.stepDb)} dB steps and stops before the next step once $limits is reached."
-        StepParameter.REPEAT -> "Plays $what at ${n(p.repeatLevelDbfs)} dBFS ${p.repeats} times, ${n(p.pauseSec)} s apart, and stops once $limits is reached."
+        StepParameter.LEVEL -> "Plays $what from ${n(p.startDbfs)} to ${n(p.stopDbfs)} dBFS${rms(s)} in ${n(p.stepDb)} dB steps and stops before the next step once $limits is reached."
+        StepParameter.REPEAT -> "Plays $what at ${n(p.repeatLevelDbfs)} dBFS${rms(s)} ${p.repeats} times, ${n(p.pauseSec)} s apart, and stops once $limits is reached."
     }
 }
+
+/** A multitone's level is its RMS level. */
+private fun rms(s: SteppedSettings) = if (s.kind == StepKind.MULTITONE) " (RMS)" else ""
 
 @Composable
 private fun Readouts(summary: StepSummary, state: SteppedUiState, s: SteppedSettings) {
@@ -358,15 +361,16 @@ fun SteppedSettingsContent(settings: SteppedSettings, onChange: (SteppedSettings
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (SteppedViewModel.KINDS.size > 1) {
             SettingsHeading("Measurement")
-            ChoiceChips(null, SteppedViewModel.KINDS, settings.kind, { it.label }) { change(settings.copy(kind = it)) }
+            ChoiceChips(null, SteppedViewModel.KINDS, settings.kind, { it.label }) { change(settings.copy(kind = it).clamped()) }
         }
         SettingsHeading("Stepping", help = WikiTopic.STEPPED)
         ChoiceChips(null, StepParameter.entries, plan.parameter, { it.label }) { changePlan(plan.copy(parameter = it)) }
         val maxLevel = settings.maxLevelDbfs
+        val unit = "dBFS" + rms(settings)
         when (plan.parameter) {
             StepParameter.LEVEL -> {
-                LabeledSlider("Start", plan.startDbfs, -50.0..(maxLevel - 6), { "%.0f dBFS".format(it) }, { changePlan(plan.copy(startDbfs = it)) }, step = 1.0)
-                LabeledSlider("Stop", plan.stopDbfs, (maxLevel - 30)..maxLevel, { "%.0f dBFS".format(it) }, { changePlan(plan.copy(stopDbfs = it)) }, step = 1.0)
+                LabeledSlider("Start", plan.startDbfs, -50.0..(maxLevel - 6), { "%.0f $unit".format(it) }, { changePlan(plan.copy(startDbfs = it)) }, step = 1.0)
+                LabeledSlider("Stop", plan.stopDbfs, (maxLevel - 30)..maxLevel, { "%.0f $unit".format(it) }, { changePlan(plan.copy(stopDbfs = it)) }, step = 1.0)
                 LabeledSlider(
                     "Step", plan.stepDb, 1.0..6.0, { "%.0f dB".format(it) }, { changePlan(plan.copy(stepDb = it)) }, step = 1.0,
                     description = "${plan.plannedLevels.size} steps (at most ${StepPlan.MAX_PLANNED_STEPS}).",
@@ -376,7 +380,7 @@ fun SteppedSettingsContent(settings: SteppedSettings, onChange: (SteppedSettings
                 }
             }
             StepParameter.REPEAT -> {
-                LabeledSlider("Level", plan.repeatLevelDbfs, -40.0..maxLevel, { "%.0f dBFS".format(it) }, { changePlan(plan.copy(repeatLevelDbfs = it)) }, step = 1.0)
+                LabeledSlider("Level", plan.repeatLevelDbfs, -40.0..maxLevel, { "%.0f $unit".format(it) }, { changePlan(plan.copy(repeatLevelDbfs = it)) }, step = 1.0)
                 LabeledSlider("Runs", plan.repeats.toDouble(), 2.0..30.0, { "%.0f".format(it) }, { changePlan(plan.copy(repeats = it.toInt())) }, step = 1.0)
                 LabeledSlider(
                     "Pause between runs", plan.pauseSec, 0.0..120.0, { "%.0f s".format(it) }, { changePlan(plan.copy(pauseSec = it)) }, step = 5.0,
@@ -399,6 +403,16 @@ fun SteppedSettingsContent(settings: SteppedSettings, onChange: (SteppedSettings
             LabeledSlider("From", sweep.startHz, StepSweep.START_HZ_RANGE, { "%.0f Hz".format(it) }, { changeSweep(sweep.copy(startHz = it)) }, step = 10.0)
             LabeledSlider("To", sweep.endHz, StepSweep.END_HZ_RANGE, { formatHz(it) }, { changeSweep(sweep.copy(endHz = it)) }, step = 1_000.0)
             LabeledSlider("Length", sweep.sweepSec, StepSweep.SWEEP_SEC_RANGE, { "%.0f s".format(it) }, { changeSweep(sweep.copy(sweepSec = it)) }, step = 1.0)
+        }
+        if (settings.kind == StepKind.MULTITONE) {
+            val m = settings.multitone
+            SettingsHeading("Multitone", help = WikiTopic.MULTITONE)
+            Text(
+                "%s to %s, %d tones per octave, crest factor %.0f dB, period %.1f s, %d averages. Set in the multitone tool; the stepping only changes the level, up to %.0f dBFS (RMS) so the peaks stay below full scale."
+                    .format(formatHz(m.startHz), formatHz(m.endHz), m.tonesPerOctave, m.crestFactorDb, m.periodSec, m.averages, settings.maxLevelDbfs),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -58,6 +58,7 @@ val TOOLS = listOf(
     ToolTile("Frequency response", Icons.Filled.PlayArrow, ToolGroup.TUNE) { it.selectPage(Page.MEASURE) },
     ToolTile("Sub/top alignment", Icons.Filled.Build, ToolGroup.TUNE) { it.selectPage(Page.ALIGN) },
     ToolTile("Stepped measurement", Icons.Filled.KeyboardArrowUp, ToolGroup.TUNE) { it.selectPage(Page.STEPPED) },
+    ToolTile("Multitone distortion", MultitoneIcon, ToolGroup.TUNE) { it.selectPage(Page.MULTITONE) },
     ToolTile("Feedback finder", Icons.Filled.Warning, ToolGroup.TUNE) { it.selectPage(Page.FEEDBACK) },
     ToolTile("Room map", RoomIcon, ToolGroup.TUNE) { it.selectPage(Page.ROOM) },
     ToolTile("Spectrum", LiveIcon, ToolGroup.LIVE) {

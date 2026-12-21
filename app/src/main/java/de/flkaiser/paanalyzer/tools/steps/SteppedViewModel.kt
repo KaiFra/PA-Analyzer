@@ -11,6 +11,9 @@ import de.flkaiser.paanalyzer.dsp.LevelCalibration
 import de.flkaiser.paanalyzer.dsp.MeasurementAnalyzer
 import de.flkaiser.paanalyzer.dsp.MeasurementResult
 import de.flkaiser.paanalyzer.dsp.MicCalibration
+import de.flkaiser.paanalyzer.dsp.MultitoneResult
+import de.flkaiser.paanalyzer.dsp.MultitoneSettings
+import de.flkaiser.paanalyzer.dsp.MultitoneSteps
 import de.flkaiser.paanalyzer.dsp.PlaybackPlan
 import de.flkaiser.paanalyzer.dsp.StepKind
 import de.flkaiser.paanalyzer.dsp.StepLimit
@@ -26,6 +29,8 @@ import de.flkaiser.paanalyzer.dsp.formatX
 import de.flkaiser.paanalyzer.settings.LastSweep
 import de.flkaiser.paanalyzer.settings.LastSweepStore
 import de.flkaiser.paanalyzer.tools.ToolPrefs
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneRunner
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,16 +43,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
-/** What to step and how: the measurement, the plan (parameter, range, limits) and the measurement's signal. */
+/**
+ * What to step and how: the measurement, the plan (parameter, range, limits) and the measurement's
+ * signal. The multitone's signal (range, tones, crest factor, period, averages) is the one set in
+ * the multitone tool; only its level is stepped.
+ */
 data class SteppedSettings(
     val kind: StepKind = StepKind.SWEEP,
     val plan: StepPlan = StepPlan(),
     val sweep: StepSweep = StepSweep(),
+    val multitone: MultitoneSettings = MultitoneSettings(),
 ) {
-    /** Loudest level the measurement can play (a multitone's peaks lie above its RMS level). */
-    val maxLevelDbfs: Double get() = 0.0
+    /** Loudest level the measurement can play: a multitone's level is its RMS, its peaks lie a crest factor higher. */
+    val maxLevelDbfs: Double get() = if (kind == StepKind.MULTITONE) -multitone.crestFactorDb else 0.0
 
     fun validate(): List<String> = plan.validate(kind, maxLevelDbfs) + if (kind == StepKind.SWEEP) sweep.validate() else emptyList()
+
+    /** The same settings with the levels moved into what [kind] can play (after switching the measurement). */
+    fun clamped(): SteppedSettings {
+        val max = maxLevelDbfs
+        val stop = minOf(plan.stopDbfs, max)
+        val start = minOf(plan.startDbfs, stop - plan.stepDb).coerceAtLeast(SweepSettings.MIN_LEVEL_DBFS)
+        return copy(plan = plan.copy(startDbfs = start, stopDbfs = stop, repeatLevelDbfs = minOf(plan.repeatLevelDbfs, max)))
+    }
 }
 
 /** The curves of one step, as the charts draw them. */
@@ -58,7 +76,7 @@ class StepCurves(
     val frequencies: DoubleArray,
     /** Response relative to the drive, dB. */
     val responseDb: DoubleArray,
-    /** Distortion relative to the response (THD of the sweep), dB. */
+    /** Distortion relative to the response (THD of the sweep, distortion between the tones of a multitone), dB. */
     val distortionDb: DoubleArray,
 )
 
@@ -102,9 +120,33 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
     /** Output, channel, input and sample rate from the global settings. */
     var audio = AudioSetup()
 
-    /** Full results of the last series' steps (sweeps), kept for saving. */
+    private val multitoneRunner = MultitoneRunner(engine)
+
+    /** Full results of the last series' steps, kept for saving: sweeps or multitones. */
     var sweepResults: List<MeasurementResult> = emptyList()
         private set
+    var multitoneResults: List<MultitoneResult> = emptyList()
+        private set
+
+    /** The multitone tool's signal settings (its own keys in the shared tool preferences). */
+    private fun multitoneSettings(): MultitoneSettings {
+        val d = MultitoneSettings()
+        return d.copy(
+            startHz = prefs.double("mt.start", d.startHz),
+            endHz = prefs.double("mt.end", d.endHz),
+            tonesPerOctave = prefs.int("mt.tones", d.tonesPerOctave),
+            crestFactorDb = prefs.double("mt.crest", d.crestFactorDb),
+            periodSec = prefs.double("mt.period", d.periodSec),
+            averages = prefs.int("mt.averages", d.averages),
+        ).takeIf { it.validate().isEmpty() } ?: d
+    }
+
+    /** Takes over changes made in the multitone tool; called when the tool or its settings open. */
+    fun refreshMultitone() {
+        val m = multitoneSettings()
+        if (m == _state.value.settings.multitone) return
+        _state.update { it.copy(settings = it.settings.copy(multitone = m).clamped()) }
+    }
 
     private fun load(): SteppedSettings {
         val d = SteppedSettings()
@@ -129,8 +171,8 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             sweepSec = legacy("steps.sweep", "max.sweep", d.sweep.sweepSec),
         )
         val kind = StepKind.entries.firstOrNull { it.name == prefs.string("steps.kind", "") && it in KINDS } ?: d.kind
-        val loaded = SteppedSettings(kind, plan, sweep)
-        return if (loaded.validate().isEmpty()) loaded else d
+        val loaded = SteppedSettings(kind, plan, sweep, multitoneSettings()).clamped()
+        return if (loaded.validate().isEmpty()) loaded else d.copy(multitone = loaded.multitone)
     }
 
     override fun updateSettings(settings: SteppedSettings) {
@@ -159,6 +201,7 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
 
     override fun start() {
         if (job?.isActive == true) return
+        refreshMultitone()
         val settings = _state.value.settings
         settings.validate().firstOrNull()?.let { e -> _state.update { it.copy(error = e) }; return }
         val audio = audio
@@ -166,12 +209,14 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         val calibration = calibrationStore.load()
         if (settings.kind == StepKind.SWEEP) lastSweep.record(LastSweep.of(TOOL, settings.sweep.sweepFor(settings.plan.plannedLevels.last())))
         sweepResults = emptyList()
+        multitoneResults = emptyList()
         job = viewModelScope.launch {
             _state.update {
                 it.copy(running = true, summary = null, curves = emptyList(), stoppedByHand = false, error = null, splCalibrated = prefs.bool("spl.calibrated", false))
             }
             val series = StepSeries(settings.plan, settings.kind)
-            val results = ArrayList<MeasurementResult>()
+            val sweeps = ArrayList<MeasurementResult>()
+            val multitones = ArrayList<MultitoneResult>()
             val started = SystemClock.elapsedRealtime()
             try {
                 while (true) {
@@ -180,17 +225,24 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
                     if (series.points.isNotEmpty() && settings.plan.parameter == StepParameter.REPEAT) pause(settings.plan.pauseSec)
                     _state.update { it.copy(currentLevel = level, stepProgress = 0.0, pauseLeftSec = null) }
                     val timeSec = (SystemClock.elapsedRealtime() - started) / 1000.0
-                    val (observation, curves) = when (settings.kind) {
+                    val label = formatX(if (settings.plan.parameter == StepParameter.LEVEL) level else timeSec, settings.plan.parameter)
+                    val (observation, stepCurves) = when (settings.kind) {
                         StepKind.SWEEP -> {
                             val result = measureSweep(settings.sweep, level, audio, calibration)
-                            results += result
-                            SweepSteps.observe(result, timeSec, splOffset) to result
+                            sweeps += result
+                            sweepResults = sweeps.toList()
+                            SweepSteps.observe(result, timeSec, splOffset) to
+                                StepCurves(sweeps.size, label, result.frequencies, result.fundamentalDb, result.thdDb)
                         }
-                        StepKind.MULTITONE -> error("Multitone stepping is not available yet.")
+                        StepKind.MULTITONE -> {
+                            val result = measureMultitone(settings.multitone, level, audio, calibration)
+                            multitones += result
+                            multitoneResults = multitones.toList()
+                            MultitoneSteps.observe(result, level, timeSec, splOffset) to
+                                StepCurves(multitones.size, label, result.frequencies, result.fundamentalDb, result.relativeDistortionDb)
+                        }
                     }
-                    val point = series.add(observation)
-                    sweepResults = results.toList()
-                    val stepCurves = StepCurves(point.number, formatX(point.x, settings.plan.parameter), curves.frequencies, curves.fundamentalDb, curves.thdDb)
+                    series.add(observation)
                     _state.update { it.copy(summary = series.summary(), curves = it.curves + stepCurves) }
                 }
             } catch (e: CancellationException) {
@@ -230,6 +282,16 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private suspend fun measureMultitone(multitone: MultitoneSettings, level: Double, audio: AudioSetup, calibration: MicCalibration?): MultitoneResult =
+        multitoneRunner.run(multitone.copy(levelDbfs = level), audio, calibration) { stage, p ->
+            val progress = when (stage) {
+                MultitoneStage.PREPARING -> 0.0
+                MultitoneStage.PLAYING -> 0.9 * p
+                MultitoneStage.ANALYZING -> 0.9 + 0.1 * p
+            }
+            _state.update { it.copy(stepProgress = progress) }
+        }.result
+
     override fun stop() {
         job?.cancel()
     }
@@ -238,7 +300,7 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         const val TOOL = "Stepped measurement"
 
         /** Measurements this version can step. */
-        val KINDS = listOf(StepKind.SWEEP)
+        val KINDS = listOf(StepKind.SWEEP, StepKind.MULTITONE)
     }
 }
 

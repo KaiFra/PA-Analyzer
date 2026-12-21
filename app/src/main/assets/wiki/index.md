@@ -52,6 +52,7 @@ What every result of Audio Analyzer means, how the app computes it and the physi
 - [Sub/top time alignment](time-alignment.md) - Delay and polarity at the crossover
 - [Feedback](feedback.md) - Why systems howl, and how notches help
 - [Stepped measurement](stepped.md) - Level steps up to a limit: maximum level, compression, distortion
+- [Multitone distortion](multitone.md) - Harmonics and intermodulation with many tones at once
 - [Transfer function](transfer-function.md) - Measuring with music: dual-channel FFT and coherence
 
 ## Room acoustics

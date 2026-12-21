@@ -80,6 +80,7 @@ internal fun helpTopic(page: Page, liveMode: LiveMode): WikiTopic? = when (page)
     Page.ALIGN -> WikiTopic.TIME_ALIGNMENT
     Page.FEEDBACK -> WikiTopic.FEEDBACK
     Page.STEPPED -> WikiTopic.STEPPED
+    Page.MULTITONE -> WikiTopic.MULTITONE
     Page.TRANSFER -> WikiTopic.TRANSFER_FUNCTION
     Page.ROOM -> WikiTopic.ROOM_MAP
     Page.HOME, Page.SETTINGS, Page.WIKI -> null
@@ -181,7 +182,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
         }
         Page.SETTINGS -> Chrome("Settings")
         Page.SWEEP_SETTINGS -> Chrome("Frequency response settings", help = help)
-        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.TRANSFER -> {
+        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.MULTITONE, Page.TRANSFER -> {
             val title = TOOL_PAGES.getValue(page)
             if (toolSettingsOpen) {
                 Chrome("$title settings", help = help)
@@ -207,7 +208,7 @@ fun AppScaffold(state: UiState, viewModel: AppActions, initialWikiPath: String =
                     Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
                     Page.SETTINGS -> SettingsScreen(state, viewModel)
                     Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
-                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
+                    Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.MULTITONE, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
                     Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
                     Page.WIKI -> WikiScreen(wikiPath.ifEmpty { WikiStack.CONTENTS }) { id -> wikiPath = WikiStack.push(wikiPath, id) }
                 }
