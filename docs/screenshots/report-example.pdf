@@ -7,7 +7,7 @@ endobj
 << /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
 endobj
 3 0 obj
-<< /Title (Main PA - left top) /Author (Audio Analyzer) /Producer (Audio Analyzer) >>
+<< /Title (Left speaker, 1 m) /Author (Audio Analyzer) /Producer (Audio Analyzer) >>
 endobj
 4 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
@@ -19,11 +19,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 50472 >>
+<< /Length 50471 >>
 stream
 0.08 0.40 0.75 rg
 48.00 759.89 4.00 40.00 re f
-BT 0.00 0.00 0.00 rg /F2 20.00 Tf 60.00 779.89 Td (Main PA - left top) Tj ET
+BT 0.00 0.00 0.00 rg /F2 20.00 Tf 60.00 779.89 Td (Left speaker, 1 m) Tj ET
 BT 0.45 0.45 0.45 rg /F1 10.00 Tf 60.00 761.89 Td (2026-07-14 03:33 \267 Audio Analyzer) Tj ET
 BT 0.08 0.40 0.75 rg /F2 13.00 Tf 48.00 713.89 Td (Frequency response) Tj ET
 BT 0.00 0.00 0.00 rg /F2 10.50 Tf 48.00 693.89 Td (Response \(1/12 octave\)) Tj ET
@@ -4886,14 +4886,14 @@ xref
 0000000015 00000 n 
 0000000064 00000 n 
 0000000127 00000 n 
-0000000228 00000 n 
-0000000325 00000 n 
-0000000427 00000 n 
-0000000569 00000 n 
-0000051094 00000 n 
-0000051236 00000 n 
+0000000227 00000 n 
+0000000324 00000 n 
+0000000426 00000 n 
+0000000568 00000 n 
+0000051092 00000 n 
+0000051234 00000 n 
 trailer
 << /Size 10 /Root 1 0 R /Info 3 0 R >>
 startxref
-85990
+85988
 %%EOF
