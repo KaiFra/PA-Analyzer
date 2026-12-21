@@ -16,6 +16,11 @@ import de.flkaiser.paanalyzer.dsp.LogGrid
 import de.flkaiser.paanalyzer.dsp.MaxLevelAnalyzer
 import de.flkaiser.paanalyzer.dsp.MaxLevelSettings
 import de.flkaiser.paanalyzer.dsp.MeasurementAnalyzer
+import de.flkaiser.paanalyzer.dsp.MultitoneAnalyzer
+import de.flkaiser.paanalyzer.dsp.MultitonePlayback
+import de.flkaiser.paanalyzer.dsp.MultitoneSettings
+import de.flkaiser.paanalyzer.dsp.MultitoneSignal
+import de.flkaiser.paanalyzer.dsp.SincInterpolator
 import de.flkaiser.paanalyzer.dsp.OctaveBands
 import de.flkaiser.paanalyzer.dsp.PlaybackPlan
 import de.flkaiser.paanalyzer.dsp.SweepSettings
@@ -25,6 +30,8 @@ import de.flkaiser.paanalyzer.dsp.TwoSweepPlan
 import de.flkaiser.paanalyzer.tools.align.AlignSettings
 import de.flkaiser.paanalyzer.tools.feedback.FeedbackUiState
 import de.flkaiser.paanalyzer.tools.maxlevel.MaxLevelUiState
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneUiState
+import de.flkaiser.paanalyzer.tools.multitone.MultitoneView
 import de.flkaiser.paanalyzer.tools.spl.SplUiState
 import de.flkaiser.paanalyzer.tools.transfer.TransferUiState
 import java.time.LocalDateTime
@@ -166,6 +173,37 @@ object DemoTools {
             if (analyzer.shouldStop(step)) break
         }
         MaxLevelUiState(settings = settings, steps = analyzer.results, result = analyzer.result(), stoppedEarly = analyzer.results.size < settings.steps.size)
+    }
+
+    // ---- Multitone distortion ----
+
+    /**
+     * A speaker whose force factor drops with excursion: the bass excursion modulates everything
+     * above it (intermodulation), plus a little asymmetry (even orders). Played over a Bluetooth
+     * link whose clock runs 35 ppm fast, recorded with background noise.
+     */
+    fun multitone(view: MultitoneView = MultitoneView.LEVELS): MultitoneUiState {
+        val settings = MultitoneSettings(levelDbfs = -16.0)
+        val signal = MultitoneSignal(settings)
+        val playback = MultitonePlayback(signal)
+        val played = playback.render()
+        val x = DoubleArray(played.size) { played[it].toDouble() }
+        val excursion = biquad(x, true, 90.0, 0.7).let { e -> DoubleArray(e.size) { 3.0 * e[it] } }
+        val driven = DoubleArray(x.size) { i ->
+            val e = excursion[i]
+            x[i] * (1 - 0.35 * e * e) + 0.12 * e * x[i] + 0.02 * x[i] * x[i]
+        }
+        val speaker = biquad(biquad(driven, false, 55.0, 0.8), true, 16_000.0, 0.7)
+        val output = FloatArray(speaker.size) { (0.4 * speaker[it]).toFloat() }
+        val latency = 9_000
+        val drifted = SincInterpolator.resample(output, 0.0, 1 + 35e-6, playback.recordSamples - latency)
+        val random = Random(5)
+        val recording = FloatArray(playback.recordSamples) { i ->
+            val v = if (i >= latency) drifted[i - latency] else 0.0
+            (v + 2e-5 * (random.nextDouble() - 0.5) * sqrt(12.0)).toFloat()
+        }
+        val result = MultitoneAnalyzer(signal).analyze(recording)
+        return MultitoneUiState(settings = settings, result = result, createdAtMillis = 1_784_000_000_000, view = view)
     }
 
     // ---- Transfer function ----

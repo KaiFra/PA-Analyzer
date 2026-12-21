@@ -31,7 +31,7 @@ class NavigationTest {
         assertEquals(Page.HOME, backTarget(Page.SETTINGS, settingsOpenedFrom = Page.HOME, lastMeasurePage = Page.MEASURE))
         assertEquals(Page.SWEEP_SETTINGS, backTarget(Page.SETTINGS, settingsOpenedFrom = Page.SWEEP_SETTINGS, lastMeasurePage = Page.MEASURE))
         // Opened from a tool's audio card: back to that tool.
-        for (tool in listOf(Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.TRANSFER, Page.ROOM, Page.LIVE)) {
+        for (tool in listOf(Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.MAX_LEVEL, Page.MULTITONE, Page.TRANSFER, Page.ROOM, Page.LIVE)) {
             assertEquals(tool, backTarget(Page.SETTINGS, settingsOpenedFrom = tool, lastMeasurePage = Page.MEASURE))
         }
         assertEquals(Page.HOME, backTarget(Page.SETTINGS, settingsOpenedFrom = Page.WIKI, lastMeasurePage = Page.MEASURE))

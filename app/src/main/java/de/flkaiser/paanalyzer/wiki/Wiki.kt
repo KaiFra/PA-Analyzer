@@ -51,6 +51,7 @@ enum class WikiTopic(val id: String) {
     TIME_ALIGNMENT("time-alignment"),
     FEEDBACK("feedback"),
     MAX_LEVEL("max-level"),
+    MULTITONE("multitone"),
     TRANSFER_FUNCTION("transfer-function"),
 
     // Room
