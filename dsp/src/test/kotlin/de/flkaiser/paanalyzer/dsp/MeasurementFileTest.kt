@@ -37,7 +37,7 @@ class MeasurementFileTest {
     @Test
     fun writesSpreadsheetFriendlyTables() {
         val lines = MeasurementFile.write(doc).lines()
-        assertEquals("# PA Analyzer measurement", lines.first())
+        assertEquals("# Audio Analyzer measurement", lines.first())
         assertTrue("# name=Main PA, left stack" in lines, "names are kept on one line")
         val h = lines.indexOf("frequency_hz,fundamental_db,thd_db,thd_percent,h2_db,h3_db")
         assertTrue(h >= 0, "missing distortion header")
@@ -97,8 +97,18 @@ class MeasurementFileTest {
     @Test
     fun rejectsOtherFiles() {
         assertFailsWith<MeasurementFileException> { MeasurementFile.read("a,b,c\n1,2,3\n") }
-        assertFailsWith<MeasurementFileException> { MeasurementFile.read("# PA Analyzer measurement\n# format=1\n\n") }
-        assertFailsWith<MeasurementFileException> { MeasurementFile.read("# PA Analyzer measurement\n# format=99\n") }
+        assertFailsWith<MeasurementFileException> { MeasurementFile.read("# Audio Analyzer measurement\n# format=1\n\n") }
+        assertFailsWith<MeasurementFileException> { MeasurementFile.read("# Audio Analyzer measurement\n# format=99\n") }
+    }
+
+    @Test
+    fun readsFilesWithAnEarlierTitleLine() {
+        // Measurements saved on the phone before the title line changed must still open.
+        val old = MeasurementFile.write(doc).lines().drop(1).joinToString("\n", prefix = "# PA Analyzer measurement\n")
+        assertEquals("Main PA, left stack" to doc.createdAtMillis, MeasurementFile.readHeader(old))
+        val read = MeasurementFile.read(old)
+        assertEquals("Main PA, left stack", read.name)
+        assertEquals(doc.result.frequencies.toList(), read.result.frequencies.toList())
     }
 
     @Test

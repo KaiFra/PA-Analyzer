@@ -3,19 +3,19 @@
 The room map shows how a PA covers a room: walk through the audience area, measure at several spots, and the app draws a heatmap of the level, the reverberation time and the clarity on a floor plan. It also finds the room's low-frequency modes and shows where they are loud and where they cancel.
 
 <p>
-  <img src="screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
-  <img src="screenshots/room-rt60-dark.png" width="200" alt="Room map: reverberation time with point details">
-  <img src="screenshots/room-mode.png" width="200" alt="Room map: level of a room mode">
+  <img src="../screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
+  <img src="../screenshots/room-rt60-dark.png" width="200" alt="Room map: reverberation time with point details">
+  <img src="../screenshots/room-mode.png" width="200" alt="Room map: level of a room mode">
 </p>
 <p>
-  <img src="screenshots/room-landscape-dark.png" width="600" alt="Room map in landscape: clarity C80">
+  <img src="../screenshots/room-landscape-dark.png" width="600" alt="Room map in landscape: clarity C80">
 </p>
 
 <sub>The screenshots show a simulated hall: PA at the front, a balcony over the last row (drier and quieter there), modes at 43 Hz across the width and 71 Hz along the depth.</sub>
 
 ## Measuring
 
-1. Connect the PA as for a normal measurement (Bluetooth output, see the README) and set the level with the Frequency response tool first.
+1. Connect the PA as for a normal measurement (see [Getting started](getting-started.md#first-measurement)) and set the level with the Frequency response tool first.
 2. Open the **Room map** tile on the welcome page.
 3. Choose how the app knows where you are:
    - **Camera** (default where supported): Google Play Services for AR (ARCore) follows the phone with the camera and the motion sensors. Hold the phone upright with the camera facing into the room and walk slowly. The dot and wedge (in the text colour, with a light or dark ring) show where you are and where the camera looks; the small camera image shows what the tracking sees.
