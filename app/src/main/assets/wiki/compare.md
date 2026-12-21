@@ -22,7 +22,12 @@ The median ignores single peaks and dips, so a resonance in one of them doesn't 
 
 A difference that follows the EQ you applied confirms the EQ. Differences that jump up and down over narrow ranges are usually position changes, not the system. Differences below about 1 dB are within the repeatability of a phone measurement in a room.
 
+## Comparing other measurements
+
+The database page compares measurements of every tool, also of different tools, with the same level alignment and a table of their results. See [measurement databases](database.md).
+
 ## See also
 
+- [Measurement databases](database.md)
 - [Averaging positions](position-average.md)
 - [Frequency response](frequency-response.md)

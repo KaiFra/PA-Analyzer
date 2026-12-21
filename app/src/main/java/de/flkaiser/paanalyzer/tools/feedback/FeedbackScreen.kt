@@ -1,5 +1,8 @@
 package de.flkaiser.paanalyzer.tools.feedback
 
+import de.flkaiser.paanalyzer.data.ActiveDatabase
+import de.flkaiser.paanalyzer.ui.SaveToDatabaseButton
+import de.flkaiser.paanalyzer.ui.defaultRecordName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,7 +54,7 @@ import de.flkaiser.paanalyzer.wiki.WikiTopic
  * notch filters to set on the monitor or PA EQ.
  */
 @Composable
-fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: Modifier = Modifier) {
+fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val context = LocalContext.current
     val chart = remember { ChartState(40.0..20_000.0, defaultY = -110.0..0.0) }
     Column(
@@ -94,9 +97,12 @@ fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: M
         }
         for (r in state.found) FoundRow(r, state.settings.notchQ, highlight = r.frequencyHz == state.latest?.frequencyHz) { actions.remove(r.frequencyHz) }
         if (state.found.isNotEmpty()) {
-            OutlinedButton(onClick = {
-                shareFile(context, "feedback-notches.txt", "text/plain", notchText(state.found, state.settings.notchQ).toByteArray(), "Share notch filters")
-            }) { Text("Share notch list") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    shareFile(context, "feedback-notches.txt", "text/plain", notchText(state.found, state.settings.notchQ).toByteArray(), "Share notch filters")
+                }) { Text("Share notch list") }
+                SaveToDatabaseButton(database, enabled = true, defaultName = { defaultRecordName("Feedback") }, onSave = actions::save)
+            }
         }
     }
 }

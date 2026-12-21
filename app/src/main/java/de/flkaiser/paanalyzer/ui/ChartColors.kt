@@ -1,5 +1,7 @@
 package de.flkaiser.paanalyzer.ui
 
+import de.flkaiser.paanalyzer.dsp.CurveRoleId
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -191,6 +193,50 @@ class ChartPalette(val dark: Boolean) {
 
     /** Colour of a compared measurement; [slot] 0 is the first one compared. */
     fun comparison(slot: Int): Color = COMPARISON_COLORS[slot.coerceAtLeast(0) % COMPARISON_COLORS.size].pick(dark)
+
+    /**
+     * Style of a stored curve (database record page): the colour its role has in its tool.
+     * [otherIndex] numbers the curves without a role of their own, which take the comparison colours.
+     */
+    fun recordStyle(role: CurveRoleId, key: String, otherIndex: Int): CurveStyle = when (role) {
+        CurveRoleId.MEASURED -> style(CurveRole.MEASURED)
+        CurveRoleId.DISTORTION -> style(CurveRole.THD)
+        CurveRoleId.HARMONIC -> CurveStyle(harmonic(key.removePrefix("h").toIntOrNull() ?: (2 + otherIndex)), width = 1.5f)
+        CurveRoleId.RUB_BUZZ_RMS -> style(CurveRole.RUB_BUZZ_RMS)
+        CurveRoleId.RUB_BUZZ_PEAK -> style(CurveRole.RUB_BUZZ_PEAK)
+        CurveRoleId.NOISE_FLOOR -> style(CurveRole.NOISE_FLOOR)
+        CurveRoleId.SUB -> style(CurveRole.SUB)
+        CurveRoleId.TOP -> style(CurveRole.TOP)
+        CurveRoleId.BEFORE -> style(CurveRole.BEFORE)
+        CurveRoleId.AFTER -> style(CurveRole.WITH_EQ)
+        CurveRoleId.PHASE -> style(CurveRole.MEASURED, width = 2f)
+        CurveRoleId.COHERENCE -> style(CurveRole.COHERENCE, width = 1.5f)
+        CurveRoleId.OTHER -> CurveStyle(comparison(otherIndex), width = 2f)
+    }
+
+    /**
+     * Style of curve [index] (0 = its first shown curve) of the compared measurement in [slot]:
+     * one colour per measurement, the first in the measured blue, the others in the comparison
+     * colours as on the results page; the measurement's curves solid, dashed, dotted.
+     */
+    fun compareStyle(slot: Int, index: Int): CurveStyle {
+        val color = if (slot == 0) color(CurveRole.MEASURED) else comparison(slot - 1)
+        val dash = when (index % 3) {
+            0 -> Dash.SOLID
+            1 -> Dash.DASHED
+            else -> Dash.DOTTED
+        }
+        return CurveStyle(color, dash, if (index == 0) 2.5f else 1.8f)
+    }
+
+    /**
+     * Colour of run [step] (1..[steps]) of a series, e.g. the levels of a stepped measurement: the viridis
+     * scale from violet (first) to green-yellow (last), the part of it that stays readable on the background.
+     */
+    fun step(step: Int, steps: Int): Color {
+        val t = if (steps <= 1) 0.5 else (step - 1).toDouble() / (steps - 1)
+        return if (dark) ColorScales.TIME.at(0.25 + 0.75 * t) else ColorScales.TIME.at(0.8 * t)
+    }
 
     /** Text and accent colour of a state. */
     fun status(status: Status): Color = status.color.pick(dark)

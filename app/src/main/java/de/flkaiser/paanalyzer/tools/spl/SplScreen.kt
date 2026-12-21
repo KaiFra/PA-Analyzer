@@ -1,5 +1,8 @@
 package de.flkaiser.paanalyzer.tools.spl
 
+import de.flkaiser.paanalyzer.data.ActiveDatabase
+import de.flkaiser.paanalyzer.ui.SaveToDatabaseButton
+import de.flkaiser.paanalyzer.ui.defaultRecordName
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +78,7 @@ fun statusColor(status: LevelStatus): Color = ChartTheme.palette.status(
  * 30 minutes and the C peak) against their limits, a two-minute trend and the 30-minute blocks.
  */
 @Composable
-fun SplScreen(state: SplUiState, actions: SplActions, modifier: Modifier = Modifier) {
+fun SplScreen(state: SplUiState, actions: SplActions, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val context = LocalContext.current
     val r = state.reading
     val weightingLabel = if (state.settings.timeWeighting == TimeWeighting.FAST) "LAF" else "LAS"
@@ -116,7 +119,8 @@ fun SplScreen(state: SplUiState, actions: SplActions, modifier: Modifier = Modif
                 },
                 enabled = state.loggedSeconds > 0,
             ) { Text("Share log") }
-            TextButton(onClick = actions::clearLog, enabled = state.loggedSeconds > 0) { Text("Clear log") }
+            SaveToDatabaseButton(database, enabled = state.loggedSeconds > 0, defaultName = { defaultRecordName("Sound level") }, onSave = actions::save)
+            TextButton(onClick = actions::clearLog, enabled = state.loggedSeconds > 0) { Text("Clear") }
         }
     }
 }

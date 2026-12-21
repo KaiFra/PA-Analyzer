@@ -16,6 +16,7 @@ enum class WikiTopic(val id: String) {
     AUDIO_SETUP("audio-setup"),
 
     // Frequency response tool
+    DATABASE("database"),
     RESULTS("results"),
     SWEEP("sweep"),
     DECONVOLUTION("deconvolution"),

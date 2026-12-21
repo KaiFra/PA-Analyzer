@@ -4,6 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.flkaiser.paanalyzer.audio.AudioEngine
+import de.flkaiser.paanalyzer.data.SaveTarget
+import de.flkaiser.paanalyzer.data.saveToolRecord
+import de.flkaiser.paanalyzer.dsp.RecordText
+import de.flkaiser.paanalyzer.dsp.SetupEntry
+import de.flkaiser.paanalyzer.dsp.SoundLevelRecords
 import de.flkaiser.paanalyzer.dsp.AssessmentBlock
 import de.flkaiser.paanalyzer.dsp.LevelCalibration
 import de.flkaiser.paanalyzer.dsp.LevelLog
@@ -61,6 +66,9 @@ interface SplActions {
     fun clearLog()
     /** The log as CSV, null when empty. */
     fun logCsv(): String?
+
+    /** Saves the log (levels of every second and the assessment) into the open database ([target] object). */
+    fun save(name: String, target: SaveTarget)
 }
 
 class SplViewModel(application: Application) : AndroidViewModel(application), SplActions {
@@ -115,6 +123,20 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
     }
 
     override fun logCsv(): String? = if (log.isEmpty) null else log.toCsv()
+
+    override fun save(name: String, target: SaveTarget) {
+        if (log.isEmpty) return
+        val s = _state.value.settings
+        val setup = listOf(
+            SetupEntry("Time weighting", s.timeWeighting.label),
+            SetupEntry("Level calibration", if (s.calibration.calibrated) "${RecordText.num(s.calibration.offsetDb)} dB offset" else "not calibrated"),
+            SetupEntry("Correction K1", "${RecordText.num(s.correctionDb)} dB"),
+            SetupEntry("Sample rate", "${audio.sampleRate} Hz"),
+        )
+        val start = log.entries.first().epochSec * 1000
+        val record = SoundLevelRecords.from(log, name, start, setup)
+        viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
+    }
 
     override fun setVisible(visible: Boolean) {
         if (visible) start() else stop()
