@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions follow [Semantic Versioning](https://semver.org); releases are the `v*` tags on GitHub, each with the signed arm64 APK.
+All notable changes to Audio Analyzer. Versions follow [Semantic Versioning](https://semver.org); releases are the `v*` tags on GitHub, each with the signed arm64 APK.
 
 ## [0.5.0] - unreleased
 
@@ -13,11 +13,12 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - **1/3-octave and octave bars** in the live spectrum.
 - **Send EQ to the mixer** (X32/M32, X Air) over OSC, and a **PDF report** of a measurement, from the EQ tab.
 - docs/ALGORITHMS.md describes the methods.
+- **User guide** in [docs/wiki](docs/wiki/README.md): one page per tool with screenshots; the README is now a short overview.
 - **Dark mode**: Settings → Appearance → *System*, *Light* or *Dark*; status and navigation bar follow. *Colours from the wallpaper* (Android 12+) can be switched off.
-- **BPM counter** as its own tool, ported from the BPM Counter app: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
+- **BPM counter** as its own tool: *Listen* detects the tempo from the microphone or the phone's audio (onset envelope and autocorrelation, beat flash, envelope graph, level meter with noise gate), *Tap* counts the tempo you tap (average, recent, peak, previous session). Filter presets, high/low pass, tempo range and noise gate are remembered.
 - **Room map**: measure at several spots in a room and see level, reverberation time (RT60 from T30/T20, EDT), clarity (C80, C50) and definition (D50) as a heatmap on a floor plan, overall or per octave band (63 Hz-8 kHz). The position comes from camera tracking (Google Play Services for AR, optional) or from a tap on the map; a saved room can be aligned again by standing on measured points.
 - Room modes: low-frequency peaks of the averaged response are listed, and the map shows the level at a mode's frequency (standing waves).
-- Rooms are saved automatically and can be shared as CSV. See [docs/ROOM.md](docs/ROOM.md).
+- Rooms are saved automatically and can be shared as CSV. See [docs/wiki/room-map.md](docs/wiki/room-map.md).
 - **Network output (UPnP/DLNA)**: besides Bluetooth, the sweep can play on an AV receiver, network streamer, smart speaker or TV on the Wi-Fi. Settings → Audio → *Search* finds media renderers (SSDP); the app serves the test signal as a WAV file and starts it on the renderer. Its start-up latency is taken out automatically. See the wiki article *Network output*.
 - **Wiki**: an explanation of every result, like the settings pages: what it means, typical values, and the maths and physics behind it (36 articles with formulas, from decibels and the FFT to THD, EQ filters, DIN 15905-5, RT60 and room modes). Opens from the book icon on the welcome page, the **?** in each tool's top bar and the **?** next to settings and results; with search and links between articles. The articles live in [app/src/main/assets/wiki](app/src/main/assets/wiki/index.md) and are readable on GitHub too.
 
@@ -29,18 +30,17 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - The room map shows levels with the waterfall's colour scale (inferno) and times and clarity with viridis; the position dot is neutral instead of blue.
 - **Welcome page instead of the bottom bar**: the app opens on one tile per tool, grouped into *Tune the PA* (Frequency response) and *Live* (Spectrum, BPM counter). Back returns there. Each tool has a top bar with back, title and a gear for its own settings; Sweep, Results and EQ are tabs of the frequency response tool.
 - **Settings split**: the gear on the welcome page holds only global settings (devices, Bluetooth channel, mic calibration, about). Sweep settings moved to the frequency response tool; analyzer settings and tempo filters open from the gear of Spectrum and BPM counter.
-- The app is now called **Audio Analyzer**, with the new application ID `de.flkaiser.audioanalyzer`. It installs as a new app next to PA Analyzer; measurements and settings of PA Analyzer are not taken over (export them as CSV/WAV and import them).
 
 ### Fixed
 - Room map: *Restart tracking* no longer crashes the app; the camera session is closed only between frames and starts again right away.
 - BPM counter, tap mode: the readouts now update on every tap, not only after switching to Listen and back.
 
-## [0.4.1] – 2026-10-22
+## [0.4.1] - 2026-10-22
 
 ### Added
-- Live analyzer: choose the microphone source (processing) like in Spectroid – Automatic, Unprocessed, Voice recognition, Voice performance, Microphone, Camcorder, Default – in the analyzer settings. Only sources the phone offers are listed; measurements keep using the automatic choice.
+- Live analyzer: choose the microphone source (processing) like in Spectroid - Automatic, Unprocessed, Voice recognition, Voice performance, Microphone, Camcorder, Default - in the analyzer settings. Only sources the phone offers are listed; measurements keep using the automatic choice.
 
-## [0.4.0] – 2026-10-20
+## [0.4.0] - 2026-10-20
 
 ### Added
 - **Live** page: a real-time spectrum analyzer like Spectroid. Spectrum with peak hold (hold or falling) and a marker on the strongest peak (frequency, note name, level), a waterfall of the last 15 seconds that zooms and pans together with the spectrum, a colour scale, input level and clipping warning, cursor readout. Works in portrait and in landscape (full screen).
@@ -48,28 +48,28 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - Live source **Phone audio** (Android 10+): analyses what the phone plays, e.g. music from another app, captured digitally. Android asks for permission each time; a notification is shown while capturing.
 - The microphone calibration also applies to the live spectrum.
 
-## [0.3.1] – 2026-10-17
+## [0.3.1] - 2026-10-17
 
 ### Changed
 - Analysis settings (smoothing, IR window, harmonics, rub & buzz order) are only set with the wrench on the Results page; the Settings page no longer has them. "Also use for new measurements" is on by default.
 - Smoothing is a slider from none to 1/3 octave.
 
-## [0.3.0] – 2026-10-17
+## [0.3.0] - 2026-10-17
 
 ### Added
-- Average several positions: tick saved measurements and choose **Average**. Levels are aligned at 200 Hz – 2 kHz and power-averaged over the common frequency range (fundamental, distortion, rub & buzz); the average is saved as a new measurement for the EQ page.
+- Average several positions: tick saved measurements and choose **Average**. Levels are aligned at 200 Hz - 2 kHz and power-averaged over the common frequency range (fundamental, distortion, rub & buzz); the average is saved as a new measurement for the EQ page.
 - Compare measurements: tick saved measurements and choose **Compare** to draw their fundamental and THD on top of the open one, with level and difference at the cursor and optional level alignment.
 - Microphone calibration: load a measurement mic's calibration file (e.g. UMIK-1) in Settings; it corrects fundamental and harmonics of new measurements and re-analyses and is stored with the measurement.
-- EQ: adjustable target curve: tilt (−2 to +1 dB per octave around 1 kHz) and bass boost (0–12 dB, 40–300 Hz); flat, gentle tilt and live remain as presets.
+- EQ: adjustable target curve: tilt (−2 to +1 dB per octave around 1 kHz) and bass boost (0-12 dB, 40-300 Hz); flat, gentle tilt and live remain as presets.
 
 ### Changed
 - EQ: a bass boost in the target is not mistaken for a roll-off of the speaker, and a low shelf may boost when the target asks for more bass.
 - About: removed the website link.
 
-## [0.2.1] – 2026-10-16
+## [0.2.1] - 2026-10-16
 
 ### Added
-- EQ: maximum boost (0–12 dB) and cut (1–24 dB) are set with a slider in 0.5 dB steps or typed into a field, instead of three fixed choices.
+- EQ: maximum boost (0-12 dB) and cut (1-24 dB) are set with a slider in 0.5 dB steps or typed into a field, instead of three fixed choices.
 - EQ: choose the filter types your mixer offers (bell, low shelf, high shelf, high-pass); only enabled types are suggested.
 - This changelog.
 
@@ -80,7 +80,7 @@ All notable changes to Audio Analyzer (called PA Analyzer up to 0.4.1). Versions
 - EQ: no boost and cut less than 1/3 octave apart (they used to partly cancel each other).
 - EQ: a low shelf only boosts when the high-pass is used, so the boost doesn't reach below the speaker's range.
 
-## [0.2.0] – 2026-10-16
+## [0.2.0] - 2026-10-16
 
 Merged to `main`, not released as a tag; its changes ship with 0.2.1.
 
@@ -89,7 +89,7 @@ Merged to `main`, not released as a tag; its changes ship with 0.2.1.
 - About section in Settings (version, build, links).
 - CI: attach the APK to a release that already exists for the tag; manual run to release an existing tag.
 
-## [0.1.0] – 2026-10-16
+## [0.1.0] - 2026-10-16
 
 First release.
 
