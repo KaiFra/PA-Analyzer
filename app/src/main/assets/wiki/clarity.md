@@ -31,7 +31,7 @@ Hearing integrates reflections arriving shortly after the direct sound into one 
 ## What changes them
 
 - **Distance**: close to a speaker the direct sound dominates and clarity is high. Beyond the critical distance the reverberant field takes over.
-- **Directivity**: speakers that aim the sound at the audience and away from walls and ceiling raise clarity.
+- **Directivity**: speakers that aim the sound at the listeners and away from walls and ceiling raise clarity.
 - **Absorption**: shorter [reverberation](reverberation.md) means less late energy.
 
 ## See also

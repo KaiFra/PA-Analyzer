@@ -1,6 +1,6 @@
 # Microphone calibration
 
-Every microphone has its own frequency response. A measurement microphone (UMIK-1, UMIK-2, EMM-6 and others) comes with a calibration file that lists its deviation from flat. Loading it in the settings removes the microphone from the result, so the curve shows the PA, not the mic.
+Every microphone has its own frequency response. A measurement microphone (UMIK-1, UMIK-2, EMM-6 and others) comes with a calibration file that lists its deviation from flat. Loading it in the settings removes the microphone from the result, so the curve shows the speaker, not the mic.
 
 ## The file
 

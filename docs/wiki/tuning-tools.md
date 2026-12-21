@@ -1,6 +1,6 @@
 # Tuning tools
 
-Tools for setting up a PA before and during an event. Each has its own settings behind the gear in its top bar; the audio path (output, channel, input) comes from **Settings → Audio**. How they measure: [ALGORITHMS.md](../ALGORITHMS.md).
+Tools for setting up speakers, from a single box to a system with subs and monitors. Each has its own settings behind the gear in its top bar; the audio path (output, channel, input) comes from **Settings → Audio**. How they measure: [ALGORITHMS.md](../ALGORITHMS.md).
 
 <p>
   <img src="../screenshots/tool-align.png" width="200" alt="Sub/top alignment">
@@ -20,7 +20,7 @@ More: [Sub/top time alignment](../../app/src/main/assets/wiki/time-alignment.md)
 
 Runs a sweep or a multitone again and again while the level rises (start, stop and step in the gear), or repeats it at one level with pauses to show how the system heats up. Under **Stop at** you switch on the limits: compression, THD, THD at the worst frequency, multitone distortion or an output level in dB SPL. After each step the app checks them; once one is reached, the next, louder step is not played. A clipping microphone always stops, and **Stop** ends the series at any time. Near a limit the step halves, so the last step before it is smaller.
 
-The result shows the last clean step, where each limit was reached, compression and distortion over the level, the response and distortion of every step, and a table. **Save** stores the series as one measurement in the open database. The multitone uses the signal set in the multitone tool. Start well below the PA's limit and keep ears protected.
+The result shows the last clean step, where each limit was reached, compression and distortion over the level, the response and distortion of every step, and a table. **Save** stores the series as one measurement in the open database. The multitone uses the signal set in the multitone tool. Start well below the speaker's limit and keep ears protected.
 
 More: [Stepped measurement](../../app/src/main/assets/wiki/stepped.md).
 

@@ -1,6 +1,6 @@
 # Frequency response
 
-The **Fundamental** curve: how loud the whole chain plays each frequency, from the phone's Bluetooth output through amplifier, speaker and room to the microphone. A flat curve means all frequencies arrive equally loud.
+The **Fundamental** curve: how loud the whole chain plays each frequency, from the phone's output (Bluetooth, cable or network) through amplifier, speaker and room to the microphone. A flat curve means all frequencies arrive equally loud.
 
 ## What it is
 

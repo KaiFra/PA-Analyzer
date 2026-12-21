@@ -15,7 +15,7 @@ After a sound stops, a room keeps sounding while the reflections die away. The r
 | Multi-purpose hall | 1.2 to 2 s |
 | Church | 2 to 6 s |
 
-For amplified music shorter is easier: below about 1.2 s the PA stays clear. Long reverberation in the bass makes it boomy.
+For amplified music shorter is easier: below about 1.2 s the sound stays clear. Long reverberation in the bass makes it boomy.
 
 ## The decay curve
 

@@ -6,7 +6,7 @@ Output, input, sample rate and microphone processing are set once in **Settings 
 
 | Setting | Used by |
 | --- | --- |
-| Output | Every tool that plays a test signal: frequency response, sub/top alignment, stepped measurement, room map. Bluetooth or a [network renderer](network-output.md). |
+| Output | Every tool that plays a test signal: frequency response, sub/top alignment, stepped measurement, room map. Bluetooth, a cable or USB output, or a [network renderer](network-output.md). The phone's own speaker gets a warning: it would measure the phone, not your speaker. |
 | Output channel | The same tools; the alignment always plays one sweep on each side. |
 | Input | Every tool that records. A USB measurement microphone is chosen on its own when it is plugged in. |
 | Sample rate | Every tool: 44.1, 48 or 96 kHz. 48 kHz suits almost every device. |

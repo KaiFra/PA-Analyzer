@@ -33,7 +33,7 @@ $$
 
 ## Which one to use
 
-- **Tuning a PA for the audience**: the default (300 ms). The audience hears the room too, and the bass needs a long window anyway. Reduce the influence of single positions with [averaging positions](position-average.md) and [smoothing](smoothing.md).
+- **Tuning speakers in a room**: the default (300 ms). Listeners hear the room too, and the bass needs a long window anyway. Reduce the influence of single positions with [averaging positions](position-average.md) and [smoothing](smoothing.md).
 - **Judging the speaker itself** (on-axis response, crossover, treble balance): a short window (5 to 20 ms) removes the room's comb filters above a few hundred hertz.
 
 The window also applies to the [harmonic windows](harmonic-distortion.md): each harmonic gets at most the IR window, or less where the next harmonic follows sooner.

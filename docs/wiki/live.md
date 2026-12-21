@@ -1,6 +1,6 @@
 # Live spectrum and BPM counter
 
-The **Spectrum** and **BPM counter** tiles in the *Live* group of the welcome page open a real-time spectrum analyzer and a tempo counter. Both listen to the microphone or to **Phone audio**: what the phone itself plays, for example music from a streaming app, captured digitally before it goes to the PA. Phone audio needs Android 10 or newer; Android asks for permission each time (the dialog talks about recording or casting the screen, only the audio is used) and shows a notification while capturing. Apps that block capture stay silent. The capture stops when you leave the tool.
+The **Spectrum** and **BPM counter** tiles in the *Live* group of the welcome page open a real-time spectrum analyzer and a tempo counter. Both listen to the microphone or to **Phone audio**: what the phone itself plays, for example music from a streaming app, captured digitally before it goes to the speaker. Phone audio needs Android 10 or newer; Android asks for permission each time (the dialog talks about recording or casting the screen, only the audio is used) and shows a notification while capturing. Apps that block capture stay silent. The capture stops when you leave the tool.
 
 ## Spectrum
 

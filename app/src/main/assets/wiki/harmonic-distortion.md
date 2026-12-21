@@ -26,7 +26,7 @@ $$
 | --- | --- | --- |
 | -20 | 10 | Clearly audible, a speaker at its limit |
 | -30 | 3.2 | Audible on sine tones, common in the deep bass |
-| -40 | 1 | Typical PA speaker at moderate level |
+| -40 | 1 | Typical speaker at moderate level |
 | -60 | 0.1 | Very clean |
 
 ## How it is measured

@@ -1,6 +1,6 @@
 # Room map
 
-The room map shows how a PA covers a room. Walk through the audience area, measure at several spots, and the app draws heatmaps of the level, the reverberation time and the clarity on a floor plan, plus the level of single [room modes](room-modes.md).
+The room map shows how speakers cover a room. Walk through the listening area, measure at several spots, and the app draws heatmaps of the level, the reverberation time and the clarity on a floor plan, plus the level of single [room modes](room-modes.md).
 
 ## Positions
 
@@ -16,7 +16,7 @@ The room map shows how a PA covers a room. Walk through the audience area, measu
 | C80, C50, D50 | [Clarity and definition](clarity.md) |
 | Mode | Level at one [room mode](room-modes.md) frequency: standing waves as loud and quiet zones |
 
-Differences in level of more than ±3 dB across the audience area are worth fixing with aiming, delay speakers or more boxes.
+Differences in level of more than ±3 dB across the listening area are worth fixing with speaker placement, aiming, delay speakers or more boxes.
 
 ## Octave bands
 
@@ -34,9 +34,9 @@ It passes through every measured value and never leaves their range: no invented
 
 ## Good to know
 
-- 5 to 10 spots spread over the audience area are a good start; more spots give a finer map.
+- 5 to 10 spots spread over the listening area are a good start; more spots give a finer map.
 - Levels are relative to the average and need no calibrated microphone; reverberation and clarity are ratios within one measurement and don't either.
-- Reverberation needs dynamic range: raise the PA or use a longer sweep in noisy rooms.
+- Reverberation needs dynamic range: raise the volume or use a longer sweep in noisy rooms.
 
 ## See also
 

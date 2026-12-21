@@ -1,6 +1,6 @@
 # Audio Analyzer
 
-Android app that turns a phone into a measurement tool for PA systems and live sound. It plays test signals over Bluetooth or Wi-Fi, records with the phone's microphone or a USB measurement mic, and analyses everything on the phone.
+Android app that turns a phone into a measurement tool for loudspeakers and rooms, from a bookshelf speaker to a sound system on stage. It plays test signals over Bluetooth, a cable or Wi-Fi, records with the phone's microphone or a USB measurement mic, and analyses everything on the phone.
 
 <p>
   <img src="docs/screenshots/home.png" width="200" alt="Welcome page with the tools">
@@ -10,7 +10,7 @@ Android app that turns a phone into a measurement tool for PA systems and live s
 
 ## Tools
 
-**Tune the PA**
+**Measure and tune**
 
 - **Frequency response** with THD, harmonics and rub & buzz, from an exponential sweep
 - **EQ suggestions** for your mixer, sent straight to an X32 or X Air, and a PDF report

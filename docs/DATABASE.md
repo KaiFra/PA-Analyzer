@@ -8,7 +8,7 @@ the in-app article [Measurement databases](../app/src/main/assets/wiki/database.
 
 ## Model
 
-The model lives in the pure Kotlin module, in [`MeasurementRecord.kt`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/MeasurementRecord.kt):
+The model lives in the pure Kotlin module, in [`MeasurementRecord.kt`](../dsp/src/main/kotlin/de/flkaiser/audioanalyzer/dsp/MeasurementRecord.kt):
 
 | Class | What it is |
 | --- | --- |
@@ -20,11 +20,11 @@ The model lives in the pure Kotlin module, in [`MeasurementRecord.kt`](../dsp/sr
 | `SetupEntry` | A setting as label and text |
 | `Attachment` | Raw data: `data.csv` (the tool's own file format, enough to open the measurement in the tool again) and `recording.wav` |
 
-[`Records.kt`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/Records.kt) turns each tool's result into a
+[`Records.kt`](../dsp/src/main/kotlin/de/flkaiser/audioanalyzer/dsp/Records.kt) turns each tool's result into a
 record (`FrequencyResponseRecords`, `RoomRecords`, `AlignmentRecords`, `TransferRecords`,
 `FeedbackRecords`, `SoundLevelRecords`), and back for the types that open in their tool. Stepped series are
-built by [`SteppedRecords`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/SteppedRecords.kt).
-[`RecordComparison.kt`](../dsp/src/main/kotlin/de/flkaiser/paanalyzer/dsp/RecordComparison.kt) picks the
+built by [`SteppedRecords`](../dsp/src/main/kotlin/de/flkaiser/audioanalyzer/dsp/SteppedRecords.kt).
+[`RecordComparison.kt`](../dsp/src/main/kotlin/de/flkaiser/audioanalyzer/dsp/RecordComparison.kt) picks the
 quantities and curves to compare, the level alignment and the result table.
 
 ### Adding a measurement type
@@ -33,10 +33,10 @@ quantities and curves to compare, the level alignment and the result table.
    `XyzRecords` with `from(result, ...)`: stable curve keys, one or more `primary` curves, values with
    units, the setup, and the tool's file as `Attachment.DATA` if it should open in the tool again.
 2. In the tool's ViewModel, build the record and call `saveToolRecord(context, record, target)`
-   ([`data/ToolRecords.kt`](../app/src/main/java/de/flkaiser/paanalyzer/data/ToolRecords.kt)); on the
+   ([`data/ToolRecords.kt`](../app/src/main/java/de/flkaiser/audioanalyzer/data/ToolRecords.kt)); on the
    screen, `SaveToDatabaseButton(database, ...)` asks for name and object.
 3. Optional: give the type an icon in `typeIcon` and, to open it in its tool, add it to
-   `OPENS_IN_TOOL` and to `openInTool` in `PaAnalyzerApp`.
+   `OPENS_IN_TOOL` and to `openInTool` in `AudioAnalyzerApp`.
 
 The database page, the record page and the comparison work for any type without further changes.
 

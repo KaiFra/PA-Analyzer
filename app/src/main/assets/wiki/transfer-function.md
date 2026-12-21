@@ -1,6 +1,6 @@
 # Transfer function
 
-Measuring the PA with music instead of a sweep: the app compares what the phone plays (the reference) with what the microphone picks up. The ratio of the two is the [transfer function](impulse-response.md) of the system, available during a show without playing test signals.
+Measuring a speaker with music instead of a sweep: the app compares what the phone plays (the reference) with what the microphone picks up. The ratio of the two is the [transfer function](impulse-response.md) of the system, available during a show without playing test signals.
 
 ## Dual-channel FFT
 

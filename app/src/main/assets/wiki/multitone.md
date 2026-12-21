@@ -86,7 +86,7 @@ The result shows the offset found, e.g. "clock +23.4 ppm" (positive: the output 
 
 ## What a phone can resolve
 
-- **Bluetooth codecs** (SBC, AAC, aptX, LDAC) are lossy. They hide their quantization noise next to loud tones, which is exactly where multitone distortion is measured. Over Bluetooth, low distortion values show the codec, not the PA. A cable from the phone to the mixer, or a UPnP/DLNA renderer that gets a lossless WAV, avoids it.
+- **Bluetooth codecs** (SBC, AAC, aptX, LDAC) are lossy. They hide their quantization noise next to loud tones, which is exactly where multitone distortion is measured. Over Bluetooth, low distortion values show the codec, not the speaker. A cable from the phone to the mixer or amplifier, or a UPnP/DLNA renderer that gets a lossless WAV, avoids it.
 - **The microphone** distorts and finally clips near loud speakers; its distortion is then part of the result. Keep the input peak well below 0 dBFS and use the unprocessed source (see [microphone processing](mic-processing.md)), as automatic gain control or noise suppression change the signal.
 - **Noise** from the room and the microphone sets the floor; the noise limit shows where it is.
 - **Bass**: tones closer than a few FFT bins (low frequencies, short periods) leave little room for distortion between them. A longer period resolves the bass better.

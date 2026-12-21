@@ -39,7 +39,7 @@ plus a penalty wherever the **combined** EQ exceeds the boost or cut limit, so s
 
 So by default boosts are limited to +3 dB and cuts to -12 dB, and the error counts dips at only 35 %.
 
-> The suggestion is only as good as the measurement. Measure where the audience is, preferably [several positions averaged](position-average.md), apply the filters, and measure again to [compare](compare.md).
+> The suggestion is only as good as the measurement. Measure where people listen, preferably [several positions averaged](position-average.md), apply the filters, and measure again to [compare](compare.md).
 
 ## See also
 
