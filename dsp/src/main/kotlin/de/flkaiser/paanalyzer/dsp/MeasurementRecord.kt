@@ -51,10 +51,10 @@ class Quantity(val id: String, val label: String, val unit: String, val axis: Re
         val LEVEL = Quantity("level", "Level", "dB")
 
         /** Distortion relative to the fundamental (THD, single harmonics, multitone distortion). */
-        val DISTORTION = Quantity("distortion", "Distortion re fundamental", "dB")
+        val DISTORTION = Quantity("distortion", "Distortion", "dB re fund.")
 
         /** Rub & buzz: high-order residual relative to the fundamental. */
-        val RUB_BUZZ = Quantity("rub_buzz", "Rub & buzz re fundamental", "dB")
+        val RUB_BUZZ = Quantity("rub_buzz", "Rub & buzz", "dB re fund.")
         val PHASE = Quantity("phase", "Phase", "°")
         val COHERENCE = Quantity("coherence", "Coherence", "%")
         val REVERBERATION = Quantity("reverberation", "Reverberation time", "s")
@@ -87,7 +87,8 @@ enum class CurveRoleId { MEASURED, DISTORTION, HARMONIC, RUB_BUZZ_RMS, RUB_BUZZ_
 /**
  * One curve of a measurement: [y] over [x]. [key] is unique within the measurement and the same for
  * the same curve in every measurement of a type ("fundamental", "thd", "h2"), so comparisons can match
- * them. [primary] curves are drawn by default when measurements are compared.
+ * them. [primary] curves are drawn by default when measurements are compared. In a series of runs
+ * (stepped level), [step] numbers the run a curve belongs to (from 1); 0 is a curve of the whole measurement.
  */
 class ResultCurve(
     val key: String,
@@ -97,6 +98,7 @@ class ResultCurve(
     val y: DoubleArray,
     val role: CurveRoleId = CurveRoleId.OTHER,
     val primary: Boolean = false,
+    val step: Int = 0,
 ) {
     init {
         require(x.size == y.size) { "Curve $key: ${x.size} x values but ${y.size} y values" }
