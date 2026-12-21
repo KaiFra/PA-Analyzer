@@ -119,7 +119,7 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(current.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes Bluetooth or network latency)".format(r.delayMs))
+                        if (!r.delayMs.isNaN()) Text("Delay: %.0f ms (includes the output latency)".format(r.delayMs))
                         if (!r.inputPeakDbfs.isNaN()) Text("Input peak: %.1f dBFS".format(r.inputPeakDbfs))
                         if (!r.irSnrDb.isNaN()) Text("Impulse response signal-to-noise: %.0f dB".format(r.irSnrDb))
                         for (w in r.warnings) Text("⚠ $w", color = MaterialTheme.colorScheme.error)
