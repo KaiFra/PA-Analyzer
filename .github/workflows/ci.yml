@@ -183,7 +183,7 @@ jobs:
         run: |
           echo "### APK: [$(basename "${{ steps.apk.outputs.path }}")](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            echo "Latest main build, no login needed: ${{ github.server_url }}/${{ github.repository }}/releases/download/nightly/PA-Analyzer-nightly-arm64.apk" >> "$GITHUB_STEP_SUMMARY"
+            echo "Latest main build, no login needed: ${{ github.server_url }}/${{ github.repository }}/releases/download/nightly/Audio-Analyzer-nightly-arm64.apk" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # Rolling pre-release "nightly" with the newest main build under a fixed URL (no GitHub login needed).
@@ -193,9 +193,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p nightly
-          cp "${{ steps.apk.outputs.path }}" nightly/PA-Analyzer-nightly-arm64.apk
+          cp "${{ steps.apk.outputs.path }}" nightly/Audio-Analyzer-nightly-arm64.apk
           gh release delete nightly --cleanup-tag --yes > /dev/null 2>&1 || true
-          gh release create nightly nightly/PA-Analyzer-nightly-arm64.apk \
+          gh release create nightly nightly/Audio-Analyzer-nightly-arm64.apk \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "Nightly (main)" \
             --notes "Newest signed build of main: $(basename "${{ steps.apk.outputs.path }}") from ${GITHUB_SHA::7}. Replaced on every push to main."
 

@@ -16,7 +16,7 @@ class MeasurementFileException(message: String) : Exception(message)
  * Measurement files are CSV, readable by spreadsheets and by this app:
  *
  * ```
- * # PA Analyzer measurement
+ * # Audio Analyzer measurement
  * # format=1
  * # name=…, created=…, setting.*=…, delay_ms=…, warning=…, calibration=…
  *
@@ -27,11 +27,13 @@ class MeasurementFileException(message: String) : Exception(message)
  * …
  * ```
  * Numbers use '.' and five significant digits; an empty cell is "not measured".
+ * Reading also accepts the title line of earlier versions, so measurements saved by them still load.
  */
 object MeasurementFile {
 
     const val FORMAT_VERSION = 1
-    private const val MAGIC = "# PA Analyzer measurement"
+    private const val MAGIC = "# Audio Analyzer measurement"
+    private val EARLIER_MAGIC = setOf("# PA Analyzer measurement")
     private const val DISTORTION_HEADER = "frequency_hz,fundamental_db,thd_db,thd_percent"
     private const val RUB_BUZZ_HEADER = "frequency_hz,rub_buzz_rms_db,rub_buzz_peak_db,crest_factor_db,noise_floor_db"
 
@@ -82,7 +84,7 @@ object MeasurementFile {
         val lines = text.lines().map { it.trimEnd('\r') }
         val meta = metadata(lines.asSequence())
         val format = meta.single["format"]?.toIntOrNull()
-            ?: throw MeasurementFileException("Not a PA Analyzer measurement file.")
+            ?: throw MeasurementFileException("Not an Audio Analyzer measurement file.")
         if (format > FORMAT_VERSION) throw MeasurementFileException("The file was written by a newer version of the app.")
 
         val settings = SweepSettingsCodec.decode(
@@ -126,7 +128,7 @@ object MeasurementFile {
 
     private fun metadata(lines: Sequence<String>): Metadata {
         val first = lines.firstOrNull()?.trim()
-        if (first != MAGIC) return Metadata(emptyMap(), emptyMap())
+        if (first != MAGIC && first !in EARLIER_MAGIC) return Metadata(emptyMap(), emptyMap())
         val single = mutableMapOf<String, String>()
         val multi = mutableMapOf<String, MutableList<String>>()
         for (raw in lines.drop(1)) {
