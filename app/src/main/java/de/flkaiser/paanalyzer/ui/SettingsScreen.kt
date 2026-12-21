@@ -210,7 +210,7 @@ internal fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) -
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Colours from the wallpaper", style = MaterialTheme.typography.labelLarge)
-                Hint("Buttons and backgrounds take the system colours (Material You). Curves keep theirs.")
+                Hint("Buttons and backgrounds take the system colours (Material You) instead of the app's blue. Curves and warnings keep theirs.")
             }
             Switch(checked = appearance.dynamicColor, onCheckedChange = { onChange(appearance.copy(dynamicColor = it)) })
         }

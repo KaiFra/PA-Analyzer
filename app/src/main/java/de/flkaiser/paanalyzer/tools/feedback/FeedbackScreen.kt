@@ -109,10 +109,14 @@ fun FeedbackScreen(state: FeedbackUiState, actions: FeedbackActions, modifier: M
 
 @Composable
 private fun FoundRow(r: RingingFrequency, q: Double, highlight: Boolean, onRemove: () -> Unit) {
-    val ringing = ChartTheme.palette.status(Status.CRITICAL)
+    // The newest frequency is highlighted like any critical banner: red container, text in its "on" colour.
+    val palette = ChartTheme.palette
+    val ringing = if (highlight) palette.onStatusContainer(Status.CRITICAL) else palette.status(Status.CRITICAL)
+    val text = if (highlight) palette.onStatusContainer(Status.CRITICAL) else MaterialTheme.colorScheme.onSurface
+    val muted = if (highlight) palette.onStatusContainer(Status.CRITICAL) else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth()
-            .background(if (highlight) ringing.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
+            .background(if (highlight) palette.statusContainer(Status.CRITICAL) else Color.Transparent, RoundedCornerShape(8.dp))
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -121,18 +125,19 @@ private fun FoundRow(r: RingingFrequency, q: Double, highlight: Boolean, onRemov
                 formatHz(FeedbackFinder.displayFrequency(r.frequencyHz)),
                 style = MaterialTheme.typography.titleMedium.merge(TabularNumbers),
                 fontWeight = FontWeight.SemiBold,
+                color = text,
             )
             Text(
                 listOfNotNull(r.note?.toString(), if (r.count > 1) "rang ${r.count}×" else null, "%.0f dB above the rest".format(r.prominenceDb)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = muted,
             )
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("%.1f dB".format(-r.depthDb), style = MaterialTheme.typography.titleMedium.merge(TabularNumbers), color = ringing)
-            Text("Q %.0f".format(q), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Q %.0f".format(q), style = MaterialTheme.typography.bodySmall, color = muted)
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove") }
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove", tint = text) }
     }
 }
 
