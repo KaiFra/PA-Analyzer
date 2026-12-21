@@ -79,7 +79,7 @@ import java.util.Date
 /** The icon of a measurement type: the one of its tool's tile. */
 fun typeIcon(type: MeasurementType): ImageVector = when (type) {
     MeasurementType.FREQUENCY_RESPONSE -> Icons.Filled.PlayArrow
-    MeasurementType.MULTITONE -> ResultsIcon
+    MeasurementType.MULTITONE -> MultitoneIcon
     MeasurementType.ROOM_MAP -> RoomIcon
     MeasurementType.ALIGNMENT -> Icons.Filled.Build
     MeasurementType.STEPPED -> Icons.Filled.KeyboardArrowUp

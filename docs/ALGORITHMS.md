@@ -82,6 +82,15 @@ it was crossed, interpolated linearly between the steps around it.
 - **Analysis**: per period FFT without window; mean spectrum (fundamental and distortion), spread between periods (non-coherent part), noise power of the silent periods divided by M. Band level of tone $i$: all unexcited bins between tones $i-1$ and $i+1$. TMD over all unexcited bins from the first to the last tone. Spectrum view: highest unexcited bin per 1/96 octave.
 - **Checks**: input clipping, weak correlation, tones changing between periods (spread at the tones above 1e-4 and 10 x the noise), distortion that does not repeat (spread between the tones above 4 x noise and 30 % of the distortion), distortion within 3 dB of the noise.
 
+## Multitone distortion (`MultitoneSignal`, `MultitonePlayback`, `MultitoneAnalyzer`)
+
+- **Signal**: tones at $f_i = k_i f_s / N$, $N$ a power of two (one period), $R$ per octave from the start frequency, each rounded to the nearest **odd** bin so even-order products fall between the tones. Equal amplitudes (pink). Phases: 16 pseudo-random sets with fixed seeds, the one closest to the crest factor target; if all are above it, the lowest is improved with the clipping algorithm (clip at 2 x RMS, keep the phases at the tone bins, impose the amplitudes again). Sparse log-spaced tones reach about 10.5 dB at best.
+- **Sequence**: lead, 2 silent periods (noise), gap, 1 + M periods of tone plus 0.2 s guard, tail; the recording runs 1.5 s longer for output latency.
+- **Onset**: 5 ms RMS blocks; threshold halfway in dB between the 10th and 90th percentile; the first quarter second mostly above it.
+- **Clock offset**: coarse ratio from the FFT cross-correlation of the first and last analysed period (search up to 2000 ppm, parabolic peak). Refined twice from the phase advance of every tone between consecutive periods (weighted least squares, $\delta = -\sum w s_i k_i / (2\pi \sum w k_i^2)$), the first pass only with tones that can't wrap. Resampling with a Kaiser-windowed sinc (48 taps, beta 8, 512 interpolated phases).
+- **Analysis**: per period FFT without window; mean spectrum (fundamental and distortion), spread between periods (non-coherent part), noise power of the silent periods divided by M. Band level of tone $i$: all unexcited bins between tones $i-1$ and $i+1$. TMD over all unexcited bins from the first to the last tone. Spectrum view: highest unexcited bin per 1/96 octave.
+- **Checks**: input clipping, weak correlation, tones changing between periods (spread at the tones above 1e-4 and 10 x the noise), distortion that does not repeat (spread between the tones above 4 x noise and 30 % of the distortion), distortion within 3 dB of the noise.
+
 ## Live transfer function (`DelayFinder`, `LiveTransferFunction`)
 
 Dual-channel FFT of the phone's own audio (reference) and the microphone. The delay between

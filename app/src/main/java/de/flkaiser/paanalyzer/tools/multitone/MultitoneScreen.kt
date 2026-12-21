@@ -22,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import de.flkaiser.paanalyzer.audio.AudioSetup
+import de.flkaiser.paanalyzer.data.ActiveDatabase
+import de.flkaiser.paanalyzer.ui.SaveToDatabaseButton
+import de.flkaiser.paanalyzer.ui.defaultRecordName
 import de.flkaiser.paanalyzer.dsp.MultitoneResult
 import de.flkaiser.paanalyzer.dsp.MultitoneSettings
 import de.flkaiser.paanalyzer.dsp.MultitoneSignal
@@ -50,7 +53,13 @@ import kotlin.math.ln
 
 /** Multitone distortion: start, then fundamental, distortion and noise over frequency. */
 @Composable
-fun MultitoneScreen(state: MultitoneUiState, actions: MultitoneActions, audio: AudioSetup? = null, modifier: Modifier = Modifier) {
+fun MultitoneScreen(
+    state: MultitoneUiState,
+    actions: MultitoneActions,
+    audio: AudioSetup? = null,
+    modifier: Modifier = Modifier,
+    database: ActiveDatabase? = null,
+) {
     val s = state.settings.forRate(audio?.sampleRate ?: state.settings.sampleRate)
     val tones = remember(s) { MultitoneSignal.toneBins(s).size }
     Column(
@@ -78,8 +87,11 @@ fun MultitoneScreen(state: MultitoneUiState, actions: MultitoneActions, audio: A
         state.result?.let { result ->
             MultitoneResultView(result, state.view, actions::selectView)
             val context = LocalContext.current
-            TextButton(onClick = { actions.export()?.let { (file, csv) -> shareFile(context, file, "text/csv", csv.toByteArray(), "Share measurement") } }) {
-                Text("Share as CSV")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SaveToDatabaseButton(database, enabled = !state.running, defaultName = { defaultRecordName("Multitone", state.createdAtMillis) }, onSave = actions::save)
+                TextButton(onClick = { actions.export()?.let { (file, csv) -> shareFile(context, file, "text/csv", csv.toByteArray(), "Share measurement") } }) {
+                    Text("Share as CSV")
+                }
             }
         }
     }

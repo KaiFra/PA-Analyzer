@@ -125,7 +125,7 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             val vm: MultitoneViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices)
+            if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices, database = state.database)
         }
         Page.TRANSFER -> {
             val vm: TransferViewModel = viewModel()

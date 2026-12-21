@@ -5,6 +5,7 @@ Tools for setting up a PA before and during an event. Each has its own settings 
 <p>
   <img src="../screenshots/tool-align.png" width="200" alt="Sub/top alignment">
   <img src="../screenshots/tool-stepped.png" width="200" alt="Stepped measurement">
+  <img src="../screenshots/tool-multitone.png" width="200" alt="Multitone distortion">
   <img src="../screenshots/tool-feedback.png" width="200" alt="Feedback finder">
   <img src="../screenshots/tool-transfer.png" width="200" alt="Live transfer function">
 </p>
@@ -22,6 +23,12 @@ Runs a sweep or a multitone again and again while the level rises (start, stop a
 The result shows the last clean step, where each limit was reached, compression and distortion over the level, the response and distortion of every step, and a table. **Save** stores the series as one measurement in the open database. The multitone uses the signal set in the multitone tool. Start well below the PA's limit and keep ears protected.
 
 More: [Stepped measurement](../../app/src/main/assets/wiki/stepped.md).
+
+## Multitone distortion
+
+After a short silence for the noise floor, plays many tones at once, like music, and shows what comes back between the tones: the **fundamental** response, the **distortion** (harmonics and intermodulation, summed between neighbouring tones) and the **noise floor**, as levels, relative to the fundamental or as a spectrum. **Total distortion** sums everything over the whole range; **Noise limit** is what the noise alone would read. Level, crest factor, frequency range, tones per octave, period and averages are in the gear. Bluetooth and network outputs run on their own clock: the app measures the offset (shown in ppm) and removes it before the analysis. Bluetooth codecs add their own noise between the tones, so use a cable or a network output (lossless WAV) for low distortion values. **Save** puts the result with its recording into the open [database](database.md), where it can be compared with other multitone measurements (same tones per octave, range and crest factor) or with frequency responses.
+
+More: [Multitone distortion](../../app/src/main/assets/wiki/multitone.md).
 
 ## Feedback finder
 

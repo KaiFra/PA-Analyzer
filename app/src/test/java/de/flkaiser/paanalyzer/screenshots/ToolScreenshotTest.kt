@@ -107,6 +107,7 @@ class ToolScreenshotTest {
         override fun cancel() {}
         override fun updateSettings(settings: MultitoneSettings) {}
         override fun selectView(view: MultitoneView) {}
+        override fun save(name: String, target: SaveTarget) {}
         override fun export(): Pair<String, String>? = null
     }
 

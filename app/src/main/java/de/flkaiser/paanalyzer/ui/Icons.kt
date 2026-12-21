@@ -166,27 +166,6 @@ val RoomIcon: ImageVector = ImageVector.Builder(
     }
 }.build()
 
-/** A line spectrum: tall tones with small distortion products between them, for the multitone tool. */
-val MultitoneIcon: ImageVector = ImageVector.Builder(
-    name = "Multitone",
-    defaultWidth = 24.dp,
-    defaultHeight = 24.dp,
-    viewportWidth = 24f,
-    viewportHeight = 24f,
-).apply {
-    path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
-        moveTo(4f, 20f); lineTo(4f, 5f)
-        moveTo(10f, 20f); lineTo(10f, 7f)
-        moveTo(15f, 20f); lineTo(15f, 4f)
-        moveTo(20f, 20f); lineTo(20f, 8f)
-    }
-    path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.4f, strokeLineCap = StrokeCap.Round) {
-        moveTo(7f, 20f); lineTo(7f, 17f)
-        moveTo(12.5f, 20f); lineTo(12.5f, 16f)
-        moveTo(17.5f, 20f); lineTo(17.5f, 17.5f)
-    }
-}.build()
-
 /** A database: a stack of discs, for the measurement databases. */
 val DatabaseIcon: ImageVector = ImageVector.Builder(
     name = "Database",
@@ -247,5 +226,26 @@ val CompareIcon: ImageVector = ImageVector.Builder(
         moveTo(3f, 19f)
         curveTo(7f, 19f, 9f, 13f, 13f, 14f)
         curveTo(17f, 15f, 18f, 17f, 21f, 17f)
+    }
+}.build()
+
+/** A line spectrum: tall tones with small distortion products between them, for the multitone tool. */
+val MultitoneIcon: ImageVector = ImageVector.Builder(
+    name = "Multitone",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+        moveTo(4f, 20f); lineTo(4f, 5f)
+        moveTo(10f, 20f); lineTo(10f, 7f)
+        moveTo(15f, 20f); lineTo(15f, 4f)
+        moveTo(20f, 20f); lineTo(20f, 8f)
+    }
+    path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.4f, strokeLineCap = StrokeCap.Round) {
+        moveTo(7f, 20f); lineTo(7f, 17f)
+        moveTo(12.5f, 20f); lineTo(12.5f, 16f)
+        moveTo(17.5f, 20f); lineTo(17.5f, 17.5f)
     }
 }.build()
