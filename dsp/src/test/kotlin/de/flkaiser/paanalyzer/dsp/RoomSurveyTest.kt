@@ -64,7 +64,7 @@ class RoomSurveyTest {
 
     @Test
     fun rejectsOtherFiles() {
-        assertFailsWith<MeasurementFileException> { RoomSurveyFile.read("# PA Analyzer measurement\n# format=1\n") }
+        assertFailsWith<MeasurementFileException> { RoomSurveyFile.read("# Audio Analyzer measurement\n# format=1\n") }
         assertFailsWith<MeasurementFileException> { RoomSurveyFile.read("# Audio Analyzer room survey\n# format=99\n") }
     }
 
