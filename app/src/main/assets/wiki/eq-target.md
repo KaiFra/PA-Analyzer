@@ -1,6 +1,6 @@
 # Target curve
 
-The target is the response the EQ aims for. Flat is neutral, but most PAs sound better in a room with slightly less treble than bass, and dance music often wants a bass lift.
+The target is the response the EQ aims for. Flat is neutral, but most speakers sound better in a room with slightly less treble than bass, and dance music often wants a bass lift.
 
 ## Formula
 

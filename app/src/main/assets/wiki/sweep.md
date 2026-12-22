@@ -46,7 +46,7 @@ The sweep fades in over its first 1/3 octave and out over its last 1/12 octave, 
 | --- | --- |
 | Start and end frequency | Range of all results. Harmonic $k$ ends at $f_2/k$. |
 | Duration | Longer sweeps: more energy per frequency, so about 3 dB better SNR per doubling, and more time between the harmonics. |
-| Level | Digital level of the sweep. The PA volume sets the acoustic level. |
+| Level | Digital level of the sweep. The amplifier volume sets the acoustic level. |
 | Averages | Several sweeps in a row, aligned and averaged (see [SNR and averaging](signal-to-noise.md)). |
 | Silence before | Used to estimate the background noise. |
 | Silence after | Must cover the room's reverberation, otherwise the tail of one sweep falls into the next. |

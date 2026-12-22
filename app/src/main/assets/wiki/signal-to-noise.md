@@ -14,7 +14,7 @@ For the sweep measurement the app reports the **impulse response SNR**: the peak
 
 | Measure | Gain |
 | --- | --- |
-| PA 6 dB louder | +6 dB |
+| Speaker 6 dB louder | +6 dB |
 | Sweep twice as long | about +3 dB |
 | Twice as many averages | +3 dB |
 | Microphone closer to the speaker | +6 dB per halved distance (free field) |

@@ -19,7 +19,7 @@ line key.
   <img src="screenshots/appearance-dark.png" width="400" alt="Theme setting and curve colour key, dark">
 </p>
 
-The colours live in [`ChartColors.kt`](../app/src/main/java/de/flkaiser/paanalyzer/ui/ChartColors.kt).
+The colours live in [`ChartColors.kt`](../app/src/main/java/de/flkaiser/audioanalyzer/ui/ChartColors.kt).
 Screens never define chart colours themselves: they ask the palette for a role
 (`ChartTheme.palette.style(CurveRole.MEASURED)`), a harmonic (`palette.harmonic(3)`), a compared
 measurement (`palette.comparison(0)`) or a state (`palette.status(Status.WARNING)`). A new kind of
@@ -83,7 +83,7 @@ ring in the background colour, so they stay visible on every colour of the map.
 
 ## App colours
 
-The theme ([`AppColors`](../app/src/main/java/de/flkaiser/paanalyzer/ui/Theme.kt)) uses Material's
+The theme ([`AppColors`](../app/src/main/java/de/flkaiser/audioanalyzer/ui/Theme.kt)) uses Material's
 tonal steps of the measured blue (`#1F6FD6`) and neutral backgrounds with a hint of it. There is no
 second accent: Material's *tertiary* is the same as the *secondary*.
 

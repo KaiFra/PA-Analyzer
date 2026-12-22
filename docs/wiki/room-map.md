@@ -1,6 +1,6 @@
 # Room map
 
-The room map shows how a PA covers a room: walk through the audience area, measure at several spots, and the app draws a heatmap of the level, the reverberation time and the clarity on a floor plan. It also finds the room's low-frequency modes and shows where they are loud and where they cancel.
+The room map shows how speakers cover a room: walk through the listening area, measure at several spots, and the app draws a heatmap of the level, the reverberation time and the clarity on a floor plan. It also finds the room's low-frequency modes and shows where they are loud and where they cancel.
 
 <p>
   <img src="../screenshots/room-level.png" width="200" alt="Room map: level relative to the average">
@@ -11,17 +11,17 @@ The room map shows how a PA covers a room: walk through the audience area, measu
   <img src="../screenshots/room-landscape-dark.png" width="600" alt="Room map in landscape: clarity C80">
 </p>
 
-<sub>The screenshots show a simulated hall: PA at the front, a balcony over the last row (drier and quieter there), modes at 43 Hz across the width and 71 Hz along the depth.</sub>
+<sub>The screenshots show a simulated hall: speakers at the front, a balcony over the last row (drier and quieter there), modes at 43 Hz across the width and 71 Hz along the depth.</sub>
 
 ## Measuring
 
-1. Connect the PA as for a normal measurement (see [Getting started](getting-started.md#first-measurement)) and set the level with the Frequency response tool first.
+1. Connect the speakers as for a normal measurement (see [Getting started](getting-started.md#first-measurement)) and set the level with the Frequency response tool first.
 2. Open the **Room map** tile on the welcome page.
 3. Choose how the app knows where you are:
    - **Camera** (default where supported): Google Play Services for AR (ARCore) follows the phone with the camera and the motion sensors. Hold the phone upright with the camera facing into the room and walk slowly. The dot and wedge (in the text colour, with a light or dark ring) show where you are and where the camera looks; the small camera image shows what the tracking sees.
    - **Tap on map**: tap your position on the grid (1 square = 1 m). Works on every phone.
 4. Optional: stand at the speaker and press **Speaker here**, so the map shows it.
-5. At each spot stand still and press **Measure here**. The sweep plays, the room decays in the silence after it (at least 3 s), and the point appears on the map. 5-10 spots spread over the audience area are a good start; more spots give a finer map.
+5. At each spot stand still and press **Measure here**. The sweep plays, the room decays in the silence after it (at least 3 s), and the point appears on the map. 5-10 spots spread over the listening area are a good start; more spots give a finer map.
 
 Every room is saved automatically after each point, into the open [database](database.md). Tap the room's name to open another one, start a new one or rename it; the share button exports it as CSV (one row per point and octave band, plus the low-frequency responses), readable by spreadsheets.
 
@@ -37,7 +37,7 @@ Pick the quantity with the chips above the legend and the frequency range with t
 
 | Quantity | Meaning | Good to know |
 | --- | --- | --- |
-| **Level** | How loud the PA is at each spot, relative to the power average of all spots (dB) | **Overall** is 125 Hz-8 kHz with equal weight per octave, like pink noise. Look for differences of more than ±3 dB. The point details show the absolute level (dB re full scale, with the microphone calibration applied). |
+| **Level** | How loud the speakers are at each spot, relative to the power average of all spots (dB) | **Overall** is 125 Hz-8 kHz with equal weight per octave, like pink noise. Look for differences of more than ±3 dB. The point details show the absolute level (dB re full scale, with the microphone calibration applied). |
 | **RT60** | Reverberation time: how long the room takes to decay by 60 dB (s) | T30 from the decay between -5 and -35 dB; T20 (-5 to -25 dB) when the decay isn't long enough. **Overall** is the mean of 500 Hz and 1 kHz ("T30 mid", ISO 3382-1). |
 | **EDT** | Early decay time: the first 10 dB of the decay, scaled to 60 dB (s) | Closer to how reverberant it *sounds*; shorter near the speaker, where the direct sound dominates. |
 | **C80** | Clarity for music: energy of the first 80 ms against the rest (dB) | Higher is clearer. Around -2 to +2 dB suits orchestral music; amplified pop and speech want more. |
@@ -63,6 +63,6 @@ All signal processing lives in the `:dsp` module and is tested on the JVM: expon
 ## Limitations
 
 - Phone microphones: reverberation times and clarity are ratios within one measurement, so they don't need a calibrated microphone. Absolute levels do; differences between spots measured with the same phone and settings are fine.
-- Reverberation times need dynamic range: 35-45 dB between the decay's start and the background noise. In a noisy room raise the PA, or use a longer or louder sweep (gear → Sweep). Values that can't be evaluated show as "–".
+- Reverberation times need dynamic range: 35-45 dB between the decay's start and the background noise. In a noisy room raise the volume, or use a longer or louder sweep (gear → Sweep). Values that can't be evaluated show as "–".
 - Very short reverberation (< 0.1 s) and the 63 Hz band in small rooms are at the limit of octave filters (the filter's own ringing).
 - Camera tracking works best in lit rooms with some structure. The positions are good enough for a coverage map (a few tens of centimetres), not for surveying.

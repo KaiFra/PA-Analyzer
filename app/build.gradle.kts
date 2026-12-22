@@ -10,7 +10,7 @@ plugins {
 val keystoreFile: String? = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
 
 android {
-    namespace = "de.flkaiser.paanalyzer"
+    namespace = "de.flkaiser.audioanalyzer"
     compileSdk = 36
 
     defaultConfig {

@@ -4,7 +4,7 @@ The response at one spot in a room is full of reflections and [room modes](room-
 
 ## How to measure
 
-Measure 3 to 5 spots spread over the audience area, at ear height, save each, then tick them in the list of saved measurements and choose **Average**. The result is saved as a new measurement.
+Measure 3 to 5 spots spread over the listening area, at ear height, save each, then tick them in the list of saved measurements and choose **Average**. The result is saved as a new measurement.
 
 ## How it is computed
 

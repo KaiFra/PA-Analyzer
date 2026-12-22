@@ -23,7 +23,7 @@ What each curve means: [Reading the results](../../app/src/main/assets/wiki/resu
 ## Compare and average
 
 - **Compare**: tick saved measurements in the list and choose **Compare** to draw their fundamental (and THD, when shown) on top of the open measurement, for example before/after EQ, left/right or two venues. The chips show each one's level at the cursor and the difference to the open measurement; tap a chip to remove it. **Align levels** shifts them to the open measurement's level at 200 Hz - 2 kHz.
-- **Average several positions**: measure 3-5 spots in the audience area and save each, then tick them in the list of saved measurements and choose **Average**. The positions are aligned in level at 200 Hz - 2 kHz and power-averaged (like REW's RMS average): dips from room reflections at one spot are filled by the others, while resonances of the speaker stay. The average is saved as a new measurement, so the EQ tab can use it.
+- **Average several positions**: measure 3-5 spots in the listening area and save each, then tick them in the list of saved measurements and choose **Average**. The positions are aligned in level at 200 Hz - 2 kHz and power-averaged (like REW's RMS average): dips from room reflections at one spot are filled by the others, while resonances of the speaker stay. The average is saved as a new measurement, so the EQ tab can use it.
 
 More: [Comparing measurements](../../app/src/main/assets/wiki/compare.md), [Averaging positions](../../app/src/main/assets/wiki/position-average.md).
 
@@ -41,7 +41,7 @@ The sweep belongs to this tool (gear in its top bar). Output, channel, input and
 | --- | --- | --- |
 | Start / end frequency | 20 Hz - 20 kHz | End frequency at most 0.475 × sample rate |
 | Duration | 5 s | 1-15 s. Rounded slightly so all harmonics stay phase-synchronous |
-| Level | -20 dBFS | Digital level of the sweep; the PA volume sets the acoustic level |
+| Level | -20 dBFS | Digital level of the sweep; the amplifier volume sets the acoustic level |
 | Averages | 1 | Up to 8 sweeps in one stream, aligned and averaged (+3 dB SNR per doubling) |
 | Silence before / after | 0.5 s / 1.5 s | Before: noise estimate. After: must cover the room's reverberation |
 | IR window¹ | 300 ms | Gating. Short windows (about 10 ms) remove reflections but lose bass resolution |

@@ -11,12 +11,12 @@ Open [Audio-Analyzer-nightly-arm64.apk](https://github.com/KaiFra/PA-Analyzer/re
   <img src="../screenshots/settings.png" width="200" alt="Global settings">
 </p>
 
-The app opens on a welcome page with one tile per tool, grouped into **Tune the PA** and **Live**. Back always returns there. The gear on the welcome page holds the global settings (audio devices, microphone calibration, appearance); the gear inside a tool holds that tool's own settings. The book icon opens the in-app wiki, and the **?** in each tool's top bar opens the article for that tool.
+The app opens on a welcome page with one tile per tool, grouped into **Measure and tune** and **Live**. Back always returns there. The gear on the welcome page holds the global settings (audio devices, microphone calibration, appearance); the gear inside a tool holds that tool's own settings. The book icon opens the in-app wiki, and the **?** in each tool's top bar opens the article for that tool.
 
 ## First measurement
 
-1. Connect the phone to the PA's Bluetooth receiver. The app picks the Bluetooth output automatically; another output (for example a [network renderer](../../app/src/main/assets/wiki/network-output.md)), a USB measurement microphone or one stereo channel are chosen under **Settings → Audio**.
-2. Turn the PA **down** first. Place the phone where you want to measure (on axis, about 1 m from the speaker is a good start).
+1. Connect the phone to the speaker or its amplifier: over Bluetooth, with a cable (headphone jack or USB audio interface) or over the network. The app picks a Bluetooth output automatically, otherwise a cable or USB output; another output (for example a [network renderer](../../app/src/main/assets/wiki/network-output.md)), a USB measurement microphone or one stereo channel are chosen under **Settings → Audio**. A cable avoids the lossy Bluetooth codec.
+2. Turn the volume **down** first. Place the phone where you want to measure (on axis, about 1 m from the speaker is a good start).
 3. Open **Frequency response** and press **Start measurement**. The sweep plays, the analysis runs on the phone, and the results open.
 4. Raise the level until the impulse-response signal-to-noise ratio is comfortably above 40 dB, without input clipping (the app warns about both).
 

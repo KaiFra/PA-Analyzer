@@ -1,0 +1,152 @@
+package de.flkaiser.audioanalyzer.ui
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.tools.align.AlignScreen
+import de.flkaiser.audioanalyzer.tools.align.AlignSettingsContent
+import de.flkaiser.audioanalyzer.tools.align.AlignViewModel
+import de.flkaiser.audioanalyzer.tools.feedback.FeedbackScreen
+import de.flkaiser.audioanalyzer.tools.feedback.FeedbackSettingsContent
+import de.flkaiser.audioanalyzer.tools.feedback.FeedbackViewModel
+import de.flkaiser.audioanalyzer.tools.multitone.MultitoneScreen
+import de.flkaiser.audioanalyzer.tools.multitone.MultitoneSettingsContent
+import de.flkaiser.audioanalyzer.tools.multitone.MultitoneViewModel
+import de.flkaiser.audioanalyzer.tools.spl.SplScreen
+import de.flkaiser.audioanalyzer.tools.spl.SplSettingsContent
+import de.flkaiser.audioanalyzer.tools.spl.SplViewModel
+import de.flkaiser.audioanalyzer.tools.steps.SteppedScreen
+import de.flkaiser.audioanalyzer.tools.steps.SteppedSettingsContent
+import de.flkaiser.audioanalyzer.tools.steps.SteppedViewModel
+import de.flkaiser.audioanalyzer.tools.transfer.TransferScreen
+import de.flkaiser.audioanalyzer.tools.transfer.TransferSettingsContent
+import de.flkaiser.audioanalyzer.tools.transfer.TransferViewModel
+
+/** The pages of the tools that keep their own ViewModel, and their titles. */
+internal val TOOL_PAGES = mapOf(
+    Page.SPL to "Sound level meter",
+    Page.ALIGN to "Sub/top alignment",
+    Page.FEEDBACK to "Feedback finder",
+    Page.STEPPED to "Stepped measurement",
+    Page.MULTITONE to "Multitone distortion",
+    Page.TRANSFER to "Transfer function",
+)
+
+/** Tools that play a test signal; the others only listen. */
+private val PLAYING_TOOLS = setOf(Page.ALIGN, Page.STEPPED, Page.MULTITONE)
+
+/**
+ * Shows one of the [TOOL_PAGES], or its settings when [showSettings] is set.
+ * The audio setup of the global settings (devices, channel, sample rate, microphone processing)
+ * is handed to every tool; its settings page shows it on top, with a way to change it.
+ */
+@Composable
+fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(hasMicPermission(context)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    if (!granted && !showSettings) {
+        PermissionPrompt { permission.launch(Manifest.permission.RECORD_AUDIO) }
+        return
+    }
+    val audio = state.audioSetup
+    if (showSettings) {
+        Column(Modifier.fillMaxSize()) {
+            AudioSetupCard(
+                state,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                withOutput = page in PLAYING_TOOLS,
+            ) { app.selectPage(Page.SETTINGS) }
+            Box(Modifier.weight(1f)) { ToolContent(page, state, audio, showSettings = true) }
+        }
+    } else {
+        ToolContent(page, state, audio, showSettings = false)
+    }
+}
+
+@Composable
+private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSettings: Boolean) {
+    when (page) {
+        Page.SPL -> {
+            val vm: SplViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) {
+                SplSettingsContent(s, vm)
+            } else {
+                Visible(vm::setVisible)
+                SplScreen(s, vm, database = state.database)
+            }
+        }
+        Page.ALIGN -> {
+            val vm: AlignViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else AlignScreen(s, vm, devices, database = state.database)
+        }
+        Page.FEEDBACK -> {
+            val vm: FeedbackViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) {
+                FeedbackSettingsContent(s.settings, vm::updateSettings)
+            } else {
+                Visible(vm::setVisible)
+                FeedbackScreen(s, vm, database = state.database)
+            }
+        }
+        Page.STEPPED -> {
+            val vm: SteppedViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            // The multitone's signal is set in the multitone tool.
+            LaunchedEffect(showSettings) { vm.refreshMultitone() }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else SteppedScreen(s, vm, devices, database = state.database)
+        }
+        Page.MULTITONE -> {
+            val vm: MultitoneViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices, database = state.database)
+        }
+        Page.TRANSFER -> {
+            val vm: TransferViewModel = viewModel()
+            SideEffect { vm.audio = devices }
+            val s by vm.state.collectAsStateWithLifecycle()
+            if (showSettings) {
+                TransferSettingsContent(s.settings, vm::updateSettings, devices.sampleRate)
+            } else {
+                Visible(vm::setVisible)
+                TransferScreen(s, vm, database = state.database)
+            }
+        }
+        else -> Unit
+    }
+}
+
+/** Runs the microphone only while the tool is on screen and the app in the foreground. */
+@Composable
+private fun Visible(setVisible: (Boolean) -> Unit) {
+    LifecycleStartEffect(Unit) {
+        setVisible(true)
+        onStopOrDispose { setVisible(false) }
+    }
+}
