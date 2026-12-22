@@ -98,6 +98,8 @@ class ToolScreenshotTest {
     private object NoSteps : SteppedActions {
         override fun start() {}
         override fun stop() {}
+        override fun resume() {}
+        override fun remeasure(number: Int) {}
         override fun updateSettings(settings: SteppedSettings) {}
         override fun save(name: String, target: SaveTarget) {}
     }
@@ -133,6 +135,9 @@ class ToolScreenshotTest {
 
     @Test
     fun stepped() = capture("tool-stepped") { SteppedScreen(DemoTools.stepped, NoSteps) }
+
+    @Test
+    fun steppedInterrupted() = capture("tool-stepped-continue") { SteppedScreen(DemoTools.steppedInterrupted, NoSteps) }
 
     @Test
     fun steppedSettings() = capture("tool-stepped-settings") { SteppedSettingsContent(DemoTools.stepped.settings, {}) }

@@ -11,7 +11,7 @@ The frequency response tool plays an exponential sine sweep, records it with the
 ## Results
 
 - All curves share one dB axis: distortion and rub & buzz are drawn at their absolute level (fundamental + relative level), like in a spectrum. Tap the chips below the chart to show or hide curves; by default only the fundamental and THD are shown.
-- Tap or drag on the chart for a cursor. The chips then show the values at the cursor: the fundamental in dB, distortion in dB and % relative to the fundamental, rub & buzz in dB relative to the fundamental.
+- Tap or drag on the chart for a cursor. The chips then show the values at the cursor: the fundamental in dB, distortion and rub & buzz relative to the fundamental, in dB or in % as chosen under **Settings → Appearance → Distortion in**.
 - Pinch horizontally to zoom the frequency axis, vertically to zoom the level axis; drag with two fingers to pan; double-tap to reset.
 - Turn the phone sideways to view curves: the system bars hide and the curve list moves to a side panel you can hide.
 - The wrench holds the **analysis settings**: smoothing (a slider from none to 1/3 octave), IR window, number of harmonics and rub & buzz start order. By default they also apply to new measurements. The raw recording is kept with every measurement, so changing them evaluates it again without measuring again (sweep settings are part of the recording and stay fixed).

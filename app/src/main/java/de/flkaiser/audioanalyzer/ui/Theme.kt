@@ -1,5 +1,7 @@
 package de.flkaiser.audioanalyzer.ui
 
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
+
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -21,14 +23,19 @@ import androidx.compose.ui.platform.LocalContext
  * state colours stay fixed either way, so a curve and a warning look the same on every phone.
  */
 @Composable
-fun AudioAnalyzerTheme(dark: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = false, content: @Composable () -> Unit) {
+fun AudioAnalyzerTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
+    distortion: DistortionUnit = DistortionUnit.DB,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val colors = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             AppColors.withStateColors(if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context), dark)
         else -> AppColors.scheme(dark)
     }
-    CompositionLocalProvider(LocalChartPalette provides ChartPalette.of(dark)) {
+    CompositionLocalProvider(LocalChartPalette provides ChartPalette.of(dark), LocalDistortionUnit provides distortion) {
         MaterialTheme(colorScheme = colors, content = content)
     }
 }

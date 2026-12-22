@@ -2,6 +2,10 @@
 
 package de.flkaiser.audioanalyzer.ui
 
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
+import de.flkaiser.audioanalyzer.dsp.dbToPercent
+import de.flkaiser.audioanalyzer.dsp.percentToDb
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -105,10 +109,12 @@ object RecordChartMath {
         return if (s >= 3600) "%d:%02d:%02d h".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d min".format(s / 60, s % 60)
     }
 
-    fun formatY(quantity: Quantity, y: Double, locale: Locale = Locale.getDefault()): String = when {
+    fun formatY(quantity: Quantity, y: Double, locale: Locale = Locale.getDefault(), distortion: DistortionUnit = DistortionUnit.DB): String = when {
         !y.isFinite() -> "-"
         quantity.unit == "s" -> String.format(locale, "%.2f s", y)
-        quantity == Quantity.DISTORTION_PER_STEP || quantity == Quantity.DISTORTION_OVER_TIME -> String.format(locale, "%.2f %%", y)
+        // Distortion in the unit chosen in the settings, whether stored in percent or in dB re fundamental.
+        quantity.isDistortionRatio -> distortion.format(y, locale)
+        quantity == Quantity.DISTORTION || quantity == Quantity.RUB_BUZZ -> distortion.formatDb(y, locale)
         quantity.unit == "%" -> String.format(locale, "%.0f %%", y)
         quantity.unit == "°" -> String.format(locale, "%.0f°", y)
         else -> String.format(locale, "%.1f %s", y, quantity.unit)
@@ -130,12 +136,26 @@ fun RecordChart(
     offsets: Map<String, Double> = emptyMap(),
 ) {
     val axis = quantity.axis
+    val distortion = ChartTheme.distortion
+    // Distortion ratios (percent per step) are drawn in dB re fundamental when dB is chosen.
+    val inDb = quantity.isDistortionRatio && distortion == DistortionUnit.DB
     val shown = curves.filter { it.id in visible }.map { c ->
         val o = offsets[c.id] ?: 0.0
-        if (o == 0.0) c else ChartCurve(c.id, c.label, c.x, DoubleArray(c.y.size) { c.y[it] + o }, c.style)
+        when {
+            inDb -> ChartCurve(c.id, c.label, c.x, DoubleArray(c.y.size) { percentToDb(c.y[it]) }, c.style)
+            o == 0.0 -> c
+            else -> ChartCurve(c.id, c.label, c.x, DoubleArray(c.y.size) { c.y[it] + o }, c.style)
+        }
     }
     val fullX = RecordChartMath.xRange(axis, curves)
-    val yRange = RecordChartMath.yRange(quantity, shown.map { it.y })
+    val yRange = if (inDb) PlotMath.autoRange(shown.map { it.y }, minSpan = 30.0) else RecordChartMath.yRange(quantity, shown.map { it.y })
+    // dB re fundamental axes keep their scale in percent mode, labelled in percent.
+    val percentAxis = distortion == DistortionUnit.PERCENT && (quantity == Quantity.DISTORTION || quantity == Quantity.RUB_BUZZ)
+    val unitLabel = when {
+        inDb -> "dB re fund."
+        percentAxis -> "% (log)"
+        else -> quantity.unit.ifEmpty { "value" }
+    }
     var linearCursor by remember(quantity.id) { mutableStateOf<Double?>(null) }
     val chart = remember(quantity.id, fullX) { ChartState(fullX) }
     val cursor = if (axis.logarithmic) chart.cursorHz else linearCursor
@@ -148,6 +168,7 @@ fun RecordChart(
                 cursorHz = chart.cursorHz,
                 gestures = chart.gestures { yRange },
                 modifier = plotModifier,
+                yLabel = if (percentAxis) { v -> DistortionUnit.axisPercent(v) } else { v -> "%.0f".format(v) },
             )
         } else {
             LinePlot(shown.reversed(), fullX, yRange, cursor, { linearCursor = it }, plotModifier, axis)
@@ -159,14 +180,16 @@ fun RecordChart(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Text("${quantity.label}, ${quantity.unit.ifEmpty { "value" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${quantity.label}, $unitLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (c in curves) {
                 val on = c.id in visible
                 val value = cursor?.takeIf { on }?.let { x ->
                     val drawn = shown.firstOrNull { it.id == c.id } ?: c
-                    RecordChartMath.formatY(quantity, RecordChartMath.valueAt(drawn, x, axis))
+                    val v = RecordChartMath.valueAt(drawn, x, axis)
+                    // Drawn in dB: the value back in percent for the formatter.
+                    RecordChartMath.formatY(quantity, if (inDb) dbToPercent(v) else v, distortion = distortion)
                 }
                 FilterChip(
                     selected = on,

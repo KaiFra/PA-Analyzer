@@ -1,5 +1,6 @@
 package de.flkaiser.audioanalyzer
 
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
 import de.flkaiser.audioanalyzer.dsp.HarmonicCurve
 import de.flkaiser.audioanalyzer.dsp.MeasurementResult
 import de.flkaiser.audioanalyzer.dsp.RubBuzzResult
@@ -77,19 +78,21 @@ class CurvesTest {
         val thd = curves.first { it.id == Curves.THD }
         val rb = curves.first { it.id == Curves.RUB_BUZZ_RMS }
         assertEquals("-20.0 dB", Curves.readout(fundamental, 200.0, Locale.ROOT))
-        assertEquals("-20.0 dB · 10 %", Curves.readout(thd, 200.0, Locale.ROOT))
-        assertEquals("-40.0 dB · 1.0 %", Curves.readout(thd, 100.0, Locale.ROOT))
+        assertEquals("-20.0 dB", Curves.readout(thd, 200.0, Locale.ROOT))
+        assertEquals("-40.0 dB", Curves.readout(thd, 100.0, Locale.ROOT))
+        assertEquals("10 %", Curves.readout(thd, 200.0, Locale.ROOT, DistortionUnit.PERCENT))
+        assertEquals("1.0 %", Curves.readout(thd, 100.0, Locale.ROOT, DistortionUnit.PERCENT))
         assertEquals("–", Curves.readout(thd, 400.0, Locale.ROOT))
-        assertEquals("-70.0 dB re fund.", Curves.readout(rb, 100.0, Locale.ROOT))
+        assertEquals("-70.0 dB", Curves.readout(rb, 100.0, Locale.ROOT))
         assertNull(Curves.readout(rb, 1_000.0, Locale.ROOT))
         assertEquals("-20,0 dB", Curves.readout(fundamental, 200.0, Locale.GERMANY))
     }
 
     @Test
     fun percentPrecision() {
-        assertEquals("12", Curves.percent(12.3, Locale.ROOT))
-        assertEquals("1.2", Curves.percent(1.23, Locale.ROOT))
-        assertEquals("0.12", Curves.percent(0.123, Locale.ROOT))
-        assertEquals("0.012", Curves.percent(0.0123, Locale.ROOT))
+        assertEquals("12", DistortionUnit.formatPercent(12.3, Locale.ROOT))
+        assertEquals("1.2", DistortionUnit.formatPercent(1.23, Locale.ROOT))
+        assertEquals("0.12", DistortionUnit.formatPercent(0.123, Locale.ROOT))
+        assertEquals("0.012", DistortionUnit.formatPercent(0.0123, Locale.ROOT))
     }
 }

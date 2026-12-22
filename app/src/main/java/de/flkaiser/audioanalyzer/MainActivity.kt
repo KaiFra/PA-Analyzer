@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            AudioAnalyzerTheme(dark = dark, dynamicColor = appearance.dynamicColor) {
+            AudioAnalyzerTheme(dark = dark, dynamicColor = appearance.dynamicColor, distortion = appearance.distortion) {
                 AudioAnalyzerApp(viewModel)
             }
         }

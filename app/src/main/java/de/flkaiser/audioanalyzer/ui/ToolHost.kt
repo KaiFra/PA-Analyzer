@@ -4,7 +4,6 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,11 +114,13 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
         }
         Page.STEPPED -> {
             val vm: SteppedViewModel = viewModel()
-            SideEffect { vm.audio = devices }
-            // The multitone's signal is set in the multitone tool.
-            LaunchedEffect(showSettings) { vm.refreshMultitone() }
+            val unit = ChartTheme.distortion
+            SideEffect {
+                vm.audio = devices
+                vm.distortionUnit = unit
+            }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else SteppedScreen(s, vm, devices, database = state.database)
+            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate) else SteppedScreen(s, vm, devices, database = state.database)
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()

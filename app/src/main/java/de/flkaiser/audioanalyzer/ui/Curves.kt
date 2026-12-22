@@ -1,7 +1,7 @@
 package de.flkaiser.audioanalyzer.ui
 
 import de.flkaiser.audioanalyzer.dsp.MeasurementResult
-import de.flkaiser.audioanalyzer.dsp.dbToPercent
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
 import java.util.Locale
 import kotlin.math.ln
 
@@ -61,24 +61,17 @@ object Curves {
         return values[i - 1] * (1 - t) + values[i] * t
     }
 
-    /** Cursor readout: absolute level for the fundamental, level re fundamental (and %) for the rest. */
-    fun readout(curve: Curve, frequency: Double, locale: Locale = Locale.getDefault()): String? {
+    /**
+     * Cursor readout: absolute level for the fundamental; distortion and rub & buzz relative to the
+     * fundamental, in dB or percent as chosen in the settings ([distortion]).
+     */
+    fun readout(curve: Curve, frequency: Double, locale: Locale = Locale.getDefault(), distortion: DistortionUnit = DistortionUnit.DB): String? {
         if (curve.frequencies.isEmpty() || frequency < curve.frequencies.first() / 1.05 || frequency > curve.frequencies.last() * 1.05) return null
         val i = PlotMath.nearestIndex(curve.frequencies, frequency)
         return when (curve.kind) {
             CurveKind.FUNDAMENTAL -> curve.absoluteDb[i].let { if (it.isFinite()) String.format(locale, "%.1f dB", it) else "–" }
-            CurveKind.DISTORTION -> curve.relativeDb!![i].let {
-                if (it.isFinite()) String.format(locale, "%.1f dB · %s %%", it, percent(dbToPercent(it), locale)) else "–"
-            }
-            CurveKind.RUB_BUZZ -> curve.relativeDb!![i].let { if (it.isFinite()) String.format(locale, "%.1f dB re fund.", it) else "–" }
+            CurveKind.DISTORTION, CurveKind.RUB_BUZZ -> curve.relativeDb!![i].let { if (it.isFinite()) distortion.formatDb(it, locale) else "–" }
         }
-    }
-
-    fun percent(p: Double, locale: Locale = Locale.getDefault()): String = when {
-        p >= 10 -> String.format(locale, "%.0f", p)
-        p >= 1 -> String.format(locale, "%.1f", p)
-        p >= 0.1 -> String.format(locale, "%.2f", p)
-        else -> String.format(locale, "%.3f", p)
     }
 
     private fun add(a: DoubleArray, b: DoubleArray) = DoubleArray(a.size) { a[it] + b[it] }

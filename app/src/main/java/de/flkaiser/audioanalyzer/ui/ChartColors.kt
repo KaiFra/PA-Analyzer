@@ -1,5 +1,7 @@
 package de.flkaiser.audioanalyzer.ui
 
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
+
 import de.flkaiser.audioanalyzer.dsp.CurveRoleId
 
 import androidx.compose.foundation.Canvas
@@ -272,11 +274,19 @@ fun Dash.pathEffect(density: Float): PathEffect? =
 
 internal val LocalChartPalette = staticCompositionLocalOf { ChartPalette.Light }
 
+/** Unit of distortion values (Settings, Appearance), set by [AudioAnalyzerTheme]. */
+internal val LocalDistortionUnit = staticCompositionLocalOf { DistortionUnit.DB }
+
 object ChartTheme {
     /** Chart colours of the current theme (set by [AudioAnalyzerTheme]). */
     val palette: ChartPalette
         @Composable @ReadOnlyComposable
         get() = LocalChartPalette.current
+
+    /** How distortion is shown: dB re fundamental (default) or percent, the same in every tool. */
+    val distortion: DistortionUnit
+        @Composable @ReadOnlyComposable
+        get() = LocalDistortionUnit.current
 }
 
 /** Legend key of a curve: a short line in its colour and pattern, used by every chart's chips and legend. */

@@ -43,6 +43,9 @@ class Quantity(val id: String, val label: String, val unit: String, val axis: Re
     override fun hashCode() = id.hashCode()
     override fun toString() = id
 
+    /** Distortion ratios in percent per step or over time (stepped measurements), shown in the [DistortionUnit] chosen. */
+    val isDistortionRatio: Boolean get() = id == "distortion_step" || id == "distortion_time"
+
     companion object {
         /**
          * Level over frequency: frequency responses (dB SPL with a calibrated microphone), distortion
@@ -122,14 +125,22 @@ class ResultValue(
     /** Decimals shown. */
     val decimals: Int = 1,
 ) {
-    fun format(locale: Locale = Locale.getDefault()): String = text ?: when {
+    /** A distortion ratio in percent (THD, multitone distortion), shown in the [DistortionUnit] chosen. */
+    val isDistortion: Boolean get() = unit == "%" && key in DISTORTION_KEYS
+
+    /** The value with its unit; distortion ratios in dB re fundamental when [distortion] says so. */
+    fun format(locale: Locale = Locale.getDefault(), distortion: DistortionUnit = DistortionUnit.PERCENT): String = text ?: when {
         value.isNaN() -> "-"
+        isDistortion && distortion == DistortionUnit.DB -> distortion.format(value, locale)
         unit.isEmpty() -> String.format(locale, "%.${decimals}f", value)
         else -> String.format(locale, "%.${decimals}f %s", value, unit)
     }
 
     companion object {
         fun text(key: String, label: String, text: String) = ResultValue(key, label, Double.NaN, text = text)
+
+        /** Keys of the values that are distortion ratios (see [isDistortion]). */
+        val DISTORTION_KEYS = setOf("thd_mid", "total_distortion", "distortion_mid", "noise_limit")
     }
 }
 
