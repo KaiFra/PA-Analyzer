@@ -55,10 +55,10 @@ class SteppingTest {
         assertTrue(StepPlan(stopDbfs = -6.0).validate(StepKind.MULTITONE, maxLevelDbfs = -12.0).isNotEmpty())
         assertTrue(StepPlan(stopDbfs = -12.0).validate(StepKind.MULTITONE, maxLevelDbfs = -12.0).isEmpty())
         // A series without any limit is refused: it would play to the end whatever happens.
-        val noLimits = StepPlan(limits = StepLimit.DEFAULTS.map { it.copy(enabled = false) })
+        val noLimits = StepPlan(limits = emptyList())
         assertTrue(noLimits.validate().isNotEmpty())
         // THD is a sweep limit; for the multitone only its own distortion counts.
-        val thdOnly = StepPlan(limits = StepLimit.DEFAULTS.map { it.copy(enabled = it.metric == StepMetric.THD) })
+        val thdOnly = StepPlan(limits = listOf(StepLimit(StepMetric.THD, 10.0)))
         assertTrue(thdOnly.validate(StepKind.SWEEP).isEmpty())
         assertTrue(thdOnly.validate(StepKind.MULTITONE, -12.0).isNotEmpty())
         assertTrue(StepPlan(parameter = StepParameter.REPEAT, repeats = 1).validate().isNotEmpty())
@@ -210,5 +210,93 @@ class SteppingTest {
             n++
         }
         assertEquals(StepPlan.MAX_STEPS, n)
+    }
+    @Test
+    fun interruptedSeriesContinuesAfterTheLastStep() {
+        val plan = StepPlan(startDbfs = -30.0, stopDbfs = -18.0, stepDb = 3.0, fineSteps = false)
+        val series = StepSeries(plan, StepKind.MULTITONE)
+        series.add(observation(-30.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
+        series.add(observation(-27.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
+        // A step failed here (dropout); the series keeps what it has and goes on at the failed level.
+        assertEquals(-24.0, series.nextLevel())
+        series.add(observation(-24.0, -0.5, mapOf(StepMetric.MULTITONE_DISTORTION to 1.5)))
+        assertEquals(3, series.points.size)
+        assertEquals(-21.0, series.nextLevel())
+    }
+
+    @Test
+    fun aStepMeasuredAgainReplacesItAndIsEvaluatedAnew() {
+        val plan = StepPlan(startDbfs = -30.0, stopDbfs = -18.0, stepDb = 3.0, fineSteps = false)
+        val series = StepSeries(plan, StepKind.MULTITONE)
+        series.add(observation(-30.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
+        series.add(observation(-27.0, -0.2, mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
+        // A noise burst during the third step reads as distortion over the limit and stops the series.
+        series.add(observation(-24.0, -0.4, mapOf(StepMetric.MULTITONE_DISTORTION to 40.0)))
+        assertEquals(StepMetric.MULTITONE_DISTORTION, series.stop?.metric)
+        assertNull(series.nextLevel())
+        // Measured again it is clean: the stop is gone and the series can go on.
+        val again = series.replace(3, observation(-24.0, -0.4, mapOf(StepMetric.MULTITONE_DISTORTION to 2.0)))
+        assertEquals(3, again.number)
+        assertEquals(2.0, again[StepMetric.MULTITONE_DISTORTION])
+        assertNull(series.stop)
+        assertEquals(-21.0, series.nextLevel())
+        assertEquals(-24.0, series.summary().lastClean?.levelDbfs)
+        // A new first step is the new reference: compression of all steps follows it.
+        series.replace(1, observation(-30.0, 1.0, mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
+        assertEquals(1.2, series.points[1][StepMetric.COMPRESSION], 1e-9)
+        assertEquals(1.4, series.points[2][StepMetric.COMPRESSION], 1e-9)
+        // A higher limit, set after the series stopped, lets it go on; the steps stay.
+        series.replace(3, observation(-24.0, -0.4, mapOf(StepMetric.MULTITONE_DISTORTION to 40.0)))
+        assertNull(series.nextLevel())
+        val relaxed = series.withPlan(plan.withLimit(StepLimit(StepMetric.MULTITONE_DISTORTION, 45.0)))
+        assertEquals(3, relaxed.points.size)
+        assertNull(relaxed.stop)
+        assertEquals(-21.0, relaxed.nextLevel())
+        // An earlier step over a limit stops the series there, whatever came after.
+        series.replace(2, observation(-27.0, -4.0, mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
+        assertEquals(2, series.stop?.step?.number)
+        assertEquals(StepMetric.COMPRESSION, series.stop?.metric)
+        assertNull(series.nextLevel())
+    }
+
+    @Test
+    fun distortionIsShownInTheUnitChosen() {
+        assertEquals("-20.0 dB", StepMetric.THD.format(10.0, DistortionUnit.DB))
+        assertEquals("10 %", StepMetric.THD.format(10.0, DistortionUnit.PERCENT))
+        assertEquals("3.0 dB", StepMetric.COMPRESSION.format(3.0, DistortionUnit.DB))
+        val stop = StopReason(StepMetric.MULTITONE_DISTORTION, 12.0, 10.0, StepPoint(1, -20.0, 0.0, -20.0, emptyMap(), 0.0, 0.0, 0.0, -10.0))
+        assertEquals("Multitone distortion -18.4 dB at -20 dBFS (limit -20.0 dB)", stop.describe(StepParameter.LEVEL, DistortionUnit.DB))
+    }
+    @Test
+    fun rubAndBuzzStopsTheSeriesWhenAPartStartsToRattle() {
+        // A loose part that ticks once per cycle, but only once the cone moves far enough (from -6 dBFS).
+        val rattle: (DoubleArray) -> DoubleArray = { x ->
+            val y = x.copyOf()
+            for (i in 1 until x.size) if (x[i - 1] < 0.35 && x[i] >= 0.35) y[i] += 0.025
+            y
+        }
+        val plan = StepPlan(startDbfs = -24.0, stopDbfs = 0.0, stepDb = 6.0, fineSteps = false, limits = listOf(StepLimit(StepMetric.RUB_BUZZ_PEAK, dbToPercent(-45.0))))
+        val series = run(rattle, plan)
+        val summary = series.summary()
+        assertEquals(StepMetric.RUB_BUZZ_PEAK, summary.stop?.metric)
+        assertEquals(-6.0, summary.stop?.step?.levelDbfs)
+        assertEquals(-12.0, summary.lastClean?.levelDbfs)
+        // Before the rattle the residual is far below the limit, and harmonics stay low (the system is linear).
+        val clean = summary.points.first()
+        assertTrue(clean[StepMetric.RUB_BUZZ_PEAK] < dbToPercent(-50.0), "R&B peak ${percentToDb(clean[StepMetric.RUB_BUZZ_PEAK])} dB")
+        assertTrue(clean[StepMetric.H3] < 1.0)
+        assertTrue(StepKind.SWEEP.metrics.containsAll(listOf(StepMetric.RUB_BUZZ, StepMetric.H2, StepMetric.COMPRESSION_LOW)))
+        assertTrue(StepMetric.RUB_BUZZ !in StepKind.MULTITONE.metrics)
+    }
+
+    @Test
+    fun limitsAreStoredAsText() {
+        val limits = listOf(StepLimit(StepMetric.COMPRESSION, 3.0), StepLimit(StepMetric.RUB_BUZZ_PEAK, 3.1622776601683795))
+        assertEquals(limits, StepLimit.decode(StepLimit.encode(limits)))
+        assertEquals(listOf(StepLimit(StepMetric.THD, 10.0)), StepLimit.decode("THD=10.0;NOPE=3;H2=x"))
+        assertTrue(StepLimit.decode("").isEmpty())
+        // Distortion thresholds from dB steps of the slider are within the range.
+        assertTrue(StepPlan(limits = listOf(StepLimit(StepMetric.H2, dbToPercent(-60.0)))).validate().isEmpty())
+        assertTrue(StepPlan(limits = listOf(StepLimit(StepMetric.H2, dbToPercent(-70.0)))).validate().isNotEmpty())
     }
 }

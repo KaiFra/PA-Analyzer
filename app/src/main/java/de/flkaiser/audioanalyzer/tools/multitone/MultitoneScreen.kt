@@ -28,7 +28,7 @@ import de.flkaiser.audioanalyzer.ui.defaultRecordName
 import de.flkaiser.audioanalyzer.dsp.MultitoneResult
 import de.flkaiser.audioanalyzer.dsp.MultitoneSettings
 import de.flkaiser.audioanalyzer.dsp.MultitoneSignal
-import de.flkaiser.audioanalyzer.dsp.dbToPercent
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
 import de.flkaiser.audioanalyzer.tools.ChoiceChips
 import de.flkaiser.audioanalyzer.tools.LabeledSlider
 import de.flkaiser.audioanalyzer.tools.OutputLine
@@ -100,14 +100,15 @@ fun MultitoneScreen(
 @Composable
 fun MultitoneResultView(r: MultitoneResult, view: MultitoneView, onView: (MultitoneView) -> Unit) {
     val palette = ChartTheme.palette
+    val unit = ChartTheme.distortion
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val noisy = r.noiseLimitPercent.isFinite() && r.noiseLimitPercent > 0.7 * r.totalDistortionPercent
             ReadoutCard(
-                "Total distortion", percent(r.totalDistortionPercent), Modifier.weight(1f), unit = "%",
+                "Total distortion", unit.number(r.totalDistortionPercent), Modifier.weight(1f), unit = unit.unit,
                 accent = if (noisy) palette.status(Status.WARNING) else null,
             )
-            ReadoutCard("Noise limit", percent(r.noiseLimitPercent), Modifier.weight(1f), unit = "%")
+            ReadoutCard("Noise limit", unit.number(r.noiseLimitPercent), Modifier.weight(1f), unit = unit.unit)
         }
         ChoiceChips(null, MultitoneView.entries, view, { it.label }, onView)
         MultitoneChart(r, view, palette)
@@ -136,6 +137,7 @@ private fun MultitoneChart(r: MultitoneResult, view: MultitoneView, palette: Cha
     // Multitone distortion is total distortion, so it takes the distortion red of THD.
     val distortion = palette.style(CurveRole.THD)
     val noise = palette.style(CurveRole.NOISE_FLOOR)
+    val unit = ChartTheme.distortion
     val (series, legend, caption) = when (view) {
         MultitoneView.LEVELS -> Triple(
             listOf(
@@ -152,7 +154,7 @@ private fun MultitoneChart(r: MultitoneResult, view: MultitoneView, palette: Cha
                 PlotSeries(f, r.relativeDistortionDb, distortion),
             ),
             listOf("Distortion" to distortion, "Noise floor" to noise),
-            "dB re fundamental: -20 dB = 10 %, -40 dB = 1 %, -60 dB = 0.1 %.",
+            if (unit == DistortionUnit.PERCENT) "Percent of the fundamental (log scale)." else "dB re fundamental: -20 dB = 10 %, -40 dB = 1 %, -60 dB = 0.1 %.",
         )
         MultitoneView.SPECTRUM -> Triple(
             listOf(
@@ -174,47 +176,53 @@ private fun MultitoneChart(r: MultitoneResult, view: MultitoneView, palette: Cha
         cursorHz = chart.cursorHz,
         gestures = chart.gestures(autoY),
         modifier = Modifier.fillMaxWidth().height(240.dp),
+        yLabel = if (view == MultitoneView.RELATIVE && unit == DistortionUnit.PERCENT) { v -> DistortionUnit.axisPercent(v) } else { v -> "%.0f".format(v) },
     )
     Legend(legend)
-    chart.cursorHz?.let { hz -> CursorLine(r, hz) }
+    chart.cursorHz?.let { hz -> CursorLine(r, hz, unit) }
 }
 
 /** Values of the tone nearest the cursor. */
 @Composable
-private fun CursorLine(r: MultitoneResult, hz: Double) {
+private fun CursorLine(r: MultitoneResult, hz: Double, unit: DistortionUnit) {
     val i = r.frequencies.indices.minBy { abs(ln(r.frequencies[it] / hz)) }
     val rel = r.relativeDistortionDb[i]
     val text = buildString {
         append("${formatHz(r.frequencies[i])}: fundamental ${formatDb(r.fundamentalDb[i])} dB")
         if (!rel.isNaN()) {
-            append(", distortion ${formatDb(rel)} dB (${percent(dbToPercent(rel))} %)")
+            append(", distortion ${unit.formatDb(rel)}")
             if (!r.aboveNoise(i)) append(", at the noise floor")
         }
     }
     Text(text, style = MaterialTheme.typography.bodySmall)
 }
 
-private fun percent(v: Double): String = when {
-    !v.isFinite() -> "-"
-    v >= 10 -> "%.0f".format(v)
-    v >= 1 -> "%.1f".format(v)
-    v >= 0.1 -> "%.2f".format(v)
-    else -> "%.3f".format(v)
-}
-
 @Composable
 fun MultitoneSettingsContent(settings: MultitoneSettings, onChange: (MultitoneSettings) -> Unit, sampleRate: Int = 48_000, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        MultitoneSignalSettings(settings, onChange, sampleRate)
+    }
+}
+
+/**
+ * The multitone's signal settings, for the multitone tool and for tools that play it, like the
+ * stepped measurement ([showLevel] false there: the level is what it steps). No scrolling of its own.
+ */
+@Composable
+fun MultitoneSignalSettings(settings: MultitoneSettings, onChange: (MultitoneSettings) -> Unit, sampleRate: Int = 48_000, showLevel: Boolean = true, heading: String = "Signal") {
     fun change(new: MultitoneSettings) {
         if (new.validate().isEmpty()) onChange(new)
     }
     val effective = settings.forRate(sampleRate)
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        SettingsHeading("Signal", help = WikiTopic.MULTITONE)
-        LabeledSlider(
-            "Level (RMS)", settings.levelDbfs, -50.0..-settings.crestFactorDb, { "%.0f dBFS".format(it) },
-            { change(settings.copy(levelDbfs = it)) }, step = 1.0,
-            description = "Peaks reach about %.0f dBFS. Start low with the amplifier turned down.".format(settings.levelDbfs + settings.crestFactorDb),
-        )
+    Column {
+        SettingsHeading(heading, help = WikiTopic.MULTITONE)
+        if (showLevel) {
+            LabeledSlider(
+                "Level (RMS)", settings.levelDbfs, -50.0..-settings.crestFactorDb, { "%.0f dBFS".format(it) },
+                { change(settings.copy(levelDbfs = it)) }, step = 1.0,
+                description = "Peaks reach about %.0f dBFS. Start low with the amplifier turned down.".format(settings.levelDbfs + settings.crestFactorDb),
+            )
+        }
         ChoiceChips("Crest factor", MultitoneSettings.CREST_FACTORS_DB, settings.crestFactorDb, { "%.0f dB".format(it) }) {
             change(settings.copy(crestFactorDb = it, levelDbfs = minOf(settings.levelDbfs, -it)))
         }

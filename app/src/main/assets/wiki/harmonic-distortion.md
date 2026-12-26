@@ -16,7 +16,7 @@ $$
 \mathrm{THD}(f) = \frac{\sqrt{\sum_{k=2}^{N} |H_k(kf)|^2}}{|H_1(f)|}
 $$
 
-Each harmonic alone is $d_k(f) = |H_k(kf)| / |H_1(f)|$. The app shows both in dB and in percent:
+Each harmonic alone is $d_k(f) = |H_k(kf)| / |H_1(f)|$. The app shows distortion in dB relative to the fundamental; Settings, Appearance, **Distortion in** switches every tool to percent:
 
 $$
 L = 20 \log_{10} d \qquad d = 10^{L/20}

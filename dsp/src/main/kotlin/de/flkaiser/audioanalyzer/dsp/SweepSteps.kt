@@ -56,18 +56,45 @@ object SweepSteps {
             .ifEmpty { f.indices.filter { result.fundamentalDb[it].isFinite() } }
         val gain = if (mid.isEmpty()) Double.NaN else energyAverageDb(DoubleArray(mid.size) { result.fundamentalDb[mid[it]] })
         val level = result.settings.levelDbfs
+        val metrics = HashMap<StepMetric, Double>()
+        metrics[StepMetric.THD] = if (n == 0) Double.NaN else 100.0 * sqrt(sum / n)
+        metrics[StepMetric.THD_MAX] = if (n == 0) Double.NaN else dbToPercent(worst)
+        for ((metric, order) in HARMONICS) {
+            metrics[metric] = result.harmonics.firstOrNull { it.order == order }?.let { h -> worstPercent(h.levelDb) } ?: Double.NaN
+        }
+        metrics[StepMetric.OUTPUT_LEVEL] = level + gain + splOffsetDb
+        // Rub & buzz: the frame with the most residual, and what the noise alone reads there.
+        val noise = HashMap<StepMetric, Double>()
+        val rb = result.rubBuzz
+        val rms = worstIndex(rb.rmsDb)
+        metrics[StepMetric.RUB_BUZZ] = rms?.let { dbToPercent(rb.rmsDb[it]) } ?: Double.NaN
+        rms?.let { i -> rb.noiseFloorDb.getOrNull(i)?.takeIf { it.isFinite() }?.let { noise[StepMetric.RUB_BUZZ] = dbToPercent(it) } }
+        val peak = worstIndex(rb.peakDb)
+        metrics[StepMetric.RUB_BUZZ_PEAK] = peak?.let { dbToPercent(rb.peakDb[it]) } ?: Double.NaN
+        peak?.let { i ->
+            rb.noiseFloorDb.getOrNull(i)?.takeIf { it.isFinite() }?.let { noise[StepMetric.RUB_BUZZ_PEAK] = dbToPercent(it + NOISE_CREST_DB) }
+        }
         return StepObservation(
             levelDbfs = level,
             timeSec = timeSec,
             frequencies = f,
             gainDb = result.fundamentalDb,
-            metrics = mapOf(
-                StepMetric.THD to if (n == 0) Double.NaN else 100.0 * sqrt(sum / n),
-                StepMetric.THD_MAX to if (n == 0) Double.NaN else dbToPercent(worst),
-                StepMetric.OUTPUT_LEVEL to level + gain + splOffsetDb,
-            ),
+            metrics = metrics,
+            noiseLimits = noise,
             inputPeakDbfs = result.inputPeakDbfs,
         )
     }
+
+    private val HARMONICS = listOf(StepMetric.H2 to 2, StepMetric.H3 to 3, StepMetric.H4 to 4, StepMetric.H5 to 5)
+
+    /**
+     * Peaks of noise in a rub & buzz frame lie about this much above its RMS (the largest of some
+     * thousand Gaussian samples), so a peak limit only counts clearly above what noise would read.
+     */
+    const val NOISE_CREST_DB = 12.0
+
+    private fun worstIndex(db: DoubleArray): Int? = db.indices.filter { db[it].isFinite() }.maxByOrNull { db[it] }
+
+    private fun worstPercent(db: DoubleArray): Double = worstIndex(db)?.let { dbToPercent(db[it]) } ?: Double.NaN
 
 }

@@ -12,6 +12,13 @@ object MultitoneSteps {
      */
     fun observe(result: MultitoneResult, levelDbfs: Double, timeSec: Double, splOffsetDb: Double): StepObservation {
         val gain = energyAverageDb(result.fundamentalDb)
+        // The tone with the most distortion around it, and what the noise alone reads there.
+        val rel = result.relativeDistortionDb
+        val worst = rel.indices.filter { rel[it].isFinite() }.maxByOrNull { rel[it] }
+        val noise = buildMap {
+            put(StepMetric.MULTITONE_DISTORTION, result.noiseLimitPercent)
+            worst?.let { i -> result.relativeNoiseDb[i].takeIf { it.isFinite() }?.let { put(StepMetric.MULTITONE_DISTORTION_MAX, dbToPercent(it)) } }
+        }
         return StepObservation(
             levelDbfs = levelDbfs,
             timeSec = timeSec,
@@ -19,9 +26,10 @@ object MultitoneSteps {
             gainDb = result.fundamentalDb,
             metrics = mapOf(
                 StepMetric.MULTITONE_DISTORTION to result.totalDistortionPercent,
+                StepMetric.MULTITONE_DISTORTION_MAX to (worst?.let { dbToPercent(rel[it]) } ?: Double.NaN),
                 StepMetric.OUTPUT_LEVEL to result.levelDbfs + SINE_PEAK_DB + gain + splOffsetDb,
             ),
-            noiseLimits = mapOf(StepMetric.MULTITONE_DISTORTION to result.noiseLimitPercent),
+            noiseLimits = noise,
             inputPeakDbfs = result.inputPeakDbfs,
         )
     }

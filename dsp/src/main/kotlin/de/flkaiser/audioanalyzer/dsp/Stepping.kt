@@ -16,10 +16,23 @@ import kotlin.math.min
  * next step and sums up the series.
  */
 
-/** The measurements that can be stepped, and the numbers each of them measures. */
+/** The measurements that can be stepped, and the numbers each of them measures (any of them can get a limit). */
 enum class StepKind(val label: String, val metrics: List<StepMetric>) {
-    SWEEP("Sweep", listOf(StepMetric.COMPRESSION, StepMetric.THD, StepMetric.THD_MAX, StepMetric.OUTPUT_LEVEL)),
-    MULTITONE("Multitone", listOf(StepMetric.COMPRESSION, StepMetric.MULTITONE_DISTORTION, StepMetric.OUTPUT_LEVEL)),
+    SWEEP(
+        "Sweep",
+        listOf(
+            StepMetric.COMPRESSION, StepMetric.COMPRESSION_LOW, StepMetric.COMPRESSION_MID, StepMetric.COMPRESSION_HIGH,
+            StepMetric.THD, StepMetric.THD_MAX, StepMetric.H2, StepMetric.H3, StepMetric.H4, StepMetric.H5,
+            StepMetric.RUB_BUZZ, StepMetric.RUB_BUZZ_PEAK, StepMetric.OUTPUT_LEVEL,
+        ),
+    ),
+    MULTITONE(
+        "Multitone",
+        listOf(
+            StepMetric.COMPRESSION, StepMetric.COMPRESSION_LOW, StepMetric.COMPRESSION_MID, StepMetric.COMPRESSION_HIGH,
+            StepMetric.MULTITONE_DISTORTION, StepMetric.MULTITONE_DISTORTION_MAX, StepMetric.OUTPUT_LEVEL,
+        ),
+    ),
 }
 
 /** What changes from step to step. */
@@ -31,48 +44,103 @@ enum class StepParameter(val label: String, val unit: String) {
     REPEAT("Repeat", "s"),
 }
 
-/** A number each step measures; limits stop the series at it. Higher is always worse. */
-enum class StepMetric(val label: String, val unit: String, val decimals: Int) {
+/**
+ * A number each step measures; limits stop the series at it. Higher is always worse. Distortion
+ * ([isDistortion]) is measured as a ratio in percent and shown in the [DistortionUnit] chosen.
+ * [short] is the column heading of the step table.
+ */
+enum class StepMetric(val label: String, val unit: String, val decimals: Int, val short: String, val description: String) {
     /** Level lost against the first step: median over the frequencies of the response's loss, dB. */
-    COMPRESSION("Compression", "dB", 1),
+    COMPRESSION("Compression", "dB", 1, "Compr.", "Level lost against the first step, median over frequency."),
+    COMPRESSION_LOW("Compression < 200 Hz", "dB", 1, "Low", "Level lost against the first step below 200 Hz."),
+    COMPRESSION_MID("Compression 200 Hz-2 kHz", "dB", 1, "Mid", "Level lost against the first step from 200 Hz to 2 kHz."),
+    COMPRESSION_HIGH("Compression > 2 kHz", "dB", 1, "High", "Level lost against the first step above 2 kHz."),
 
-    /** THD of the sweep, energy average over the swept range, percent. */
-    THD("THD", "%", 1),
+    /** THD of the sweep, energy average over the swept range. */
+    THD("THD", "%", 1, "THD", "THD averaged over the swept range."),
 
-    /** Highest THD at any frequency of the swept range, percent. */
-    THD_MAX("THD worst", "%", 1),
+    /** Highest THD at any frequency of the swept range. */
+    THD_MAX("THD worst", "%", 1, "THD max", "Highest THD at any frequency."),
 
-    /** Multitone: all distortion (harmonics and intermodulation) between the tones re the tones, percent. */
-    MULTITONE_DISTORTION("Multitone distortion", "%", 1),
+    /** Single harmonics, highest at any frequency. */
+    H2("H2 worst", "%", 1, "H2", "Highest 2nd harmonic at any frequency."),
+    H3("H3 worst", "%", 1, "H3", "Highest 3rd harmonic at any frequency."),
+    H4("H4 worst", "%", 1, "H4", "Highest 4th harmonic at any frequency."),
+    H5("H5 worst", "%", 1, "H5", "Highest 5th harmonic at any frequency."),
+
+    /** Rub & buzz: high-order residual re fundamental, RMS and peak, highest at any frequency. */
+    RUB_BUZZ("Rub & buzz", "%", 1, "R&B", "Rub & buzz (RMS of everything above the 10th harmonic), highest at any frequency."),
+    RUB_BUZZ_PEAK("Rub & buzz peak", "%", 1, "R&B pk", "Peak of the rub & buzz residual, highest at any frequency: impulsive buzz and rattles."),
+
+    /** Multitone: all distortion (harmonics and intermodulation) between the tones re the tones. */
+    MULTITONE_DISTORTION("Multitone distortion", "%", 1, "Dist.", "All distortion between the tones, relative to the tones."),
+
+    /** Multitone: the highest relative distortion around any tone. */
+    MULTITONE_DISTORTION_MAX("Multitone distortion worst", "%", 1, "Dist. max", "Highest distortion around any single tone."),
 
     /** Level at the microphone, dB SPL with the sound level meter's calibration (an estimate without it). */
-    OUTPUT_LEVEL("Output level", "dB SPL", 1),
+    OUTPUT_LEVEL("Output level", "dB SPL", 1, "Out", "Level at the microphone."),
     ;
 
-    fun format(v: Double): String = if (v.isFinite()) "%.${decimals}f %s".format(v, unit) else "-"
+    /** Measured in percent, shown in the [DistortionUnit] chosen. */
+    val isDistortion: Boolean get() = unit == "%"
+
+    /** Compression in one or all bands. */
+    val isCompression: Boolean get() = this == COMPRESSION || this == COMPRESSION_LOW || this == COMPRESSION_MID || this == COMPRESSION_HIGH
+
+    /** "3.0 dB", "112.0 dB SPL"; distortion as "-20.0 dB" or "10 %" by [distortion]. */
+    fun format(v: Double, distortion: DistortionUnit = DistortionUnit.PERCENT): String = when {
+        !v.isFinite() -> "-"
+        isDistortion -> distortion.format(v)
+        else -> "%.${decimals}f %s".format(v, unit)
+    }
 }
 
-/** Stop the series once [metric] reaches [threshold]. */
+/** Stop the series once [metric] reaches [threshold] (distortion in percent). */
 data class StepLimit(val metric: StepMetric, val threshold: Double, val enabled: Boolean = true) {
-    val range: ClosedFloatingPointRange<Double> get() = RANGES.getValue(metric)
+    val range: ClosedFloatingPointRange<Double> get() = rangeOf(metric)
 
     companion object {
-        /** Thresholds offered in the settings. */
-        val RANGES = mapOf(
-            StepMetric.COMPRESSION to 0.5..6.0,
-            StepMetric.THD to 1.0..30.0,
-            StepMetric.THD_MAX to 1.0..50.0,
-            StepMetric.MULTITONE_DISTORTION to 1.0..30.0,
-            StepMetric.OUTPUT_LEVEL to 70.0..135.0,
+        /** Distortion limits offered, as levels re fundamental: -60 dB (0.1 %) to -6 dB (50 %). */
+        val DISTORTION_DB_RANGE = -60.0..-6.0
+
+        /** Thresholds offered in the settings (distortion in percent, see [DISTORTION_DB_RANGE]). */
+        fun rangeOf(metric: StepMetric): ClosedFloatingPointRange<Double> = when {
+            metric.isCompression -> 0.5..6.0
+            metric.isDistortion -> dbToPercent(DISTORTION_DB_RANGE.start)..dbToPercent(DISTORTION_DB_RANGE.endInclusive)
+            else -> 70.0..135.0
+        }
+
+        /** Threshold of a newly added limit. */
+        fun default(metric: StepMetric): StepLimit = StepLimit(
+            metric,
+            when (metric) {
+                StepMetric.COMPRESSION, StepMetric.COMPRESSION_LOW, StepMetric.COMPRESSION_MID, StepMetric.COMPRESSION_HIGH -> 3.0
+                StepMetric.THD, StepMetric.MULTITONE_DISTORTION -> 10.0
+                StepMetric.THD_MAX, StepMetric.MULTITONE_DISTORTION_MAX -> dbToPercent(-10.0)
+                StepMetric.H2, StepMetric.H3, StepMetric.H4, StepMetric.H5 -> dbToPercent(-30.0)
+                StepMetric.RUB_BUZZ -> dbToPercent(-40.0)
+                StepMetric.RUB_BUZZ_PEAK -> dbToPercent(-30.0)
+                StepMetric.OUTPUT_LEVEL -> 110.0
+            },
         )
 
+        /** The limits of a new plan: compression, and the distortion of each measurement. */
         val DEFAULTS = listOf(
             StepLimit(StepMetric.COMPRESSION, 3.0),
             StepLimit(StepMetric.THD, 10.0),
-            StepLimit(StepMetric.THD_MAX, 30.0, enabled = false),
             StepLimit(StepMetric.MULTITONE_DISTORTION, 10.0),
-            StepLimit(StepMetric.OUTPUT_LEVEL, 110.0, enabled = false),
         )
+
+        /** "COMPRESSION=3.0;THD=10.0", for the preferences. */
+        fun encode(limits: List<StepLimit>): String = limits.filter { it.enabled }.joinToString(";") { "${it.metric.name}=${it.threshold}" }
+
+        /** Reads [encode]d limits; unknown or unreadable entries are left out. */
+        fun decode(text: String): List<StepLimit> = text.split(';').mapNotNull { part ->
+            val (name, value) = part.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+            val metric = StepMetric.entries.firstOrNull { it.name == name } ?: return@mapNotNull null
+            value.toDoubleOrNull()?.let { StepLimit(metric, it) }
+        }.distinctBy { it.metric }
     }
 }
 
@@ -111,6 +179,11 @@ data class StepPlan(
     fun withLimit(limit: StepLimit): StepPlan =
         copy(limits = if (limits.any { it.metric == limit.metric }) limits.map { if (it.metric == limit.metric) limit else it } else limits + limit)
 
+    fun withoutLimit(metric: StepMetric): StepPlan = copy(limits = limits.filter { it.metric != metric })
+
+    /** The limits that apply to [kind], in the order they were added. */
+    fun limitsFor(kind: StepKind): List<StepLimit> = limits.filter { it.enabled && it.metric in kind.metrics }
+
     /** Problems for measurement [kind], whose loudest possible level is [maxLevelDbfs]; empty when it can run. */
     fun validate(kind: StepKind = StepKind.SWEEP, maxLevelDbfs: Double = 0.0): List<String> = buildList {
         when (parameter) {
@@ -127,8 +200,11 @@ data class StepPlan(
                 if (pauseSec !in PAUSE_RANGE) add("Pause must be between ${PAUSE_RANGE.start.toInt()} and ${PAUSE_RANGE.endInclusive.toInt()} s.")
             }
         }
-        for (l in limits) if (l.threshold !in l.range) add("${l.metric.label} limit out of range.")
-        if (limits.none { it.enabled && it.metric in kind.metrics }) add("Switch on at least one limit.")
+        for (l in limitsFor(kind)) {
+            // A little slack: distortion limits come from dB steps of the slider.
+            if (l.threshold < l.range.start * 0.999 || l.threshold > l.range.endInclusive * 1.001) add("${l.metric.label} limit out of range.")
+        }
+        if (limitsFor(kind).isEmpty()) add("Add at least one limit.")
     }
 
     companion object {
@@ -190,9 +266,9 @@ class StepPoint(
 
 /** Why a series ended before its last planned step. [metric] null: the microphone clipped. */
 data class StopReason(val metric: StepMetric?, val value: Double, val threshold: Double, val step: StepPoint) {
-    fun describe(parameter: StepParameter): String {
+    fun describe(parameter: StepParameter, distortion: DistortionUnit = DistortionUnit.PERCENT): String {
         val at = formatX(step.x, parameter)
-        return if (metric == null) "Microphone clipped at $at" else "${metric.label} ${metric.format(value)} at $at (limit ${metric.format(threshold)})"
+        return if (metric == null) "Microphone clipped at $at" else "${metric.label} ${metric.format(value, distortion)} at $at (limit ${metric.format(threshold, distortion)})"
     }
 }
 
@@ -219,19 +295,22 @@ class StepSummary(
  * Collects the steps of one series, checks them against the limits of [plan] and says which level
  * comes next. Use: `while (true) { val level = series.nextLevel() ?: break; series.add(measure(level)) }`.
  * Microphone clipping always stops the series: the results of louder steps would be wrong.
+ *
+ * A series can be continued after it was interrupted (an error, Stop): [nextLevel] carries on after
+ * the last step. A step can be measured again with [replace]; the series is then evaluated anew
+ * (a new first step is a new reference for the compression of all steps).
  */
 class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
 
-    private val _points = ArrayList<StepPoint>()
+    private val observations = ArrayList<StepObservation>()
+    private var _points: List<StepPoint> = emptyList()
     val points: List<StepPoint> get() = _points
 
-    /** Set once a limit was reached; no further step is played. */
+    /** Set once a step reached a limit (the first such step); no further step is played. */
     var stop: StopReason? = null
         private set
 
-    private var reference: StepObservation? = null
-
-    private val activeLimits: List<StepLimit> get() = plan.limits.filter { it.enabled && it.metric in kind.metrics }
+    private val activeLimits: List<StepLimit> get() = plan.limitsFor(kind)
 
     /** True when no further step will be played. */
     val finished: Boolean get() = nextLevel() == null
@@ -267,7 +346,47 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
 
     /** Adds the measurement of the next step and checks it against the limits. */
     fun add(observation: StepObservation): StepPoint {
-        val ref = reference ?: observation.also { reference = it }
+        observations += observation
+        evaluate()
+        return _points.last()
+    }
+
+    /**
+     * Replaces step [number] (1 for the first) with a new measurement of it, e.g. after a dropout or
+     * a noise burst, and evaluates the series again. Returns the new point.
+     */
+    fun replace(number: Int, observation: StepObservation): StepPoint {
+        require(number in 1..observations.size) { "No step $number." }
+        observations[number - 1] = observation
+        evaluate()
+        return _points[number - 1]
+    }
+
+    /**
+     * The same steps under another [plan] of the same parameter, e.g. with a limit changed: points,
+     * stop and the next level are evaluated anew, so a series can go on with the new limits.
+     */
+    fun withPlan(plan: StepPlan): StepSeries {
+        require(plan.parameter == this.plan.parameter) { "A series can't change what it steps." }
+        return StepSeries(plan, kind).also { it.observations.addAll(observations); it.evaluate() }
+    }
+
+    /** Points and stop from the observations: compression against the first step, limits in order. */
+    private fun evaluate() {
+        val ref = observations.firstOrNull() ?: run { _points = emptyList(); stop = null; return }
+        _points = observations.mapIndexed { i, o -> point(i + 1, o, ref) }
+        stop = null
+        for ((i, p) in _points.withIndex()) {
+            val o = observations[i]
+            stop = when {
+                p.clipped -> StopReason(null, o.inputPeakDbfs, CLIP_DBFS, p)
+                else -> activeLimits.firstOrNull { overLimit(p, it) }?.let { StopReason(it.metric, p[it.metric], it.threshold, p) }
+            }
+            if (stop != null) break
+        }
+    }
+
+    private fun point(number: Int, observation: StepObservation, ref: StepObservation): StepPoint {
         val f = observation.frequencies
         val refGain = if (ref.frequencies.size == f.size) ref.gainDb else PositionAverage.interpolate(ref.frequencies, ref.gainDb, f)
         fun compression(keep: (Double) -> Boolean): Double {
@@ -278,31 +397,31 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
             return if (losses.isEmpty()) Double.NaN else losses[losses.size / 2]
         }
         val metrics = HashMap(observation.metrics)
+        val low = compression { it < LOW_HZ }
+        val mid = compression { it in LOW_HZ..HIGH_HZ }
+        val high = compression { it > HIGH_HZ }
         metrics[StepMetric.COMPRESSION] = compression { true }
+        metrics[StepMetric.COMPRESSION_LOW] = low
+        metrics[StepMetric.COMPRESSION_MID] = mid
+        metrics[StepMetric.COMPRESSION_HIGH] = high
         // Over the limit, but not clearly above what the noise alone would read: doesn't count.
         val inNoise = activeLimits.filter { l ->
             val v = metrics[l.metric] ?: Double.NaN
             val noise = observation.noiseLimits[l.metric]
             v.isFinite() && v >= l.threshold && noise != null && noise.isFinite() && v < NOISE_MARGIN * noise
         }.map { it.metric }.toSet()
-        val point = StepPoint(
-            number = _points.size + 1,
+        return StepPoint(
+            number = number,
             levelDbfs = observation.levelDbfs,
             timeSec = observation.timeSec,
             x = if (plan.parameter == StepParameter.LEVEL) observation.levelDbfs else observation.timeSec,
             metrics = metrics,
-            lowCompressionDb = compression { it < LOW_HZ },
-            midCompressionDb = compression { it in LOW_HZ..HIGH_HZ },
-            highCompressionDb = compression { it > HIGH_HZ },
+            lowCompressionDb = low,
+            midCompressionDb = mid,
+            highCompressionDb = high,
             inputPeakDbfs = observation.inputPeakDbfs,
             inNoise = inNoise,
         )
-        _points += point
-        stop = when {
-            point.clipped -> StopReason(null, observation.inputPeakDbfs, CLIP_DBFS, point)
-            else -> activeLimits.firstOrNull { overLimit(point, it) }?.let { StopReason(it.metric, point[it.metric], it.threshold, point) }
-        }
-        return point
     }
 
     private fun overLimit(p: StepPoint, l: StepLimit): Boolean = l.metric !in p.inNoise && p[l.metric] >= l.threshold

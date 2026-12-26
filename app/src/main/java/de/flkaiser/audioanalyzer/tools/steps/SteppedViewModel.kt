@@ -9,6 +9,7 @@ import de.flkaiser.audioanalyzer.audio.AudioSetup
 import de.flkaiser.audioanalyzer.data.CalibrationStore
 import de.flkaiser.audioanalyzer.data.SaveTarget
 import de.flkaiser.audioanalyzer.data.saveToolRecord
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
 import de.flkaiser.audioanalyzer.dsp.LevelCalibration
 import de.flkaiser.audioanalyzer.dsp.MeasurementAnalyzer
 import de.flkaiser.audioanalyzer.dsp.MeasurementResult
@@ -24,6 +25,7 @@ import de.flkaiser.audioanalyzer.dsp.SteppedRecords
 import de.flkaiser.audioanalyzer.dsp.StepKind
 import de.flkaiser.audioanalyzer.dsp.StepLimit
 import de.flkaiser.audioanalyzer.dsp.StepMetric
+import de.flkaiser.audioanalyzer.dsp.StepObservation
 import de.flkaiser.audioanalyzer.dsp.StepParameter
 import de.flkaiser.audioanalyzer.dsp.StepPlan
 import de.flkaiser.audioanalyzer.dsp.StepSeries
@@ -51,8 +53,8 @@ import kotlin.math.ceil
 
 /**
  * What to step and how: the measurement, the plan (parameter, range, limits) and the measurement's
- * signal. The multitone's signal (range, tones, crest factor, period, averages) is the one set in
- * the multitone tool; only its level is stepped.
+ * signal. The multitone's signal (range, tones, crest factor, period, averages) is set here, like the
+ * sweep's; only its level is stepped.
  */
 data class SteppedSettings(
     val kind: StepKind = StepKind.SWEEP,
@@ -63,7 +65,10 @@ data class SteppedSettings(
     /** Loudest level the measurement can play: a multitone's level is its RMS, its peaks lie a crest factor higher. */
     val maxLevelDbfs: Double get() = if (kind == StepKind.MULTITONE) -multitone.crestFactorDb else 0.0
 
-    fun validate(): List<String> = plan.validate(kind, maxLevelDbfs) + if (kind == StepKind.SWEEP) sweep.validate() else emptyList()
+    fun validate(): List<String> = plan.validate(kind, maxLevelDbfs) + when (kind) {
+        StepKind.SWEEP -> sweep.validate()
+        StepKind.MULTITONE -> multitone.validate()
+    }
 
     /** The same settings with the levels moved into what [kind] can play (after switching the measurement). */
     fun clamped(): SteppedSettings {
@@ -72,6 +77,10 @@ data class SteppedSettings(
         val start = minOf(plan.startDbfs, stop - plan.stepDb).coerceAtLeast(SweepSettings.MIN_LEVEL_DBFS)
         return copy(plan = plan.copy(startDbfs = start, stopDbfs = stop, repeatLevelDbfs = minOf(plan.repeatLevelDbfs, max)))
     }
+
+    /** True if a series measured with [other] can go on with these settings: same measurement and signal, same parameter. */
+    fun canContinue(other: SteppedSettings): Boolean =
+        kind == other.kind && plan.parameter == other.plan.parameter && sweep == other.sweep && multitone.copy(levelDbfs = 0.0) == other.multitone.copy(levelDbfs = 0.0)
 }
 
 /** The curves of one step, as the charts draw them. */
@@ -84,6 +93,9 @@ class StepCurves(
     val responseDb: DoubleArray,
     /** Distortion relative to the response (THD of the sweep, distortion between the tones of a multitone), dB. */
     val distortionDb: DoubleArray,
+    /** Rub & buzz (RMS re fundamental, dB) of a sweep over its own frequencies; empty for the multitone. */
+    val rubBuzzFrequencies: DoubleArray = DoubleArray(0),
+    val rubBuzzDb: DoubleArray = DoubleArray(0),
 )
 
 data class SteppedUiState(
@@ -91,6 +103,10 @@ data class SteppedUiState(
     val running: Boolean = false,
     /** Level of the step being played, null when idle or pausing. */
     val currentLevel: Double? = null,
+    /** Number of the step being measured (1 for the first). */
+    val currentStep: Int = 0,
+    /** Try of the current step: a failed step is measured again up to [SteppedViewModel.ATTEMPTS] times. */
+    val attempt: Int = 1,
     val stepProgress: Double = 0.0,
     /** Seconds left of the pause before the next run (repeat). */
     val pauseLeftSec: Int? = null,
@@ -101,11 +117,22 @@ data class SteppedUiState(
     val error: String? = null,
     /** True when the sound level meter was calibrated, so the output level is in real dB SPL. */
     val splCalibrated: Boolean = false,
+    /** Level the series would go on with (Continue), null when it is complete, stopped by a limit or can't go on. */
+    val continueLevel: Double? = null,
+    /** Why the series can't go on although steps are missing (the measurement was changed). */
+    val continueBlocked: String? = null,
 )
 
 interface SteppedActions {
+    /** Starts a new series. */
     fun start()
     fun stop()
+
+    /** Goes on with the series after an error or Stop, from the next step on. */
+    fun resume()
+
+    /** Measures step [number] (from 1) again and puts it in place of the old one. */
+    fun remeasure(number: Int)
     fun updateSettings(settings: SteppedSettings)
 
     /** Saves the series into the open database ([target] object). */
@@ -116,6 +143,10 @@ interface SteppedActions {
  * Stepped measurement: runs a measurement again and again at rising levels (or repeatedly at one
  * level) and stops as soon as a limit is reached, before the next step is played. Contains the
  * former maximum level test: a sweep stepped in level with compression and THD limits.
+ *
+ * A step that fails (dropout, noise burst) is measured again up to [ATTEMPTS] times before the
+ * series pauses; [resume] then goes on from there, keeping the steps measured. Any step can be
+ * measured again with [remeasure].
  */
 class SteppedViewModel(application: Application) : AndroidViewModel(application), SteppedActions {
     private val engine = AudioEngine(application)
@@ -129,16 +160,29 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
     /** Output, channel, input and sample rate from the global settings. */
     var audio = AudioSetup()
 
+    /** Unit of distortion values in texts that are saved (stop reason, limits); set from the global settings. */
+    var distortionUnit = DistortionUnit.DB
+
     private val multitoneRunner = MultitoneRunner(engine)
 
-    /** Full results of the last series' steps, kept for saving: sweeps or multitones. */
-    var sweepResults: List<MeasurementResult> = emptyList()
-        private set
-    var multitoneResults: List<MultitoneResult> = emptyList()
-        private set
+    /** The series shown and what was measured for it, step by step, for continuing and saving. */
+    private class Run(
+        var settings: SteppedSettings,
+        val startedAtMillis: Long,
+        val startedElapsed: Long,
+        val sampleRate: Int,
+        var series: StepSeries,
+        val sweeps: MutableList<MeasurementResult> = ArrayList(),
+        val multitones: MutableList<MultitoneResult> = ArrayList(),
+        val curves: MutableList<StepCurves> = ArrayList(),
+        var calibration: String? = null,
+        var splCalibrated: Boolean = false,
+    )
 
-    /** The multitone tool's signal settings (its own keys in the shared tool preferences). */
-    private fun multitoneSettings(): MultitoneSettings {
+    private var run: Run? = null
+
+    /** The multitone tool's signal settings: where the stepped multitone starts from until it is set here. */
+    private fun multitoneToolSettings(): MultitoneSettings {
         val d = MultitoneSettings()
         return d.copy(
             startHz = prefs.double("mt.start", d.startHz),
@@ -147,13 +191,20 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             crestFactorDb = prefs.double("mt.crest", d.crestFactorDb),
             periodSec = prefs.double("mt.period", d.periodSec),
             averages = prefs.int("mt.averages", d.averages),
-        ).takeIf { it.validate().isEmpty() } ?: d
+        ).let { it.copy(levelDbfs = minOf(d.levelDbfs, -it.crestFactorDb)) }.takeIf { it.validate().isEmpty() } ?: d
     }
 
-    /** The series shown, as it was measured, for saving. */
-    private class Run(val settings: SteppedSettings, val startedAtMillis: Long, val sampleRate: Int, val calibration: String?, val splCalibrated: Boolean)
-
-    private var run: Run? = null
+    private fun loadMultitone(): MultitoneSettings {
+        val tool = multitoneToolSettings()
+        return tool.copy(
+            startHz = prefs.double("steps.mt.start", tool.startHz),
+            endHz = prefs.double("steps.mt.end", tool.endHz),
+            tonesPerOctave = prefs.int("steps.mt.tones", tool.tonesPerOctave),
+            crestFactorDb = prefs.double("steps.mt.crest", tool.crestFactorDb),
+            periodSec = prefs.double("steps.mt.period", tool.periodSec),
+            averages = prefs.int("steps.mt.averages", tool.averages),
+        ).let { it.copy(levelDbfs = minOf(tool.levelDbfs, -it.crestFactorDb)) }.takeIf { it.validate().isEmpty() } ?: tool
+    }
 
     override fun save(name: String, target: SaveTarget) {
         val r = run ?: return
@@ -161,8 +212,8 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         val summary = s.summary ?: return
         if (s.running || summary.points.isEmpty()) return
         val steps = when (r.settings.kind) {
-            StepKind.SWEEP -> sweepResults.mapIndexed { i, m -> StepData.sweep(m, "$name, step ${i + 1}", r.startedAtMillis) }
-            StepKind.MULTITONE -> multitoneResults.mapIndexed { i, m -> StepData.multitone(m, "$name, step ${i + 1}", r.startedAtMillis) }
+            StepKind.SWEEP -> r.sweeps.mapIndexed { i, m -> StepData.sweep(m, "$name, step ${i + 1}", r.startedAtMillis) }
+            StepKind.MULTITONE -> r.multitones.mapIndexed { i, m -> StepData.multitone(m, "$name, step ${i + 1}", r.startedAtMillis) }
         }
         val signal = when (r.settings.kind) {
             StepKind.SWEEP -> r.settings.sweep.let { "Sweep ${RecordText.hz(it.startHz)}-${RecordText.hz(it.endHz)}, ${RecordText.seconds(it.sweepSec)}" }
@@ -176,21 +227,16 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             SetupEntry("Microphone calibration", r.calibration ?: "none"),
             SetupEntry("Output level", if (r.splCalibrated) "sound level meter calibration" else "estimate (sound level meter not calibrated)"),
         )
-        val record = SteppedRecords.from(summary, r.settings.plan, r.settings.kind, steps, name, r.startedAtMillis, setup, s.stoppedByHand)
+        val record = SteppedRecords.from(summary, r.settings.plan, r.settings.kind, steps, name, r.startedAtMillis, setup, s.stoppedByHand, distortionUnit)
         viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
-    }
-
-    /** Takes over changes made in the multitone tool; called when the tool or its settings open. */
-    fun refreshMultitone() {
-        val m = multitoneSettings()
-        if (m == _state.value.settings.multitone) return
-        _state.update { it.copy(settings = it.settings.copy(multitone = m).clamped()) }
     }
 
     private fun load(): SteppedSettings {
         val d = SteppedSettings()
         // The former max level test's values are the defaults, so nobody loses their settings.
         fun legacy(key: String, old: String, default: Double) = prefs.double(key, prefs.double(old, default))
+        val stored = prefs.string("steps.limits", "")
+        val limits = if (prefs.has("steps.limits")) StepLimit.decode(stored) else legacyLimits()
         val plan = d.plan.copy(
             parameter = StepParameter.entries.firstOrNull { it.name == prefs.string("steps.parameter", "") } ?: d.plan.parameter,
             startDbfs = legacy("steps.start", "max.start", d.plan.startDbfs),
@@ -200,9 +246,7 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             repeatLevelDbfs = prefs.double("steps.repeatLevel", d.plan.repeatLevelDbfs),
             repeats = prefs.int("steps.repeats", d.plan.repeats),
             pauseSec = prefs.double("steps.pause", d.plan.pauseSec),
-            limits = d.plan.limits.map { l ->
-                l.copy(threshold = prefs.double("steps.limit.${l.metric.name}", l.threshold), enabled = prefs.bool("steps.limit.${l.metric.name}.on", l.enabled))
-            },
+            limits = limits,
         )
         val sweep = StepSweep(
             startHz = legacy("steps.startHz", "max.startHz", d.sweep.startHz),
@@ -210,13 +254,24 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             sweepSec = legacy("steps.sweep", "max.sweep", d.sweep.sweepSec),
         )
         val kind = StepKind.entries.firstOrNull { it.name == prefs.string("steps.kind", "") && it in KINDS } ?: d.kind
-        val loaded = SteppedSettings(kind, plan, sweep, multitoneSettings()).clamped()
+        val loaded = SteppedSettings(kind, plan, sweep, loadMultitone()).clamped()
         return if (loaded.validate().isEmpty()) loaded else d.copy(multitone = loaded.multitone)
+    }
+
+    /** Limits as the first version stored them: one switch and threshold per metric. */
+    private fun legacyLimits(): List<StepLimit> {
+        val old = listOf(
+            StepLimit(StepMetric.COMPRESSION, 3.0), StepLimit(StepMetric.THD, 10.0), StepLimit(StepMetric.THD_MAX, 30.0, enabled = false),
+            StepLimit(StepMetric.MULTITONE_DISTORTION, 10.0), StepLimit(StepMetric.OUTPUT_LEVEL, 110.0, enabled = false),
+        )
+        return old.map { l -> l.copy(threshold = prefs.double("steps.limit.${l.metric.name}", l.threshold), enabled = prefs.bool("steps.limit.${l.metric.name}.on", l.enabled)) }
+            .filter { it.enabled }
     }
 
     override fun updateSettings(settings: SteppedSettings) {
         if (settings.validate().isNotEmpty() || settings.kind !in KINDS) return
         val p = settings.plan
+        val m = settings.multitone
         prefs.edit {
             put("steps.kind", settings.kind.name)
             put("steps.parameter", p.parameter.name)
@@ -227,75 +282,182 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             put("steps.repeatLevel", p.repeatLevelDbfs)
             put("steps.repeats", p.repeats)
             put("steps.pause", p.pauseSec)
-            for (l in p.limits) {
-                put("steps.limit.${l.metric.name}", l.threshold)
-                put("steps.limit.${l.metric.name}.on", l.enabled)
-            }
+            put("steps.limits", StepLimit.encode(p.limits))
             put("steps.startHz", settings.sweep.startHz)
             put("steps.endHz", settings.sweep.endHz)
             put("steps.sweep", settings.sweep.sweepSec)
+            put("steps.mt.start", m.startHz)
+            put("steps.mt.end", m.endHz)
+            put("steps.mt.tones", m.tonesPerOctave)
+            put("steps.mt.crest", m.crestFactorDb)
+            put("steps.mt.period", m.periodSec)
+            put("steps.mt.averages", m.averages)
+        }
+        // A series on screen is evaluated with the new limits, so it can go on with them.
+        val r = run
+        if (r != null && !_state.value.running && settings.canContinue(r.settings)) {
+            r.settings = r.settings.copy(plan = settings.plan)
+            r.series = r.series.withPlan(settings.plan)
         }
         _state.update { it.copy(settings = settings) }
+        publish()
+    }
+
+    /** Shows the series as it stands: summary, curves and whether it can go on. */
+    private fun publish(running: Boolean = _state.value.running) {
+        val r = run
+        _state.update { s ->
+            if (r == null) return@update s
+            val next = r.series.nextLevel()
+            val compatible = s.settings.canContinue(r.settings)
+            s.copy(
+                summary = if (r.series.points.isEmpty()) null else r.series.summary(),
+                curves = r.curves.toList(),
+                continueLevel = if (!running && compatible && r.series.points.isNotEmpty()) next else null,
+                continueBlocked = if (!running && !compatible && next != null && r.series.points.isNotEmpty()) {
+                    "The measurement was changed since this series. Start a new series to use it."
+                } else null,
+            )
+        }
     }
 
     override fun start() {
         if (job?.isActive == true) return
-        refreshMultitone()
         val settings = _state.value.settings
         settings.validate().firstOrNull()?.let { e -> _state.update { it.copy(error = e) }; return }
+        if (settings.kind == StepKind.SWEEP) lastSweep.record(LastSweep.of(TOOL, settings.sweep.sweepFor(settings.plan.plannedLevels.last())))
+        run = Run(settings, System.currentTimeMillis(), SystemClock.elapsedRealtime(), audio.sampleRate, StepSeries(settings.plan, settings.kind))
+        _state.update { it.copy(summary = null, curves = emptyList(), stoppedByHand = false, error = null) }
+        launchSeries()
+    }
+
+    override fun resume() {
+        if (job?.isActive == true) return
+        val r = run ?: return
+        if (!_state.value.settings.canContinue(r.settings) || r.series.nextLevel() == null) return
+        if (audio.sampleRate != r.sampleRate) {
+            _state.update { it.copy(error = "The sample rate was changed since this series. Start a new series.") }
+            return
+        }
+        _state.update { it.copy(stoppedByHand = false, error = null) }
+        launchSeries()
+    }
+
+    /** Measures the steps from the next one on until the series is complete or stopped. */
+    private fun launchSeries() {
+        val r = run ?: return
+        val settings = r.settings
         val audio = audio
         val splOffset = prefs.double("spl.offset", LevelCalibration.DEFAULT_OFFSET_DB)
         val calibration = calibrationStore.load()
-        if (settings.kind == StepKind.SWEEP) lastSweep.record(LastSweep.of(TOOL, settings.sweep.sweepFor(settings.plan.plannedLevels.last())))
-        sweepResults = emptyList()
-        multitoneResults = emptyList()
-        run = Run(settings, System.currentTimeMillis(), audio.sampleRate, calibration?.name, prefs.bool("spl.calibrated", false))
+        r.calibration = calibration?.name
+        r.splCalibrated = prefs.bool("spl.calibrated", false)
         job = viewModelScope.launch {
-            _state.update {
-                it.copy(running = true, summary = null, curves = emptyList(), stoppedByHand = false, error = null, splCalibrated = prefs.bool("spl.calibrated", false))
-            }
-            val series = StepSeries(settings.plan, settings.kind)
-            val sweeps = ArrayList<MeasurementResult>()
-            val multitones = ArrayList<MultitoneResult>()
-            val started = SystemClock.elapsedRealtime()
+            _state.update { it.copy(running = true, error = null, splCalibrated = r.splCalibrated, continueLevel = null, continueBlocked = null) }
             try {
                 while (true) {
                     // Decided after the last step was evaluated: once a limit is reached there is no next step.
-                    val level = series.nextLevel() ?: break
-                    if (series.points.isNotEmpty() && settings.plan.parameter == StepParameter.REPEAT) pause(settings.plan.pauseSec)
-                    _state.update { it.copy(currentLevel = level, stepProgress = 0.0, pauseLeftSec = null) }
-                    val timeSec = (SystemClock.elapsedRealtime() - started) / 1000.0
-                    val label = formatX(if (settings.plan.parameter == StepParameter.LEVEL) level else timeSec, settings.plan.parameter)
-                    val (observation, stepCurves) = when (settings.kind) {
-                        StepKind.SWEEP -> {
-                            val result = measureSweep(settings.sweep, level, audio, calibration)
-                            sweeps += result
-                            sweepResults = sweeps.toList()
-                            SweepSteps.observe(result, timeSec, splOffset) to
-                                StepCurves(sweeps.size, label, result.frequencies, result.fundamentalDb, result.thdDb)
-                        }
-                        StepKind.MULTITONE -> {
-                            val result = measureMultitone(settings.multitone, level, audio, calibration)
-                            multitones += result
-                            multitoneResults = multitones.toList()
-                            MultitoneSteps.observe(result, level, timeSec, splOffset) to
-                                StepCurves(multitones.size, label, result.frequencies, result.fundamentalDb, result.relativeDistortionDb)
-                        }
-                    }
-                    series.add(observation)
-                    _state.update { it.copy(summary = series.summary(), curves = it.curves + stepCurves) }
+                    val level = r.series.nextLevel() ?: break
+                    if (r.series.points.isNotEmpty() && settings.plan.parameter == StepParameter.REPEAT) pause(settings.plan.pauseSec)
+                    val number = r.series.points.size + 1
+                    val step = measureStep(r, number, level, audio, calibration, splOffset)
+                    r.series.add(step.observation)
+                    r.keep(number, step)
+                    publish(running = true)
                 }
             } catch (e: CancellationException) {
                 _state.update { it.copy(stoppedByHand = true) }
                 throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            } catch (e: StepFailed) {
+                _state.update { it.copy(error = e.message) }
             } finally {
-                _state.update {
-                    it.copy(running = false, currentLevel = null, pauseLeftSec = null, summary = if (series.points.isEmpty()) null else series.summary())
-                }
+                _state.update { it.copy(running = false, currentLevel = null, pauseLeftSec = null, attempt = 1) }
+                publish(running = false)
             }
         }
+    }
+
+    override fun remeasure(number: Int) {
+        if (job?.isActive == true) return
+        val r = run ?: return
+        val point = r.series.points.getOrNull(number - 1) ?: return
+        if (r.settings.plan.parameter != StepParameter.LEVEL || !_state.value.settings.canContinue(r.settings)) return
+        val audio = audio
+        if (audio.sampleRate != r.sampleRate) {
+            _state.update { it.copy(error = "The sample rate was changed since this series. Start a new series.") }
+            return
+        }
+        val splOffset = prefs.double("spl.offset", LevelCalibration.DEFAULT_OFFSET_DB)
+        val calibration = calibrationStore.load()
+        job = viewModelScope.launch {
+            _state.update { it.copy(running = true, error = null, stoppedByHand = false, continueLevel = null, continueBlocked = null) }
+            try {
+                val step = measureStep(r, number, point.levelDbfs, audio, calibration, splOffset)
+                r.series.replace(number, step.observation)
+                r.keep(number, step)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: StepFailed) {
+                _state.update { it.copy(error = e.message) }
+            } finally {
+                _state.update { it.copy(running = false, currentLevel = null, attempt = 1) }
+                publish(running = false)
+            }
+        }
+    }
+
+    /** One measured step: what the series needs, the curves and the full result. */
+    private class Step(val observation: StepObservation, val curves: StepCurves, val sweep: MeasurementResult?, val multitone: MultitoneResult?)
+
+    /** Puts [step] in place [number] (appends a new one). */
+    private fun Run.keep(number: Int, step: Step) {
+        fun <T> MutableList<T>.put(v: T) = if (number - 1 < size) set(number - 1, v) else add(v)
+        step.sweep?.let { sweeps.put(it) }
+        step.multitone?.let { multitones.put(it) }
+        curves.put(step.curves)
+    }
+
+    private class StepFailed(message: String) : Exception(message)
+
+    /**
+     * Measures one step, and again (up to [ATTEMPTS] times) when it fails: a dropout of the output or
+     * a noise burst spoils one recording, rarely the next.
+     */
+    private suspend fun measureStep(r: Run, number: Int, level: Double, audio: AudioSetup, calibration: MicCalibration?, splOffset: Double): Step {
+        val settings = r.settings
+        var last: Exception? = null
+        for (attempt in 1..ATTEMPTS) {
+            _state.update { it.copy(currentLevel = level, currentStep = number, attempt = attempt, stepProgress = 0.0, pauseLeftSec = null) }
+            val timeSec = (SystemClock.elapsedRealtime() - r.startedElapsed) / 1000.0
+            val label = formatX(if (settings.plan.parameter == StepParameter.LEVEL) level else timeSec, settings.plan.parameter)
+            try {
+                return when (settings.kind) {
+                    StepKind.SWEEP -> {
+                        val result = measureSweep(settings.sweep, level, audio, calibration)
+                        Step(
+                            SweepSteps.observe(result, timeSec, splOffset),
+                            StepCurves(number, label, result.frequencies, result.fundamentalDb, result.thdDb, result.rubBuzz.frequencies, result.rubBuzz.rmsDb),
+                            result, null,
+                        )
+                    }
+                    StepKind.MULTITONE -> {
+                        val result = measureMultitone(settings.multitone, level, audio, calibration)
+                        Step(
+                            MultitoneSteps.observe(result, level, timeSec, splOffset),
+                            StepCurves(number, label, result.frequencies, result.fundamentalDb, result.relativeDistortionDb),
+                            null, result,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+                if (attempt < ATTEMPTS) delay(RETRY_PAUSE_MS)
+            }
+        }
+        val reason = last?.message ?: last?.javaClass?.simpleName ?: "unknown error"
+        throw StepFailed("Step $number (${formatX(level, StepParameter.LEVEL)}) failed $ATTEMPTS times: $reason")
     }
 
     /** Silence between repeated runs, counted down on screen. */
@@ -341,27 +503,26 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
 
         /** Measurements this version can step. */
         val KINDS = listOf(StepKind.SWEEP, StepKind.MULTITONE)
+
+        /** Tries per step before the series pauses with an error. */
+        const val ATTEMPTS = 3
+        private const val RETRY_PAUSE_MS = 1_500L
     }
 }
 
 /** Short text for what ended the series. */
-fun stopText(state: SteppedUiState): String? {
+fun stopText(state: SteppedUiState, distortion: DistortionUnit = DistortionUnit.DB): String? {
     val s = state.summary ?: return null
     val stop = s.stop
     return when {
-        stop != null -> stop.describe(s.parameter)
+        stop != null -> stop.describe(s.parameter, distortion)
         state.stoppedByHand -> "Stopped by hand after ${s.points.size} steps"
         state.running -> null
+        state.error != null -> null
         s.complete -> "All ${s.points.size} steps measured, no limit reached"
         else -> null
     }
 }
-
-/** Limits that apply to [kind], in the order of its metrics. */
-fun StepPlan.limitsFor(kind: StepKind): List<StepLimit> = kind.metrics.mapNotNull { m -> limits.firstOrNull { it.metric == m } }
-
-/** Metrics with an enabled limit, for texts like "stops at 3 dB compression or 10 % THD". */
-fun StepPlan.activeLimits(kind: StepKind): List<StepLimit> = limitsFor(kind).filter { it.enabled }
 
 /** The metric of a kind that measures distortion (THD for the sweep). */
 val StepKind.distortion: StepMetric get() = if (this == StepKind.MULTITONE) StepMetric.MULTITONE_DISTORTION else StepMetric.THD

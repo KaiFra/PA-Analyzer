@@ -322,7 +322,8 @@ private fun CursorLine(chart: ChartState) {
 @Composable
 private fun CurveChip(curve: Curve, visible: Boolean, cursorHz: Double?, modifier: Modifier = Modifier, onToggle: () -> Unit) {
     val style = curveStyle(curve.id)
-    val value = if (visible) cursorHz?.let { Curves.readout(curve, it) } else null
+    val unit = ChartTheme.distortion
+    val value = if (visible) cursorHz?.let { Curves.readout(curve, it, distortion = unit) } else null
     FilterChip(
         selected = visible,
         onClick = onToggle,

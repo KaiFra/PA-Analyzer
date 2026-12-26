@@ -41,6 +41,7 @@ import de.flkaiser.audioanalyzer.audio.OutputChannel
 import de.flkaiser.audioanalyzer.dsp.MicCalibration
 import android.os.Build
 import androidx.compose.material3.Switch
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
 import de.flkaiser.audioanalyzer.settings.Appearance
 import de.flkaiser.audioanalyzer.settings.SettingsForm
 import de.flkaiser.audioanalyzer.settings.ThemeMode
@@ -215,6 +216,10 @@ internal fun AppearanceSettings(appearance: Appearance, onChange: (Appearance) -
             Switch(checked = appearance.dynamicColor, onCheckedChange = { onChange(appearance.copy(dynamicColor = it)) })
         }
     }
+    Choice("Distortion in", DistortionUnit.entries, appearance.distortion, { it.label }, enabled = true, help = WikiTopic.HARMONIC_DISTORTION) {
+        onChange(appearance.copy(distortion = it))
+    }
+    Hint("Relative to the fundamental: -20 dB = 10 %, -40 dB = 1 %, -60 dB = 0.1 %. Applies to THD, harmonics, rub & buzz, multitone distortion and the limits of stepped measurements in every tool.")
     ChartColorKey()
 }
 

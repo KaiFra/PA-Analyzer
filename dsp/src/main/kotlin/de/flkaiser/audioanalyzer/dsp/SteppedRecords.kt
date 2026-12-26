@@ -9,11 +9,15 @@ class StepData(
     val distortionDb: DoubleArray,
     /** The step as the measurement's own file (CSV), so it can be opened in its tool. */
     val dataFile: ByteArray,
+    /** Rub & buzz of a sweep (RMS re fundamental, dB) over its own frequencies; empty for other measurements. */
+    val rubBuzzFrequencies: DoubleArray = DoubleArray(0),
+    val rubBuzzDb: DoubleArray = DoubleArray(0),
 ) {
     companion object {
         fun sweep(result: MeasurementResult, name: String, createdAtMillis: Long) = StepData(
             result.frequencies, result.fundamentalDb, result.thdDb,
             MeasurementFile.write(MeasurementDocument(name, createdAtMillis, result)).toByteArray(Charsets.UTF_8),
+            result.rubBuzz.frequencies, result.rubBuzz.rmsDb,
         )
 
         fun multitone(result: MultitoneResult, name: String, createdAtMillis: Long) = StepData(
@@ -44,6 +48,8 @@ object SteppedRecords {
         createdAtMillis: Long,
         setup: List<SetupEntry>,
         stoppedByHand: Boolean = false,
+        /** Unit of the distortion values in the texts (stop reason, limits). */
+        distortionUnit: DistortionUnit = DistortionUnit.PERCENT,
     ): MeasurementRecord {
         val points = summary.points
         val overTime = summary.parameter == StepParameter.REPEAT
@@ -62,9 +68,15 @@ object SteppedRecords {
             add(curve("compression_high", "Compression > 2 kHz", compression, CurveRoleId.TOP) { it.highCompressionDb })
             if (kind == StepKind.MULTITONE) {
                 add(curve("distortion", "Multitone distortion", distortion, CurveRoleId.DISTORTION, primary = true) { it[StepMetric.MULTITONE_DISTORTION] })
+                add(curve("distortion_max", "Multitone distortion (worst tone)", distortion, CurveRoleId.HARMONIC) { it[StepMetric.MULTITONE_DISTORTION_MAX] })
             } else {
                 add(curve("thd", "THD (average)", distortion, CurveRoleId.DISTORTION, primary = true) { it[StepMetric.THD] })
                 add(curve("thd_max", "THD (worst)", distortion, CurveRoleId.HARMONIC) { it[StepMetric.THD_MAX] })
+                for (h in listOf(StepMetric.H2, StepMetric.H3, StepMetric.H4, StepMetric.H5)) {
+                    add(curve("${h.name.lowercase()}_max", "${h.name} (worst)", distortion, CurveRoleId.HARMONIC) { it[h] })
+                }
+                add(curve("rub_buzz", "Rub & buzz (worst)", distortion, CurveRoleId.RUB_BUZZ_RMS) { it[StepMetric.RUB_BUZZ] })
+                add(curve("rub_buzz_peak", "Rub & buzz peak (worst)", distortion, CurveRoleId.RUB_BUZZ_PEAK) { it[StepMetric.RUB_BUZZ_PEAK] })
             }
             add(curve("output", "Output level", output, CurveRoleId.MEASURED, primary = true) { it[StepMetric.OUTPUT_LEVEL] })
             for ((i, step) in steps.withIndex()) {
@@ -72,6 +84,9 @@ object SteppedRecords {
                 val at = points.getOrNull(i)?.let { formatX(it.x, summary.parameter) } ?: "step $n"
                 add(ResultCurve("step$n.fundamental", "Response $at", Quantity.LEVEL, step.frequencies, step.responseDb, CurveRoleId.MEASURED, step = n))
                 add(ResultCurve("step$n.$distortionKey", "${distortionMetric.label} $at", Quantity.DISTORTION, step.frequencies, step.distortionDb, CurveRoleId.DISTORTION, step = n))
+                if (step.rubBuzzDb.isNotEmpty()) {
+                    add(ResultCurve("step$n.rb_rms", "Rub & buzz $at", Quantity.RUB_BUZZ, step.rubBuzzFrequencies, step.rubBuzzDb, CurveRoleId.RUB_BUZZ_RMS, step = n))
+                }
             }
         }
         val values = buildList {
@@ -80,7 +95,7 @@ object SteppedRecords {
                 ResultValue.text(
                     "stopped_by", "Stopped by",
                     when {
-                        stop != null -> stop.describe(summary.parameter)
+                        stop != null -> stop.describe(summary.parameter, distortionUnit)
                         stoppedByHand -> "Stopped by hand"
                         else -> "All steps measured, no limit reached"
                     },
@@ -102,8 +117,8 @@ object SteppedRecords {
                     if (plan.fineSteps) ", finer near a limit" else ""
             StepParameter.REPEAT -> "${plan.repeats} runs at ${RecordText.num(plan.repeatLevelDbfs)} dBFS, ${RecordText.seconds(plan.pauseSec)} pause"
         }
-        val limits = plan.limits.filter { it.enabled && it.metric in kind.metrics }
-            .joinToString(", ") { "${it.metric.label} ${RecordText.num(it.threshold)} ${it.metric.unit}" }
+        val limits = plan.limitsFor(kind)
+            .joinToString(", ") { "${it.metric.label} ${it.metric.format(it.threshold, distortionUnit)}" }
         val allSetup = listOf(SetupEntry("Stepping", stepping), SetupEntry("Stop at", limits.ifEmpty { "-" })) + setup
         val attachments = steps.mapIndexed { i, s -> Attachment(stepFile(i + 1), s.dataFile) }
         return MeasurementRecord(TYPE, name, createdAtMillis, allSetup, values, curves, attachments)

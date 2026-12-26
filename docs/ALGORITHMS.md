@@ -64,14 +64,20 @@ A measurement is repeated while one parameter changes: the level rises (e.g. -30
 handed to `StepSeries` as a `StepObservation`: the response relative to the drive and the
 metrics the measurement computes itself. Compression is the median level lost against the
 first step, overall and below 200 Hz / 200 Hz-2 kHz / above 2 kHz. For sweeps, THD is the
-energy average over the swept range (and the worst single frequency); the output level is
+energy average over the swept range (and the worst single frequency); H2-H5 and rub & buzz
+(RMS and peak) are the highest value at any frequency; the output level is
 drive + mean response 200 Hz-2 kHz + the sound level meter's calibration (SPL of a full-scale
-sine). After every step the enabled limits (compression, THD, THD worst, multitone distortion,
-output level) are checked; once one is reached, or the microphone clips, `nextLevel()` returns
-null and no louder step is played. Values within twice their noise-only reading don't count.
-With fine steps the step halves (down to 0.5 dB) once a value passes half its limit or the next
-step would pass the output target. The summary gives the last clean step and, per limit, where
-it was crossed, interpolated linearly between the steps around it.
+sine). For multitones, the distortion between the tones overall and at the worst tone. After
+every step the plan's limits (a list of `StepLimit`, any `StepMetric` of the measurement) are
+checked; once one is reached, or the microphone clips, `nextLevel()` returns null and no louder
+step is played. Values within twice their noise-only reading don't count (rub & buzz peak: the
+noise floor at that frequency + 12 dB crest). With fine steps the step halves (down to 0.5 dB)
+once a value passes half its limit or the next step would pass the output target. The summary
+gives the last clean step and, per limit, where it was crossed, interpolated linearly between
+the steps around it. The series keeps its observations: `replace()` puts a step measured again
+in place, `withPlan()` applies changed limits, and both evaluate the whole series anew. A step
+whose analysis fails is measured up to three times before the series stops; it can go on from
+there with the same signal.
 
 ## Multitone distortion (`MultitoneSignal`, `MultitonePlayback`, `MultitoneAnalyzer`)
 

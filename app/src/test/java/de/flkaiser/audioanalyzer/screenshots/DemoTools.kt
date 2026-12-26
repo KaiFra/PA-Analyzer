@@ -22,6 +22,9 @@ import de.flkaiser.audioanalyzer.dsp.SincInterpolator
 import de.flkaiser.audioanalyzer.dsp.OctaveBands
 import de.flkaiser.audioanalyzer.dsp.PlaybackPlan
 import de.flkaiser.audioanalyzer.dsp.StepKind
+import de.flkaiser.audioanalyzer.dsp.dbToPercent
+import de.flkaiser.audioanalyzer.dsp.StepMetric
+import de.flkaiser.audioanalyzer.dsp.StepLimit
 import de.flkaiser.audioanalyzer.dsp.StepPlan
 import de.flkaiser.audioanalyzer.dsp.StepSeries
 import de.flkaiser.audioanalyzer.dsp.StepSweep
@@ -162,31 +165,46 @@ object DemoTools {
 
     // ---- Stepped measurement ----
 
-    val stepped: SteppedUiState by lazy {
-        val settings = SteppedSettings(plan = StepPlan(startDbfs = -24.0, stopDbfs = 0.0, stepDb = 3.0), sweep = StepSweep(sweepSec = 1.0))
+    val stepped: SteppedUiState by lazy { steppedSeries(Int.MAX_VALUE) }
+
+    /** The same series, cut short after five steps because the next one could not be measured. */
+    val steppedInterrupted: SteppedUiState by lazy {
+        steppedSeries(5).copy(
+            error = "Step 6 (-9 dBFS) failed 3 times: the test signal was not received cleanly: too much noise, or the output drops out.",
+            continueLevel = -9.0,
+        )
+    }
+
+    private fun steppedSeries(maxSteps: Int): SteppedUiState {
+        val limits = listOf(StepLimit(StepMetric.COMPRESSION, 3.0), StepLimit(StepMetric.THD, 10.0), StepLimit(StepMetric.RUB_BUZZ_PEAK, dbToPercent(-40.0)))
+        val settings = SteppedSettings(plan = StepPlan(startDbfs = -24.0, stopDbfs = 0.0, stepDb = 3.0, limits = limits), sweep = StepSweep(sweepSec = 1.0))
         val series = StepSeries(settings.plan, StepKind.SWEEP)
         val curves = ArrayList<StepCurves>()
-        while (true) {
+        while (curves.size < maxSteps) {
             val level = series.nextLevel() ?: break
             val sweep = settings.sweep.sweepFor(level, SweepSettings(preSilenceSec = 0.2, postSilenceSec = 0.5))
             val plan = PlaybackPlan(sweep)
             val played = plan.render()
             val latency = 4_800
-            // A speaker that limits softly: tanh, and a little less bass the louder it plays.
+            // A speaker that limits softly: tanh, and a little less bass the louder it plays. From about
+            // -8 dBFS a loose part ticks once per cycle (rub & buzz).
             val bass = 1.0 - 0.6 * (level + 24.0) / 24.0
             var low = 0.0
+            var previous = 0.0
             val rec = FloatArray(plan.recordSamples) { i ->
                 val j = i - latency
                 if (j !in played.indices) return@FloatArray 0f
                 val x = played[j].toDouble()
                 low += 0.002 * (x - low)
-                (0.6 * tanh(2.2 * (x - (1 - bass) * 0.5 * low)) / 2.2).toFloat()
+                val tick = if (previous < 0.38 && x >= 0.38) 0.02 else 0.0
+                previous = x
+                (0.6 * tanh(2.2 * (x - (1 - bass) * 0.5 * low)) / 2.2 + tick).toFloat()
             }
             val result = MeasurementAnalyzer(sweep).analyze(rec)
             val point = series.add(SweepSteps.observe(result, timeSec = 0.0, splOffsetDb = 120.0))
-            curves += StepCurves(point.number, formatX(point.x, settings.plan.parameter), result.frequencies, result.fundamentalDb, result.thdDb)
+            curves += StepCurves(point.number, formatX(point.x, settings.plan.parameter), result.frequencies, result.fundamentalDb, result.thdDb, result.rubBuzz.frequencies, result.rubBuzz.rmsDb)
         }
-        SteppedUiState(settings = settings, summary = series.summary(), curves = curves, splCalibrated = true)
+        return SteppedUiState(settings = settings, summary = series.summary(), curves = curves, splCalibrated = true)
     }
 
     // ---- Multitone distortion ----

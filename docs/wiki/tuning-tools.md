@@ -18,9 +18,13 @@ More: [Sub/top time alignment](../../app/src/main/assets/wiki/time-alignment.md)
 
 ## Stepped measurement
 
-Runs a sweep or a multitone again and again while the level rises (start, stop and step in the gear), or repeats it at one level with pauses to show how the system heats up. Under **Stop at** you switch on the limits: compression, THD, THD at the worst frequency, multitone distortion or an output level in dB SPL. After each step the app checks them; once one is reached, the next, louder step is not played. A clipping microphone always stops, and **Stop** ends the series at any time. Near a limit the step halves, so the last step before it is smaller.
+Runs a sweep or a multitone again and again while the level rises (start, stop and step in the gear), or repeats it at one level with pauses to show how the system heats up. Under **Stop at** is the list of limits; **Add limit** adds any result: compression (overall or below 200 Hz, 200 Hz-2 kHz, above 2 kHz), THD, THD at the worst frequency, H2 to H5, rub & buzz (RMS or peak), multitone distortion or an output level in dB SPL. After each step the app checks them; once one is reached, the next, louder step is not played. A clipping microphone always stops, and **Stop** ends the series at any time. Near a limit the step halves, so the last step before it is smaller. The sweep or multitone signal is set in the same settings page.
 
-The result shows the last clean step, where each limit was reached, compression and distortion over the level, the response and distortion of every step, and a table. **Save** stores the series as one measurement in the open database. The multitone uses the signal set in the multitone tool. Start well below the speaker's limit and keep ears protected.
+<img src="../screenshots/tool-stepped-continue.png" width="200" alt="Stepped measurement after a failed step" align="right">
+
+A step that fails (a Wi-Fi dropout of a network speaker, a loud noise) is measured again up to three times. If it still fails, the series stops with the reason and keeps the steps so far: **Continue at** goes on from the failed step, **Start over** begins anew. Tap a row of the table to measure that step again; the series is then checked against the limits anew.
+
+The result shows the last clean step, what stopped the series, where each limit was reached, compression and distortion over the level, the response, distortion and rub & buzz of every step, and a table. Distortion is in dB relative to the fundamental, or in % (**Settings → Appearance → Distortion in**). **Save** stores the series as one measurement in the open database. Start well below the speaker's limit and keep ears protected.
 
 More: [Stepped measurement](../../app/src/main/assets/wiki/stepped.md).
 

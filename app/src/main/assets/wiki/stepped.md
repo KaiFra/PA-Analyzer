@@ -10,23 +10,40 @@ A stepped measurement runs the same measurement again and again while one parame
 The measurement itself is either
 
 - a [synchronized sweep](sweep.md), which gives the frequency response and the [harmonic distortion](harmonic-distortion.md) of every step, or
-- a [multitone](multitone.md) with the signal set in the multitone tool, which gives the response at the tones and the distortion between them (harmonics and intermodulation). Its level is the RMS level; the peaks lie a crest factor higher, so the levels stop that far below 0 dBFS.
+- a [multitone](multitone.md), which gives the response at the tones and the distortion between them (harmonics and intermodulation). Its signal (crest factor, range, tones per octave, period, averages) is set right in the stepped measurement's settings and is its own; the multitone tool keeps its settings. Its level is the RMS level; the peaks lie a crest factor higher, so the levels stop that far below 0 dBFS.
 
 ## Limits
 
-After every step the results are checked against the limits that are switched on. Once one is reached, the series ends: **the next, louder step is not played**. Stop ends the series at any time, also in the middle of a sweep.
+After every step the results are checked against the limits in the list under **Stop at**. **Add limit** adds any result of the measurement; the cross removes one. Once one is reached, the series ends: **the next, louder step is not played**. Stop ends the series at any time, also in the middle of a sweep.
 
-| Limit | What it measures |
-|---|---|
-| Compression | Level lost against the first step, median over frequency |
-| THD | Harmonic distortion, averaged over the swept range |
-| THD worst | Highest THD at any single frequency |
-| Multitone distortion | All distortion between the tones, relative to the tones |
-| Output level | Level at the microphone in dB SPL |
+| Limit | What it measures | Sweep | Multitone |
+|---|---|---|---|
+| Compression | Level lost against the first step, median over frequency | yes | yes |
+| Compression < 200 Hz, 200 Hz-2 kHz, > 2 kHz | The same in one frequency range | yes | yes |
+| THD | Harmonic distortion, averaged over the swept range | yes | |
+| THD worst | Highest THD at any single frequency | yes | |
+| H2 to H5 worst | Highest level of that harmonic at any frequency | yes | |
+| Rub & buzz | Highest [rub and buzz](rub-and-buzz.md) RMS at any frequency | yes | |
+| Rub & buzz peak | Highest rub and buzz peak: impulsive buzz and rattles | yes | |
+| Multitone distortion | All distortion between the tones, relative to the tones | | yes |
+| Multitone distortion worst | Highest distortion around any single tone | | yes |
+| Output level | Level at the microphone in dB SPL | yes | yes |
+
+Limits that don't fit the measurement (THD for a multitone) are kept but not used, so switching between sweep and multitone doesn't lose them. Changing a limit after a series re-evaluates the steps measured so far.
+
+Distortion, harmonics and rub and buzz are relative to the fundamental and shown in dB, or in percent if chosen under Settings, Appearance, **Distortion in**: $L = 20 \log_{10} d$, so -20 dB is 10 %, -40 dB is 1 %. The limit sliders move in 1 dB steps either way.
+
+Rub and buzz rises late and steeply: a loose part or a rubbing voice coil stays silent until the cone moves far enough, then it rattles on every cycle. A rub and buzz peak limit (for example -40 dB) stops the series at the first step where that happens, often before THD or compression show anything.
 
 A distortion value counts only when it is at least twice what the background noise alone would read (the multitone measures its noise floor). In a noisy room the quietest steps then don't stop the series.
 
 A clipping microphone always stops the series, because the results of louder steps would be wrong.
+
+## When a step fails
+
+A step can fail although the speaker is fine: a Wi-Fi dropout of a network speaker, a door slamming, a call. The app then measures the same step again, up to three times, with a short pause. Only when all three fail does the series stop with the reason. The steps so far are kept, and **Continue at** goes on with the failed step; **Start over** begins a new series.
+
+Any step can be measured again later: tap its row in the table. The new result takes its place, and the whole series is checked against the limits anew. Continue works as long as the measurement's signal stays the same; the limits and the stop level may change in between.
 
 **Finer steps near a limit**: once a value passes half its limit (or the next step would pass the output level target), the step size halves, down to 0.5 dB. The last step before the limit is then smaller, which spares the speakers and finds the limit more precisely.
 
@@ -48,6 +65,8 @@ $$
 \text{THD} = 100\,\% \cdot \sqrt{\frac{1}{N} \sum_{i=1}^{N} 10^{\,\text{THD}_\text{dB}(f_i)/10}}
 $$
 
+THD worst, H2 to H5 worst and rub and buzz take the highest value at any frequency instead, because a single resonance or a rattle at one frequency is what matters there. Each of them only counts where it lies clearly above what the background noise would read at that frequency.
+
 ## Output level
 
 For a sweep, the output level is the level of the sine at the microphone while the sweep passes 200 Hz to 2 kHz, as the [sound level meter](sound-level.md) would show it, unweighted:
@@ -65,7 +84,7 @@ $L_\text{cal}$ is the level of a full-scale sine from the sound level meter's ca
 
 ## Saving
 
-**Save** stores the whole series as one measurement in the open [database](database.md): compression, distortion and output level over the level (or over time), the values above, and the response and distortion of every step. On the measurement's page the step curves can be switched on; they are coloured from the first to the last step. Each step's own data is kept as well, so series of two speakers can be compared like any other measurements.
+**Save** stores the whole series as one measurement in the open [database](database.md): compression, distortion, harmonics, rub and buzz and output level over the level (or over time), the values above, and the response and distortion of every step. On the measurement's page the step curves can be switched on; they are coloured from the first to the last step. Each step's own data is kept as well, so series of two speakers can be compared like any other measurements.
 
 ## The physics
 
@@ -78,5 +97,7 @@ $L_\text{cal}$ is the level of a full-scale sine from the sound level meter's ca
 ## See also
 
 - [Harmonic distortion and THD](harmonic-distortion.md)
+- [Rub and buzz](rub-and-buzz.md)
+- [Multitone distortion](multitone.md)
 - [Exponential sine sweep](sweep.md)
 - [Sound level meter](sound-level.md)
