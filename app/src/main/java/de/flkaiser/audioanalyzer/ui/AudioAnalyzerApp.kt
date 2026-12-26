@@ -62,6 +62,13 @@ internal fun backTarget(page: Page, settingsOpenedFrom: Page, lastMeasurePage: P
     else -> Page.HOME
 }
 
+/**
+ * The tool whose settings stay open when [page] is shown. The global settings and the wiki are opened from
+ * a tool's settings (audio card, "?"), so they lead back to them; any other page closes them.
+ */
+internal fun keptToolSettings(open: Page?, page: Page): Page? =
+    open?.takeIf { page == it || page == Page.SETTINGS || page == Page.WIKI }
+
 /** Title, tabs, settings action and wiki article ([help]) of the bar above a page. */
 private class Chrome(
     val title: String,
@@ -106,9 +113,9 @@ fun AudioAnalyzerApp(
             else -> Unit
         }
     }
-    AppScaffold(state, viewModel, database = DatabaseHost(databaseState, databaseViewModel, openInTool)) { landscape, settingsOpen, onSettingsOpen ->
+    AppScaffold(state, viewModel, database = DatabaseHost(databaseState, databaseViewModel, openInTool)) { landscape, settingsOpen ->
         val roomState by roomViewModel.state.collectAsStateWithLifecycle()
-        RoomScreen(roomState, roomViewModel, state, landscape, settingsOpen, onSettingsOpen) { modifier ->
+        RoomScreen(roomState, roomViewModel, state, landscape, settingsOpen, onChangeAudio = { viewModel.selectPage(Page.SETTINGS) }) { modifier ->
             ArCameraPreview(roomViewModel.tracker, modifier)
         }
     }
@@ -121,20 +128,22 @@ class DatabaseHost(
     val openInTool: (Long, de.flkaiser.audioanalyzer.dsp.MeasurementType) -> Unit = { _, _ -> },
 )
 
-/** Content of the room map tool: (landscape, settings dialog open, open or close the dialog). */
-typealias RoomContent = @Composable (landscape: Boolean, settingsOpen: Boolean, onSettingsOpen: (Boolean) -> Unit) -> Unit
+/** Content of the room map tool: (landscape, its settings are open). */
+typealias RoomContent = @Composable (landscape: Boolean, settingsOpen: Boolean) -> Unit
 
 /**
  * The whole UI for a given state; separated from the ViewModel so it can be rendered in screenshot tests.
- * [initialWikiPath] opens the wiki at an article (see [WikiStack]) when the page is [Page.WIKI].
+ * [initialWikiPath] opens the wiki at an article (see [WikiStack]) when the page is [Page.WIKI],
+ * [initialSettingsOpen] the settings of the tool the page shows.
  */
 @Composable
 fun AppScaffold(
     state: UiState,
     viewModel: AppActions,
     initialWikiPath: String = "",
+    initialSettingsOpen: Boolean = false,
     database: DatabaseHost = DatabaseHost(),
-    room: RoomContent = { _, _, _ -> },
+    room: RoomContent = { _, _ -> },
 ) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -156,26 +165,26 @@ fun AppScaffold(
         }
     }
 
-    // Viewing curves in landscape: give the chart the whole screen (system bars come back with a swipe).
-    ImmersiveMode(enabled = landscape && (page == Page.RESULTS && state.current != null || page == Page.LIVE))
-
     // Back: tools return to the welcome page, settings to where they were opened from.
     var lastMeasurePage by rememberSaveable { mutableStateOf(Page.MEASURE) }
     var shownPage by rememberSaveable { mutableStateOf(page) }
     var settingsOpenedFrom by rememberSaveable { mutableStateOf(Page.HOME) }
-    // Tools with their own ViewModel show their settings in place of the tool; back closes them.
-    var toolSettingsOpen by rememberSaveable { mutableStateOf(false) }
-    // The global settings were opened from a tool's settings: back reopens them.
-    var settingsFromToolSettings by rememberSaveable { mutableStateOf(false) }
+    // The tool whose settings are open. They show in place of the tool (over it for the room map); back closes them.
+    var settingsOpenFor by rememberSaveable { mutableStateOf(page.takeIf { initialSettingsOpen }) }
+    val toolSettingsOpen = settingsOpenFor == page
+    val liveView = rememberSaveable(saver = LiveViewState.Saver) { LiveViewState() }
     LaunchedEffect(page) {
         if (page in FREQUENCY_RESPONSE.map { it.first }) lastMeasurePage = page
-        if (page == Page.SETTINGS && shownPage != Page.SETTINGS) {
-            settingsOpenedFrom = shownPage
-            settingsFromToolSettings = toolSettingsOpen
-        }
-        toolSettingsOpen = shownPage == Page.SETTINGS && page == settingsOpenedFrom && settingsFromToolSettings
+        // Coming back to the global settings from the wiki doesn't change where they were opened from.
+        if (page == Page.SETTINGS && shownPage != Page.SETTINGS && shownPage != Page.WIKI) settingsOpenedFrom = shownPage
+        settingsOpenFor = keptToolSettings(settingsOpenFor, page)
+        if (page != Page.LIVE && page != Page.SETTINGS && page != Page.WIKI) liveView.reset()
         shownPage = page
     }
+
+    // Viewing curves in landscape: give the chart the whole screen (system bars come back with a swipe).
+    ImmersiveMode(enabled = landscape && (page == Page.RESULTS && state.current != null || page == Page.LIVE && !toolSettingsOpen))
+
     // The wiki keeps its own back stack (see WikiStack) and returns to the page it was opened from.
     var wikiPath by rememberSaveable { mutableStateOf(initialWikiPath) }
     var wikiReturn by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -192,18 +201,18 @@ fun AppScaffold(
     val back = if (page == Page.WIKI) wikiReturn else backTarget(page, settingsOpenedFrom, lastMeasurePage)
     val onBack: () -> Unit = {
         when {
-            toolSettingsOpen -> toolSettingsOpen = false
+            toolSettingsOpen -> settingsOpenFor = null
             page == Page.WIKI && WikiStack.depth(wikiPath) > 1 -> wikiPath = WikiStack.pop(wikiPath)
             else -> back?.let(viewModel::selectPage)
         }
     }
     BackHandler(enabled = back != null || toolSettingsOpen, onBack = onBack)
 
-    // The live tools keep their settings in a dialog, opened from the gear in the top bar.
-    var liveSettingsOpen by rememberSaveable { mutableStateOf(false) }
-    var roomSettingsOpen by rememberSaveable { mutableStateOf(false) }
-
     val help = helpTopic(page, state.live.mode)
+    val openToolSettings = { settingsOpenFor = page }
+    fun toolChrome(title: String) =
+        if (toolSettingsOpen) Chrome("$title settings", help = help)
+        else Chrome(title, settingsLabel = "$title settings", onSettings = openToolSettings, help = help)
     val chrome: Chrome? = when (page) {
         Page.HOME -> null
         Page.MEASURE, Page.RESULTS, Page.EQ -> Chrome(
@@ -213,22 +222,11 @@ fun AppScaffold(
             onSettings = { viewModel.selectPage(Page.SWEEP_SETTINGS) },
             help = help,
         )
-        Page.LIVE -> if (state.live.mode == LiveMode.BPM) {
-            Chrome("BPM counter", settingsLabel = "Tempo filters", onSettings = { liveSettingsOpen = true }, help = help)
-        } else {
-            Chrome("Spectrum", settingsLabel = "Analyzer settings", onSettings = { liveSettingsOpen = true }, help = help)
-        }
+        Page.LIVE -> toolChrome(if (state.live.mode == LiveMode.BPM) "BPM counter" else "Spectrum")
         Page.SETTINGS -> Chrome("Settings")
         Page.SWEEP_SETTINGS -> Chrome("Frequency response settings", help = help)
-        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.MULTITONE, Page.TRANSFER -> {
-            val title = TOOL_PAGES.getValue(page)
-            if (toolSettingsOpen) {
-                Chrome("$title settings", help = help)
-            } else {
-                Chrome(title, settingsLabel = "$title settings", onSettings = { toolSettingsOpen = true }, help = help)
-            }
-        }
-        Page.ROOM -> Chrome("Room map", settingsLabel = "Room map settings", onSettings = { roomSettingsOpen = true }, help = help)
+        Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.MULTITONE, Page.TRANSFER -> toolChrome(TOOL_PAGES.getValue(page))
+        Page.ROOM -> toolChrome("Room map")
         Page.WIKI -> Chrome("Wiki")
         Page.DATABASE -> Chrome("Database", help = help)
         Page.RECORD -> Chrome("Measurement", help = help)
@@ -246,11 +244,11 @@ fun AppScaffold(
                     Page.MEASURE -> MeasureScreen(state, viewModel)
                     Page.RESULTS -> ResultsScreen(state, viewModel, landscape)
                     Page.EQ -> EqScreen(state, viewModel, landscape)
-                    Page.LIVE -> LiveScreen(state, viewModel, landscape, liveSettingsOpen) { liveSettingsOpen = it }
+                    Page.LIVE -> LiveScreen(state, viewModel, landscape, liveView, showSettings = toolSettingsOpen, onOpenSettings = openToolSettings)
                     Page.SETTINGS -> SettingsScreen(state, viewModel)
                     Page.SWEEP_SETTINGS -> SweepSettingsScreen(state, viewModel)
                     Page.SPL, Page.ALIGN, Page.FEEDBACK, Page.STEPPED, Page.MULTITONE, Page.TRANSFER -> ToolPage(page, state, viewModel, toolSettingsOpen)
-                    Page.ROOM -> room(landscape, roomSettingsOpen) { roomSettingsOpen = it }
+                    Page.ROOM -> room(landscape, toolSettingsOpen)
                     Page.DATABASE -> DatabaseScreen(database.state, database.actions, viewModel)
                     Page.RECORD -> RecordScreen(database.state, database.actions, viewModel, database.openInTool)
                     Page.COMPARE -> CompareScreen(database.state, database.actions)

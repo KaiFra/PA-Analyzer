@@ -229,7 +229,7 @@ class RoomViewModel internal constructor(
         _state.update {
             it.copy(
                 alignment = FloorTransform.IDENTITY,
-                message = if (it.survey.points.isEmpty()) null else "Tracking restarted. Stand on a measured point and choose \"I'm here\" to align the map.",
+                message = if (it.survey.points.isEmpty()) null else "Tracking restarted. Stand on a measured point, tap it and choose \"I'm standing here\".",
             )
         }
     }
@@ -400,7 +400,7 @@ class RoomViewModel internal constructor(
                             selectedPointId = null,
                             manualPosition = null,
                             message = if (survey.points.isNotEmpty() && it.source == PositionSource.CAMERA) {
-                                "Stand on a measured point and choose \"I'm here\" to align the camera tracking with this map."
+                                "Stand on a measured point, tap it and choose \"I'm standing here\" to align the map."
                             } else null,
                         )
                     }

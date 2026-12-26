@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -150,12 +152,13 @@ fun LabeledSlider(
     }
 }
 
-/** A row of chips to pick one of a few options. */
+/** Chips to pick one of a few options; they wrap when the row is full. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> ChoiceChips(label: String?, options: List<T>, selected: T, text: (T) -> String, onSelect: (T) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         if (label != null) Text(label, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (o in options) FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(text(o)) })
         }
     }

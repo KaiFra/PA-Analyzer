@@ -29,7 +29,7 @@ Every room is saved automatically after each point, into the open [database](dat
 
 Camera positions are relative to where tracking started. If tracking is restarted (gear → **Restart tracking**, a new app start, or after opening a saved room), the map and the camera no longer agree. Stand on a measured point, tap it and choose **I'm standing here**: the first point shifts the map, a second point a few metres away also fixes the rotation.
 
-Tracking needs light and some visual detail. Plain walls, darkness and fast movement interrupt it; the status line says what to do. Like any visual odometry it drifts a little over long walks (typically a few percent of the distance), so align again on a known point after long walks.
+Tracking needs light and some visual detail. Plain walls, darkness and fast movement interrupt it; the status line says what to do. Like any visual odometry it drifts a little over long walks (typically a few percent of the distance), so align again on a known point after long walks. The tool's settings (gear) don't interrupt it; the global settings and the wiki pause it until you return.
 
 ## What the map shows
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,16 +69,39 @@ fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean)
     }
     val audio = state.audioSetup
     if (showSettings) {
-        Column(Modifier.fillMaxSize()) {
-            AudioSetupCard(
-                state,
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                withOutput = page in PLAYING_TOOLS,
-            ) { app.selectPage(Page.SETTINGS) }
-            Box(Modifier.weight(1f)) { ToolContent(page, state, audio, showSettings = true) }
+        ToolSettingsPage(state, onChangeAudio = { app.selectPage(Page.SETTINGS) }, withOutput = page in PLAYING_TOOLS) {
+            ToolContent(page, state, audio, showSettings = true)
         }
     } else {
         ToolContent(page, state, audio, showSettings = false)
+    }
+}
+
+/**
+ * The settings page of a tool: the global audio path on top, with a way to change it, and the tool's own
+ * settings ([content]) below. Every tool uses it except the frequency response, whose [SweepSettingsScreen]
+ * places the audio card itself.
+ *
+ * @param withOutput false for tools that only listen
+ * @param enabled false while a measurement uses the audio path
+ * @param note what of the audio path does not apply at the moment, null if all of it does
+ */
+@Composable
+fun ToolSettingsPage(
+    state: UiState,
+    onChangeAudio: () -> Unit,
+    modifier: Modifier = Modifier,
+    withOutput: Boolean = false,
+    enabled: Boolean = true,
+    note: String? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AudioSetupCard(state, withOutput = withOutput, enabled = enabled, onChange = onChangeAudio)
+            if (note != null) Hint(note)
+        }
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 
