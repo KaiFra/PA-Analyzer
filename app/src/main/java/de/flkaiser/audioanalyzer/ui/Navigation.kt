@@ -49,8 +49,8 @@ enum class ToolGroup(val title: String, val subtitle: String) {
 }
 
 /**
- * One tool on the welcome page. To add a tool: give it a [Page] (plus a settings page or dialog),
- * add a tile here, a branch in [AppScaffold] and its title and settings in [toolChrome].
+ * One tool on the welcome page. To add a tool: give it a [Page], add a tile here and a branch and a title
+ * in [AppScaffold]. Its settings go on a [ToolSettingsPage], which shows the global audio path on top.
  */
 data class ToolTile(val label: String, val icon: ImageVector, val group: ToolGroup, val open: (AppActions) -> Unit)
 

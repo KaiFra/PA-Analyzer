@@ -13,7 +13,7 @@ Output, input, sample rate and microphone processing are set once in **Settings 
 | Microphone processing | Every tool that records from the microphone (see [Microphone processing](mic-processing.md)). |
 | Calibration | Every result from the microphone (see [Microphone calibration](mic-calibration.md)). |
 
-The settings page of each tool shows the current audio path at the top, with **Change** leading to the global settings. Back returns to the tool.
+The settings page of each tool shows the current audio path at the top, with **Change** leading to the global settings. Back returns to the tool's settings. A note below says when part of the path is not used: phone audio (live spectrum, BPM counter) takes only the sample rate, and tapping a tempo uses no audio at all.
 
 ## Remembered devices
 

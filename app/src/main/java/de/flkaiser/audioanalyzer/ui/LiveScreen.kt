@@ -2,9 +2,7 @@
 
 package de.flkaiser.audioanalyzer.ui
 
-import de.flkaiser.audioanalyzer.audio.AudioSetup
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.saveable.rememberSaveable
 import de.flkaiser.audioanalyzer.tools.bands.SpectrumView
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import de.flkaiser.audioanalyzer.tools.bands.BandBars
@@ -38,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.SegmentedButton
@@ -49,9 +46,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -94,6 +90,9 @@ import de.flkaiser.audioanalyzer.live.LiveFrame
 import de.flkaiser.audioanalyzer.live.LiveSource
 import de.flkaiser.audioanalyzer.live.PlaybackCapture
 import de.flkaiser.audioanalyzer.live.WaterfallHistory
+import de.flkaiser.audioanalyzer.tools.ChoiceChips
+import de.flkaiser.audioanalyzer.tools.LabeledSlider
+import de.flkaiser.audioanalyzer.tools.SettingsHeading
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -113,9 +112,14 @@ fun LiveScreen(
     state: UiState,
     viewModel: AppActions,
     landscape: Boolean,
-    showSettings: Boolean = false,
-    onShowSettings: (Boolean) -> Unit = {},
+    view: LiveViewState,
+    showSettings: Boolean,
+    onOpenSettings: () -> Unit,
 ) {
+    if (showSettings) {
+        LiveSettingsPage(state, viewModel)
+        return
+    }
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasMicPermission(context)) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
@@ -139,17 +143,15 @@ fun LiveScreen(
         Unit
     }
     if (live.mode == LiveMode.BPM) {
-        BpmScreen(state, viewModel, landscape, askForPhoneAudio, showSettings, onShowSettings)
+        BpmScreen(state, viewModel, landscape, view.taps, askForPhoneAudio, onOpenSettings)
         return
     }
-    val chart = remember(live.settings.sampleRate) {
-        ChartState(WaterfallHistory.MIN_HZ..live.settings.sampleRate / 2.0, defaultY = LIVE_Y)
-    }
+    val chart = view.chart(live.settings.sampleRate)
 
     if (landscape) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                ChartWithPrompt(state, frame, chart, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.6f))
+                ChartWithPrompt(state, frame, chart, view, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.6f))
                 ColorBar(chart.yRange ?: LIVE_Y)
                 WaterfallView(frame, chart, Modifier.fillMaxWidth().weight(0.4f))
             }
@@ -164,28 +166,11 @@ fun LiveScreen(
     } else {
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             LiveHeader(state, frame, viewModel, compact = false, onPhoneAudio = askForPhoneAudio)
-            ChartWithPrompt(state, frame, chart, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.56f))
+            ChartWithPrompt(state, frame, chart, view, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.56f))
             LiveReadout(frame, chart, vertical = false)
             ColorBar(chart.yRange ?: LIVE_Y)
             WaterfallView(frame, chart, Modifier.fillMaxWidth().weight(0.44f).padding(bottom = 4.dp))
         }
-    }
-
-    if (showSettings) {
-        LiveSettingsDialog(
-            initial = live.settings,
-            audio = state.audioSetup,
-            micLabel = state.micSource,
-            onApply = { settings ->
-                viewModel.updateLiveSettings(settings)
-                onShowSettings(false)
-            },
-            onChangeAudio = {
-                onShowSettings(false)
-                viewModel.selectPage(Page.SETTINGS)
-            },
-            onDismiss = { onShowSettings(false) },
-        )
     }
 }
 
@@ -212,17 +197,16 @@ internal fun PermissionPrompt(onAllow: () -> Unit) {
 
 /** The chart, with a button on top when phone audio is chosen but not yet allowed. */
 @Composable
-private fun ChartWithPrompt(state: UiState, frame: State<LiveFrame?>, chart: ChartState, onPhoneAudio: () -> Unit, modifier: Modifier) {
+private fun ChartWithPrompt(state: UiState, frame: State<LiveFrame?>, chart: ChartState, view: LiveViewState, onPhoneAudio: () -> Unit, modifier: Modifier) {
     Box(modifier) {
-        var view by rememberSaveable { mutableStateOf(SpectrumView.LINE) }
-        SpectrumChart(frame, chart, view, Modifier.fillMaxSize())
+        SpectrumChart(frame, chart, view.spectrumView, Modifier.fillMaxSize())
         Surface(
-            onClick = { view = SpectrumView.entries[(view.ordinal + 1) % SpectrumView.entries.size] },
+            onClick = { view.spectrumView = SpectrumView.entries[(view.spectrumView.ordinal + 1) % SpectrumView.entries.size] },
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
         ) {
-            Text(view.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            Text(view.spectrumView.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         }
         if (state.live.source == LiveSource.PHONE && !state.live.phoneCaptureActive) {
             Card(Modifier.align(Alignment.Center).padding(24.dp)) {
@@ -527,76 +511,67 @@ private fun PlotGestures.xOnly(): PlotGestures {
 internal fun timeStep(seconds: Double, maxLabels: Int): Double =
     listOf(1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 60.0).firstOrNull { seconds / it <= maxLabels } ?: 60.0
 
+/** Settings of the spectrum analyzer or the BPM counter, below the global audio path like in every tool. */
 @Composable
-private fun LiveSettingsDialog(
-    initial: LiveSettings,
-    audio: AudioSetup,
-    micLabel: String,
-    onApply: (LiveSettings) -> Unit,
-    onChangeAudio: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var s by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Analyzer settings") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Audio, same for all tools", style = MaterialTheme.typography.labelLarge)
-                Hint("Input ${audio.input?.label ?: "phone default"}, ${AudioSetup.formatRate(audio.sampleRate)}, microphone processing: $micLabel (not used for phone audio).")
-                TextButton(onClick = onChangeAudio) { Text("Change in Settings") }
-                StepSlider(
-                    "FFT size: ${s.fftSize} · ${formatNumber(s.binWidthHz)} Hz/bin · ${s.blockMs.roundToInt()} ms",
-                    LiveSettings.FFT_SIZES,
-                    s.fftSize,
-                ) { s = s.copy(fftSize = it) }
-                StepSlider(
-                    "Decimations: ${s.decimations}" +
-                        if (s.decimations == 0) "" else " · ${formatNumber(s.finestBinWidthHz)} Hz/bin below ${formatLiveHz(s.finestBandTopHz)}",
-                    (0..LiveSettings.MAX_DECIMATIONS).toList(),
-                    s.decimations,
-                ) { s = s.copy(decimations = it) }
-                Hint("Each decimation halves the sample rate for the lower octaves: twice the frequency resolution there, but a slower response.")
-                Choice("Window", WindowFunction.entries, s.window, { it.label }, enabled = true, help = WikiTopic.FFT) { s = s.copy(window = it) }
-                Hint(s.window.description)
-                StepSlider(
-                    "Update every ${s.intervalMs} ms (${1000 / s.intervalMs} per second)",
-                    LiveSettings.INTERVALS_MS,
-                    s.intervalMs,
-                ) { s = s.copy(intervalMs = it) }
-                StepSlider(
-                    "Averaging: ${String.format(Locale.US, "%.2f", s.averaging)}" +
-                        (s.averagingTimeMs?.let { " (≈ ${it.roundToInt()} ms)" } ?: " (off)"),
-                    AVERAGING_STEPS,
-                    AVERAGING_STEPS.minBy { kotlin.math.abs(it - s.averaging) },
-                ) { s = s.copy(averaging = it) }
-                Hint("Exponential smoothing of successive spectra: 0 follows every change, higher values give a calmer curve.")
-                Choice("Peak hold", PeakHold.entries, s.peakHold, { it.label }, enabled = true, help = WikiTopic.LIVE_SPECTRUM) { s = s.copy(peakHold = it) }
-                Hint("Falling: held peaks drop by ${LiveSettings.FALL_DB_PER_SEC.roundToInt()} dB per second. The reset button clears them.")
-                TextButton(onClick = { s = LiveSettings(sampleRate = audio.sampleRate) }) { Text("Reset to defaults") }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onApply(s) }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-private val AVERAGING_STEPS: List<Double> =
-    (0..19).map { BigDecimal.valueOf(it * 0.05).setScale(2, RoundingMode.HALF_UP).toDouble() }
-
-/** A slider over a few fixed choices, with the current value in the title. */
-@Composable
-private fun <T> StepSlider(title: String, options: List<T>, selected: T, onSelect: (T) -> Unit) {
-    Column {
-        Text(title, style = MaterialTheme.typography.labelLarge.merge(TABULAR))
-        Slider(
-            value = options.indexOf(selected).coerceAtLeast(0).toFloat(),
-            onValueChange = { onSelect(options[it.roundToInt().coerceIn(0, options.lastIndex)]) },
-            valueRange = 0f..options.lastIndex.toFloat(),
-            steps = (options.size - 2).coerceAtLeast(0),
-        )
+private fun LiveSettingsPage(state: UiState, viewModel: AppActions) {
+    val live = state.live
+    ToolSettingsPage(state, onChangeAudio = { viewModel.selectPage(Page.SETTINGS) }, note = liveAudioNote(live)) {
+        when (live.mode) {
+            LiveMode.SPECTRUM -> SpectrumSettingsContent(live.settings, viewModel::updateLiveSettings)
+            LiveMode.BPM -> TempoSettingsContent(live.tempo, viewModel::updateTempoSettings)
+        }
     }
 }
+
+/** Which of the global audio settings the live tool doesn't use at the moment; null if it uses them all. */
+internal fun liveAudioNote(live: LiveUiState): String? = when {
+    live.mode == LiveMode.BPM && live.bpmMethod == BpmMethod.TAP ->
+        "Tap doesn't listen: the audio settings and the filters below only apply to ${BpmMethod.LISTEN.label}."
+    live.source == LiveSource.PHONE ->
+        "Phone audio is selected: it uses only the sample rate, not the input and its processing." +
+            if (live.phoneCaptureActive) " Change ends the capture, so Android asks for permission again." else ""
+    else -> null
+}
+
+@Composable
+fun SpectrumSettingsContent(settings: LiveSettings, onChange: (LiveSettings) -> Unit, modifier: Modifier = Modifier) {
+    val s = settings
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SettingsHeading("Resolution", help = WikiTopic.FFT)
+        ChoiceChips("FFT size", LiveSettings.FFT_SIZES, s.fftSize, { "${it / 1024}k" }) { onChange(s.copy(fftSize = it)) }
+        Hint("${formatNumber(s.binWidthHz)} Hz resolution, ${s.blockMs.roundToInt()} ms per block. Larger is finer in the bass but slower.")
+        ChoiceChips("Decimations", (0..LiveSettings.MAX_DECIMATIONS).toList(), s.decimations, { "$it" }) { onChange(s.copy(decimations = it)) }
+        Hint(
+            "Each one halves the sample rate for the lower octaves: twice the resolution there, but a slower response." +
+                if (s.decimations == 0) "" else " Now ${formatNumber(s.finestBinWidthHz)} Hz below ${formatLiveHz(s.finestBandTopHz)}.",
+        )
+        ChoiceChips("Window", WindowFunction.entries, s.window, { it.label }) { onChange(s.copy(window = it)) }
+        Hint("${s.window.description}.")
+
+        SettingsHeading("Display", help = WikiTopic.LIVE_SPECTRUM)
+        ChoiceChips("Update interval (ms)", LiveSettings.INTERVALS_MS, s.intervalMs, { "$it" }) { onChange(s.copy(intervalMs = it)) }
+        LabeledSlider(
+            "Averaging", s.averaging, 0.0..LiveSettings.MAX_AVERAGING, { averagingText(s.copy(averaging = it)) },
+            { onChange(s.copy(averaging = roundAveraging(it))) }, step = 0.05,
+            description = "Higher is calmer, lower follows changes faster.",
+        )
+        ChoiceChips("Peak hold", PeakHold.entries, s.peakHold, { it.label }) { onChange(s.copy(peakHold = it)) }
+        Hint("Falling: held peaks drop by ${LiveSettings.FALL_DB_PER_SEC.roundToInt()} dB per second. The reset button next to the chart clears them.")
+        ResetToDefaults { onChange(LiveSettings(sampleRate = s.sampleRate)) }
+    }
+}
+
+/** The last entry of a settings page whose changes apply at once: the way back to the defaults. */
+@Composable
+internal fun ResetToDefaults(onReset: () -> Unit) {
+    OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Reset to defaults") }
+}
+
+/** Two decimals: the slider's 19 steps of 0.05 add up to slightly more than the highest valid value. */
+internal fun roundAveraging(value: Double): Double = (value * 100).roundToInt() / 100.0
+
+private fun averagingText(s: LiveSettings): String =
+    s.averagingTimeMs?.let { String.format(Locale.US, "%.2f (≈ %d ms)", s.averaging, it.roundToInt()) } ?: "off"
 
 internal fun formatLiveHz(f: Double): String = when {
     !f.isFinite() -> "–"

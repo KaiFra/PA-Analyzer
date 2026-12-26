@@ -5,6 +5,7 @@ import de.flkaiser.audioanalyzer.ui.LiveMode
 import de.flkaiser.audioanalyzer.ui.WikiStack
 import de.flkaiser.audioanalyzer.ui.backTarget
 import de.flkaiser.audioanalyzer.ui.helpTopic
+import de.flkaiser.audioanalyzer.ui.keptToolSettings
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -35,6 +36,15 @@ class NavigationTest {
             assertEquals(tool, backTarget(Page.SETTINGS, settingsOpenedFrom = tool, lastMeasurePage = Page.MEASURE))
         }
         assertEquals(Page.HOME, backTarget(Page.SETTINGS, settingsOpenedFrom = Page.WIKI, lastMeasurePage = Page.MEASURE))
+    }
+
+    @Test
+    fun toolSettingsStayOpenBehindGlobalSettingsAndWiki() {
+        for (page in Page.entries) {
+            val kept = page == Page.LIVE || page == Page.SETTINGS || page == Page.WIKI
+            assertEquals(page.name, if (kept) Page.LIVE else null, keptToolSettings(Page.LIVE, page))
+            assertNull(page.name, keptToolSettings(null, page))
+        }
     }
 
     @Test

@@ -1,10 +1,19 @@
 package de.flkaiser.audioanalyzer.screenshots
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import de.flkaiser.audioanalyzer.audio.DeviceOption
 import de.flkaiser.audioanalyzer.settings.AudioSettings
 import de.flkaiser.audioanalyzer.dsp.AnalysisSettings
+import de.flkaiser.audioanalyzer.dsp.BandSelection
+import de.flkaiser.audioanalyzer.dsp.FloorPosition
+import de.flkaiser.audioanalyzer.dsp.RoomQuantity
+import de.flkaiser.audioanalyzer.room.PositionSource
+import de.flkaiser.audioanalyzer.room.TrackingStatus
+import de.flkaiser.audioanalyzer.ui.RoomActions
+import de.flkaiser.audioanalyzer.ui.RoomMeasureRequest
+import de.flkaiser.audioanalyzer.ui.RoomSweep
 import de.flkaiser.audioanalyzer.dsp.EqSettings
 import de.flkaiser.audioanalyzer.dsp.LiveSettings
 import de.flkaiser.audioanalyzer.dsp.TempoSettings
@@ -62,4 +71,32 @@ internal object NoActions : AppActions {
     override fun updateEqSettings(settings: EqSettings) {}
     override fun updateAppearance(appearance: Appearance) {}
     override fun exportCurrent(): ExportData? = null
+}
+
+/** Room map actions that do nothing, with the phone standing in the demo room. */
+internal object NoRoomActions : RoomActions {
+    override val tracking: StateFlow<TrackingStatus> =
+        MutableStateFlow(TrackingStatus.Tracking(FloorPosition(1.6, 0.6), headingX = -0.45, headingY = -0.89))
+    override fun setPositionSource(source: PositionSource) {}
+    override fun resumeTracking(activity: Activity) {}
+    override fun pauseTracking() {}
+    override fun restartTracking() {}
+    override fun placeManually(position: FloorPosition) {}
+    override fun selectPoint(id: Int?) {}
+    override fun measure(request: RoomMeasureRequest) {}
+    override fun cancel() {}
+    override fun dismissError() {}
+    override fun markSpeaker() {}
+    override fun deletePoint(id: Int) {}
+    override fun renamePoint(id: Int, label: String) {}
+    override fun alignToPoint(id: Int) {}
+    override fun selectQuantity(quantity: RoomQuantity) {}
+    override fun selectBand(band: BandSelection) {}
+    override fun updateSweep(sweep: RoomSweep) {}
+    override fun newSurvey(name: String) {}
+    override fun openSurvey(id: String) {}
+    override fun renameSurvey(name: String) {}
+    override fun deleteSurvey(id: String) {}
+    override fun exportSurvey() = ExportData("", "", null)
+    override fun messageShown() {}
 }

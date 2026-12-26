@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,7 +40,6 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,14 +70,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.flkaiser.audioanalyzer.dsp.TapReadings
-import de.flkaiser.audioanalyzer.dsp.TapTracker
 import de.flkaiser.audioanalyzer.dsp.TempoFilterPreset
 import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.live.BpmFrame
 import de.flkaiser.audioanalyzer.live.LiveSource
 import de.flkaiser.audioanalyzer.live.PlaybackCapture
+import de.flkaiser.audioanalyzer.tools.ChoiceChips
+import de.flkaiser.audioanalyzer.tools.LabeledSlider
+import de.flkaiser.audioanalyzer.tools.SettingsHeading
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import java.util.Locale
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -101,15 +102,12 @@ internal fun BpmScreen(
     state: UiState,
     viewModel: AppActions,
     landscape: Boolean,
+    taps: TapSession,
     onPhoneAudio: () -> Unit,
-    showFilters: Boolean,
-    onShowFilters: (Boolean) -> Unit,
+    onFilters: () -> Unit,
 ) {
     val live = state.live
-    val tracker = remember { TapTracker() }
-    // The tracker itself is not observable: the screen shows a snapshot that is replaced after every
-    // tap or reset, so the readouts recompose right away. The pulse counter makes the circle flash.
-    var readings by remember { mutableStateOf(tracker.readings()) }
+    // Counts taps to make the circle flash.
     var pulse by remember { mutableIntStateOf(0) }
 
     val header: @Composable () -> Unit = {
@@ -120,7 +118,7 @@ internal fun BpmScreen(
                     if (live.paused) Icon(Icons.Filled.PlayArrow, contentDescription = "Resume") else Icon(PauseIcon, contentDescription = "Pause")
                 }
             } else {
-                IconButton(onClick = { tracker.reset(); readings = tracker.readings() }, enabled = readings.taps > 0) {
+                IconButton(onClick = taps::reset, enabled = taps.readings.taps > 0) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Reset taps")
                 }
             }
@@ -141,15 +139,12 @@ internal fun BpmScreen(
     val info: @Composable () -> Unit
     val pad: @Composable (Modifier) -> Unit
     if (live.bpmMethod == BpmMethod.LISTEN) {
-        info = { ListenInfo(state, frame, viewModel, onPhoneAudio, onFilters = { onShowFilters(true) }) }
+        info = { ListenInfo(state, frame, viewModel, onPhoneAudio, onFilters) }
         pad = { m -> BeatCircle(pulse = frame.value?.beats ?: 0, active = live.running, label = "LISTEN", modifier = m) }
     } else {
-        info = { TapInfo(readings, restartAfterMs = tracker.restartAfterMs) }
+        info = { TapInfo(taps.readings, restartAfterMs = taps.restartAfterMs) }
         pad = { m ->
-            TapPad(tracker, pulse = pulse, onTap = {
-                readings = tracker.readings()
-                pulse++
-            }, modifier = m)
+            TapPad(taps, pulse = pulse, onTap = { pulse++ }, modifier = m)
         }
     }
 
@@ -170,17 +165,6 @@ internal fun BpmScreen(
             info()
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { pad(Modifier.padding(16.dp)) }
         }
-    }
-
-    if (showFilters) {
-        TempoFilterDialog(
-            initial = live.tempo,
-            onApply = {
-                viewModel.updateTempoSettings(it)
-                onShowFilters(false)
-            },
-            onDismiss = { onShowFilters(false) },
-        )
     }
 }
 
@@ -399,10 +383,10 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
 
 /** Registers taps when the finger touches the screen (not when it is lifted), for the most precise timing. */
 @Composable
-private fun TapPad(tracker: TapTracker, pulse: Int, onTap: () -> Unit, modifier: Modifier = Modifier) {
+private fun TapPad(taps: TapSession, pulse: Int, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val view = LocalView.current
     val tap = { timeMs: Double ->
-        if (tracker.tap(timeMs)) {
+        if (taps.tap(timeMs)) {
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             onTap()
         }
@@ -412,7 +396,7 @@ private fun TapPad(tracker: TapTracker, pulse: Int, onTap: () -> Unit, modifier:
         active = true,
         label = "TAP",
         modifier = modifier
-            .pointerInput(tracker) {
+            .pointerInput(taps) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     tap(down.uptimeMillis.toDouble())
@@ -431,74 +415,72 @@ private fun TapPad(tracker: TapTracker, pulse: Int, onTap: () -> Unit, modifier:
 
 // ---- Filters ----
 
+/** Settings of the BPM counter: what of the sound it listens to, and which tempos it expects. */
 @Composable
-private fun TempoFilterDialog(initial: TempoSettings, onApply: (TempoSettings) -> Unit, onDismiss: () -> Unit) {
-    var s by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Tempo filters") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Presets", TempoFilterPreset.entries, TempoFilterPreset.of(s), { it?.label ?: "" }, enabled = true, help = WikiTopic.BPM) {
-                    if (it != null) s = it.applyTo(s)
-                }
-                Hint("Kick & bass works for most pop and dance music. Hi-hats for music without strong bass, full range for acoustic music.")
-                LogSlider(
-                    "High-pass: " + (s.highPassHz?.let { formatTempoHz(it) } ?: "off"),
-                    s.highPassHz ?: TempoSettings.HIGH_PASS_MIN,
-                    TempoSettings.HIGH_PASS_MIN,
-                    TempoSettings.HIGH_PASS_MAX,
-                ) { s = s.copy(highPassHz = it.takeIf { hz -> hz > TempoSettings.HIGH_PASS_MIN * 1.01 }).normalizedFilter() }
-                Hint("Removes everything below the frequency. Raise it to ignore rumble or bass lines.")
-                LogSlider(
-                    "Low-pass: " + (s.lowPassHz?.let { formatTempoHz(it) } ?: "off"),
-                    s.lowPassHz ?: TempoSettings.LOW_PASS_MAX,
-                    TempoSettings.LOW_PASS_MIN,
-                    TempoSettings.LOW_PASS_MAX,
-                ) { s = s.copy(lowPassHz = it.takeIf { hz -> hz < TempoSettings.LOW_PASS_MAX * 0.99 }).normalizedFilter() }
-                Hint("Removes everything above the frequency. Lower it to ignore vocals, cymbals and talking.")
-                Text("Tempo range: ${s.minBpm.roundToInt()}-${s.maxBpm.roundToInt()} BPM", style = MaterialTheme.typography.labelLarge.merge(TABULAR))
-                RangeSlider(
-                    value = s.minBpm.toFloat()..s.maxBpm.toFloat(),
-                    onValueChange = { r ->
-                        s = s.copy(minBpm = (r.start / 5f).roundToInt() * 5.0, maxBpm = (r.endInclusive / 5f).roundToInt() * 5.0)
-                    },
-                    onValueChangeFinished = { s = s.normalized() },
-                    valueRange = TempoSettings.BPM_LIMIT_MIN.toFloat()..TempoSettings.BPM_LIMIT_MAX.toFloat(),
-                )
-                Hint("If you get half or double the real tempo, narrow the range (e.g. 120-240 for drum & bass). It always spans an octave.")
-                Text("Noise gate: ${s.noiseGateDb.roundToInt()} dB", style = MaterialTheme.typography.labelLarge.merge(TABULAR))
-                Slider(
-                    value = s.noiseGateDb.toFloat(),
-                    onValueChange = { s = s.copy(noiseGateDb = it.roundToInt().toDouble()) },
-                    valueRange = TempoSettings.NOISE_GATE_MIN.toFloat()..TempoSettings.NOISE_GATE_MAX.toFloat(),
-                )
-                Hint("Sounds quieter than this are ignored. Raise it in noisy rooms; the line on the level meter shows it.")
-                TextButton(onClick = { s = TempoSettings() }) { Text("Reset to defaults") }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onApply(s.normalized()) }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+fun TempoSettingsContent(settings: TempoSettings, onChange: (TempoSettings) -> Unit, modifier: Modifier = Modifier) {
+    val s = settings
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SettingsHeading("Filters", help = WikiTopic.BPM)
+        ChoiceChips("Presets", TempoFilterPreset.entries, TempoFilterPreset.of(s), { it?.label ?: "" }) { if (it != null) onChange(it.applyTo(s)) }
+        Hint("Kick & bass works for most pop and dance music. Hi-hats for music without strong bass, full range for acoustic music.")
+        FrequencySlider(
+            "High-pass", s.highPassHz, off = TempoSettings.HIGH_PASS_MIN, TempoSettings.HIGH_PASS_MIN, TempoSettings.HIGH_PASS_MAX,
+            description = "Removes everything below the frequency. Raise it to ignore rumble or bass lines.",
+        ) { onChange(s.copy(highPassHz = it.takeIf { hz -> hz > TempoSettings.HIGH_PASS_MIN * 1.01 })) }
+        FrequencySlider(
+            "Low-pass", s.lowPassHz, off = TempoSettings.LOW_PASS_MAX, TempoSettings.LOW_PASS_MIN, TempoSettings.LOW_PASS_MAX,
+            description = "Removes everything above the frequency. Lower it to ignore vocals, cymbals and talking.",
+        ) { onChange(s.copy(lowPassHz = it.takeIf { hz -> hz < TempoSettings.LOW_PASS_MAX * 0.99 })) }
+
+        SettingsHeading("Detection", help = WikiTopic.BPM)
+        TempoRangeSlider(s, onChange)
+        LabeledSlider(
+            "Noise gate", s.noiseGateDb, TempoSettings.NOISE_GATE_MIN..TempoSettings.NOISE_GATE_MAX, { "${it.roundToInt()} dB" },
+            { onChange(s.copy(noiseGateDb = it)) }, step = 1.0,
+            description = "Sounds quieter than this are ignored. Raise it in noisy rooms; the line on the level meter shows it.",
+        )
+        ResetToDefaults { onChange(TempoSettings()) }
+    }
 }
 
-/** Keeps the high-pass below the low-pass while dragging, without touching the tempo range. */
-private fun TempoSettings.normalizedFilter(): TempoSettings {
-    val n = normalized()
-    return copy(highPassHz = n.highPassHz, lowPassHz = n.lowPassHz)
-}
-
-/** A slider over a logarithmic frequency range. */
+/** The tempo range. It must span an octave, so it applies when the finger is lifted, not while it passes narrower ranges. */
 @Composable
-private fun LogSlider(title: String, value: Double, min: Double, max: Double, onChange: (Double) -> Unit) {
-    val span = ln(max / min)
-    Column {
-        Text(title, style = MaterialTheme.typography.labelLarge.merge(TABULAR))
-        Slider(
-            value = (ln(value / min) / span).toFloat().coerceIn(0f, 1f),
-            onValueChange = { onChange(roundHz(min * kotlin.math.exp(it * span))) },
+private fun TempoRangeSlider(s: TempoSettings, onChange: (TempoSettings) -> Unit) {
+    var range by remember(s.minBpm, s.maxBpm) { mutableStateOf(s.minBpm.toFloat()..s.maxBpm.toFloat()) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Tempo range", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(
+            "${range.start.roundToInt()}-${range.endInclusive.roundToInt()} BPM",
+            style = MaterialTheme.typography.bodyMedium.merge(TABULAR),
+            fontWeight = FontWeight.Medium,
         )
     }
+    RangeSlider(
+        value = range,
+        onValueChange = { r -> range = (r.start / 5f).roundToInt() * 5f..(r.endInclusive / 5f).roundToInt() * 5f },
+        onValueChangeFinished = {
+            val n = s.copy(minBpm = range.start.toDouble(), maxBpm = range.endInclusive.toDouble()).normalized()
+            // Also when the corrected range is the old one and nothing changes for the caller.
+            range = n.minBpm.toFloat()..n.maxBpm.toFloat()
+            onChange(n)
+        },
+        valueRange = TempoSettings.BPM_LIMIT_MIN.toFloat()..TempoSettings.BPM_LIMIT_MAX.toFloat(),
+    )
+    Hint("If you get half or double the real tempo, narrow the range (e.g. 120-240 for drum & bass). It always spans an octave.")
+}
+
+/** A slider over a logarithmic frequency range; [hz] is null (off) at its [off] end. */
+@Composable
+private fun FrequencySlider(label: String, hz: Double?, off: Double, min: Double, max: Double, description: String, onChange: (Double) -> Unit) {
+    val span = ln(max / min)
+    LabeledSlider(
+        label,
+        value = (ln((hz ?: off) / min) / span).coerceIn(0.0, 1.0),
+        range = 0.0..1.0,
+        format = { hz?.let(::formatTempoHz) ?: "off" },
+        onChange = { onChange(roundHz(min * exp(it * span))) },
+        description = description,
+    )
 }
 
 private fun roundHz(hz: Double): Double = when {
