@@ -12,8 +12,6 @@ import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.ui.BpmMethod
 import de.flkaiser.audioanalyzer.ui.LiveMode
 import de.flkaiser.audioanalyzer.ui.LiveUiState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import android.net.Uri
@@ -48,7 +46,6 @@ import de.flkaiser.audioanalyzer.ui.Curves
 import de.flkaiser.audioanalyzer.ui.AudioAnalyzerTheme
 import de.flkaiser.audioanalyzer.ui.Page
 import de.flkaiser.audioanalyzer.ui.UiState
-import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
@@ -57,14 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import de.flkaiser.audioanalyzer.dsp.BandSelection
-import de.flkaiser.audioanalyzer.dsp.FloorPosition
 import de.flkaiser.audioanalyzer.dsp.RoomQuantity
-import de.flkaiser.audioanalyzer.room.PositionSource
-import de.flkaiser.audioanalyzer.room.TrackingStatus
-import de.flkaiser.audioanalyzer.ui.RoomActions
-import de.flkaiser.audioanalyzer.ui.RoomMeasureRequest
 import de.flkaiser.audioanalyzer.ui.RoomScreen
-import de.flkaiser.audioanalyzer.ui.RoomSweep
 import de.flkaiser.audioanalyzer.ui.RoomUiState
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,6 +141,16 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun liveSettings() = captureLightAndDark("live-settings") { AppScaffold(state(Page.LIVE), NoActions, initialSettingsOpen = true) }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun bpmSettings() = captureLightAndDark("bpm-settings") {
+        AppScaffold(state(Page.LIVE).copy(live = LiveUiState(mode = LiveMode.BPM)), NoActions, initialSettingsOpen = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun measure() = captureLightAndDark("measure") { AppScaffold(state(Page.MEASURE), NoActions) }
 
     @Test
@@ -227,9 +228,9 @@ class ScreenshotTest {
         selectedPointId = selected,
     )
 
-    private fun roomApp(room: RoomUiState, landscape: Boolean = false): @Composable () -> Unit = {
-        AppScaffold(state(Page.ROOM), NoActions) { _, _, _ ->
-            RoomScreen(room, NoRoomActions, state(Page.ROOM), landscape, showSettings = false, onShowSettings = {}, cameraPreview = { CameraPlaceholder(it) })
+    private fun roomApp(room: RoomUiState, landscape: Boolean = false, settings: Boolean = false): @Composable () -> Unit = {
+        AppScaffold(state(Page.ROOM), NoActions, initialSettingsOpen = settings) { _, settingsOpen ->
+            RoomScreen(room, NoRoomActions, state(Page.ROOM), landscape, settingsOpen, onChangeAudio = {}, cameraPreview = { CameraPlaceholder(it) })
         }
     }
 
@@ -252,6 +253,10 @@ class ScreenshotTest {
     @Config(qualifiers = "w860dp-h400dp-land-xhdpi")
     fun roomLandscape() = captureLightAndDark("room-landscape", roomApp(roomState(RoomQuantity.C80), landscape = true))
 
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun roomSettings() = captureLightAndDark("room-settings", roomApp(roomState(RoomQuantity.LEVEL), settings = true))
+
     private fun capture(name: String, dark: Boolean, content: @Composable () -> Unit) {
         val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
         captureRoboImage(File(dir, "$name.png").path) {
@@ -265,33 +270,6 @@ class ScreenshotTest {
         Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFF3A3F47), Color(0xFF1C1F24)))), contentAlignment = Alignment.Center) {
             Text("Camera", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
         }
-    }
-
-    private object NoRoomActions : RoomActions {
-        override val tracking: StateFlow<TrackingStatus> =
-            MutableStateFlow(TrackingStatus.Tracking(FloorPosition(1.6, 0.6), headingX = -0.45, headingY = -0.89))
-        override fun setPositionSource(source: PositionSource) {}
-        override fun resumeTracking(activity: Activity) {}
-        override fun pauseTracking() {}
-        override fun restartTracking() {}
-        override fun placeManually(position: FloorPosition) {}
-        override fun selectPoint(id: Int?) {}
-        override fun measure(request: RoomMeasureRequest) {}
-        override fun cancel() {}
-        override fun dismissError() {}
-        override fun markSpeaker() {}
-        override fun deletePoint(id: Int) {}
-        override fun renamePoint(id: Int, label: String) {}
-        override fun alignToPoint(id: Int) {}
-        override fun selectQuantity(quantity: RoomQuantity) {}
-        override fun selectBand(band: BandSelection) {}
-        override fun updateSweep(sweep: RoomSweep) {}
-        override fun newSurvey(name: String) {}
-        override fun openSurvey(id: String) {}
-        override fun renameSurvey(name: String) {}
-        override fun deleteSurvey(id: String) {}
-        override fun exportSurvey() = ExportData("", "", null)
-        override fun messageShown() {}
     }
 
     private companion object {

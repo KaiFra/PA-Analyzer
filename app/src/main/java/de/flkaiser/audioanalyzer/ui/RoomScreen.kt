@@ -4,11 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.opengl.GLSurfaceView
 import android.os.Build
-import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +34,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,7 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,9 +57,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,9 @@ import de.flkaiser.audioanalyzer.room.ArCoreTracker
 import de.flkaiser.audioanalyzer.room.CameraPreviewRenderer
 import de.flkaiser.audioanalyzer.room.PositionSource
 import de.flkaiser.audioanalyzer.room.TrackingStatus
+import de.flkaiser.audioanalyzer.tools.ChoiceChips
+import de.flkaiser.audioanalyzer.tools.LabeledSlider
+import de.flkaiser.audioanalyzer.tools.SettingsHeading
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import java.text.DateFormat
 import java.util.Date
@@ -87,7 +91,8 @@ import java.util.Locale
  * and clarity as a heatmap on the floor plan. The position comes from camera tracking or a tap.
  *
  * @param app the app state, for the sweep settings, devices and microphone calibration
- * @param showSettings the room settings dialog is open (opened from the gear in the top bar)
+ * @param showSettings the room map's settings are open (opened from the gear in the top bar). They lie over the
+ *   map instead of replacing it: the camera tracking runs on, so the map stays aligned with the room.
  * @param cameraPreview the live camera image that drives the tracking (a placeholder in screenshot tests)
  */
 @Composable
@@ -97,7 +102,7 @@ fun RoomScreen(
     app: UiState,
     landscape: Boolean,
     showSettings: Boolean,
-    onShowSettings: (Boolean) -> Unit,
+    onChangeAudio: () -> Unit,
     cameraPreview: @Composable (Modifier) -> Unit,
 ) {
     val context = LocalContext.current
@@ -175,26 +180,36 @@ fun RoomScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Header(state, onSurveys = { showSurveys = true }, onShare = { shareMeasurement(context, actions.exportSurvey()) })
-        if (landscape) {
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                plan(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) { controls() }
+    Box(Modifier.fillMaxSize()) {
+        // Screen readers and the keyboard skip the map while the settings cover it.
+        val covered = Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+        Column(Modifier.fillMaxSize().then(if (showSettings) covered else Modifier)) {
+            Header(state, onSurveys = { showSurveys = true }, onShare = { shareMeasurement(context, actions.exportSurvey()) })
+            if (landscape) {
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    plan(Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) { controls() }
+                }
+            } else {
+                plan(Modifier.weight(1f).fillMaxWidth())
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { controls() }
             }
-        } else {
-            plan(Modifier.weight(1f).fillMaxWidth())
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { controls() }
+        }
+        if (showSettings) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                ToolSettingsPage(app, onChangeAudio, withOutput = true, enabled = !state.busy) { RoomSettingsContent(state, actions, app) }
+            }
         }
     }
 
-    if (showSettings) RoomSettingsDialog(state, actions, app) { onShowSettings(false) }
     if (showSurveys) SurveysDialog(state, actions) { showSurveys = false }
     renaming?.let { point ->
         TextDialog("Rename point", point.label, onConfirm = { actions.renamePoint(point.id, it); renaming = null }, onDismiss = { renaming = null })
     }
     state.message?.let { message ->
-        LaunchedEffect(message) {
+        LaunchedEffect(message, showSettings) {
+            // The settings cover the status line: the message waits until the map is back.
+            if (showSettings) return@LaunchedEffect
             kotlinx.coroutines.delay(MESSAGE_MS)
             actions.messageShown()
         }
@@ -274,7 +289,7 @@ fun ArCameraPreview(tracker: ArCoreTracker, modifier: Modifier) {
 }
 
 private fun displayRotation(context: android.content.Context): Int =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) context.display?.rotation ?: Surface.ROTATION_0
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) context.display?.rotation ?: android.view.Surface.ROTATION_0
     else @Suppress("DEPRECATION") (context.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
 
 @Composable
@@ -444,72 +459,36 @@ private fun MeasureControls(state: RoomUiState, actions: RoomActions, settingsVa
 
 /** The room tool's own settings: position source, tracking, sweep. */
 @Composable
-fun RoomSettingsDialog(state: RoomUiState, actions: RoomActions, app: UiState, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        title = { Text("Room settings") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Position", style = MaterialTheme.typography.titleSmall)
-                if (state.cameraSupported) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        for ((i, s) in PositionSource.entries.withIndex()) {
-                            SegmentedButton(
-                                selected = state.source == s,
-                                onClick = { actions.setPositionSource(s) },
-                                shape = SegmentedButtonDefaults.itemShape(i, PositionSource.entries.size),
-                            ) { Text(s.label) }
-                        }
-                    }
-                    Text(
-                        "Camera tracking (ARCore) follows the phone as you walk. Keep the camera uncovered and pointed into the room. " +
-                            "If the map drifts, stand on a measured point and choose \"I'm standing here\".",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedButton(onClick = actions::restartTracking) { Text("Restart tracking") }
-                    Text(
-                        "This feature runs on Google Play Services for AR (ARCore), provided by Google and governed by the Google Privacy Policy.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text("This phone doesn't support ARCore: tap your position on the map.", style = MaterialTheme.typography.bodySmall)
-                }
-                HorizontalDivider()
+fun RoomSettingsContent(state: RoomUiState, actions: RoomActions, app: UiState, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SettingsHeading("Position", help = WikiTopic.ROOM_MAP)
+        if (state.cameraSupported) {
+            ChoiceChips(null, PositionSource.entries, state.source, { it.label }, actions::setPositionSource)
+            Hint(
+                "Camera tracking (ARCore) follows the phone as you walk. Keep the camera uncovered and pointed into the room. " +
+                    "If the map drifts, stand on a measured point and choose \"I'm standing here\".",
+            )
+            OutlinedButton(onClick = actions::restartTracking, modifier = Modifier.padding(vertical = 4.dp)) { Text("Restart tracking") }
+            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Hint("This feature runs on Google Play Services for AR (ARCore), provided by Google and governed by the Google Privacy Policy.")
+        } else {
+            Hint("This phone doesn't support ARCore: tap your position on the map.")
+        }
 
-                Text("Sweep", style = MaterialTheme.typography.titleSmall)
-                val base = app.form.parse().settings?.sweep
-                Text("Length", style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (d in RoomSweep.DURATIONS) {
-                        val label = d?.let { "${it.toInt()} s" } ?: "As Measure${base?.let { " (${SettingsFormat.short(it.durationSec)} s)" } ?: ""}"
-                        FilterChip(selected = state.sweep.durationSec == d, onClick = { actions.updateSweep(state.sweep.copy(durationSec = d)) }, label = { Text(label) })
-                    }
-                }
-                val level = state.sweep.levelDbfs ?: base?.levelDbfs ?: -20.0
-                Text(String.format(Locale.US, "Level: %.0f dBFS%s", level, if (state.sweep.levelDbfs == null) " (as Measure)" else ""), style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = level.toFloat(),
-                    onValueChange = { actions.updateSweep(state.sweep.copy(levelDbfs = Math.round(it).toDouble())) },
-                    valueRange = -40f..0f,
-                    steps = 39,
-                )
-                Text(
-                    "Reverberation times need a decay of 35-45 dB above the background noise: in a loud or large room, use a longer or louder sweep. " +
-                        "The silence after the sweep is at least 3 s so the room can decay. The other sweep settings come from the Frequency response tool; " +
-                        "output, input, sample rate and microphone calibration from the global Settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Audio: " + app.audioSetup.summary(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (app.audioSetup.externalOutput) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-    )
+        SettingsHeading("Sweep", help = WikiTopic.SWEEP)
+        val base = app.form.parse().settings?.sweep
+        ChoiceChips(
+            "Length", RoomSweep.DURATIONS, state.sweep.durationSec,
+            { d -> d?.let { "${it.toInt()} s" } ?: "As Measure${base?.let { " (${SettingsFormat.short(it.durationSec)} s)" } ?: ""}" },
+        ) { actions.updateSweep(state.sweep.copy(durationSec = it)) }
+        LabeledSlider(
+            "Level", state.sweep.levelDbfs ?: base?.levelDbfs ?: -20.0, -40.0..0.0,
+            { String.format(Locale.US, "%.0f dBFS%s", it, if (state.sweep.levelDbfs == null) " (as Measure)" else "") },
+            { actions.updateSweep(state.sweep.copy(levelDbfs = it)) }, step = 1.0,
+            description = "Reverberation times need a decay of 35-45 dB above the background noise: in a loud or large room, use a longer or louder sweep. " +
+                "The silence after the sweep is at least 3 s so the room can decay. The other sweep settings come from the Frequency response tool.",
+        )
+    }
 }
 
 private object SettingsFormat {

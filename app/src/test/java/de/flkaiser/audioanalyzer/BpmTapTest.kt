@@ -16,6 +16,7 @@ import de.flkaiser.audioanalyzer.ui.LiveMode
 import de.flkaiser.audioanalyzer.ui.LiveUiState
 import de.flkaiser.audioanalyzer.ui.AudioAnalyzerTheme
 import de.flkaiser.audioanalyzer.ui.Page
+import de.flkaiser.audioanalyzer.ui.TapSession
 import de.flkaiser.audioanalyzer.ui.UiState
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +32,8 @@ class BpmTapTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val taps = TapSession()
+
     private fun showTapPad() = compose.setContent {
         val state = UiState(
             page = Page.LIVE,
@@ -38,7 +41,7 @@ class BpmTapTest {
             live = LiveUiState(mode = LiveMode.BPM, bpmMethod = BpmMethod.TAP),
         )
         AudioAnalyzerTheme(dark = false, dynamicColor = false) {
-            BpmScreen(state, NoActions, landscape = false, onPhoneAudio = {}, showFilters = false, onShowFilters = {})
+            BpmScreen(state, NoActions, landscape = false, taps = taps, onPhoneAudio = {}, onFilters = {})
         }
     }
 

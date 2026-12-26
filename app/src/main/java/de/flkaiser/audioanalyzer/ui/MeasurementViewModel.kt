@@ -734,7 +734,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             } catch (e: Exception) {
                 _state.update { it.copy(live = it.live.copy(error = e.message ?: e.javaClass.simpleName)) }
             } finally {
-                _state.update { it.copy(live = it.live.copy(running = false)) }
+                // A newer input may have started while this one was still closing (settings opened and closed again).
+                if (liveJob == null || liveJob === coroutineContext[Job]) _state.update { it.copy(live = it.live.copy(running = false)) }
             }
         }
     }
