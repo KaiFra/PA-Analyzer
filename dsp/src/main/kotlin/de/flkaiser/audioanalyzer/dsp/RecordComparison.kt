@@ -49,11 +49,11 @@ object RecordComparison {
     }
 
     /** The values of all measurements side by side, matched by key and label. */
-    fun valueRows(records: List<MeasurementRecord>): List<ComparisonRow> {
+    fun valueRows(records: List<MeasurementRecord>, distortion: DistortionUnit = DistortionUnit.PERCENT): List<ComparisonRow> {
         val keys = LinkedHashMap<Pair<String, String>, Unit>()
         for (r in records) for (v in r.values) keys[v.key to v.label] = Unit
         return keys.keys.map { (key, label) ->
-            ComparisonRow(label, records.map { r -> r.values.firstOrNull { it.key == key && it.label == label }?.format() })
+            ComparisonRow(label, records.map { r -> r.values.firstOrNull { it.key == key && it.label == label }?.format(distortion = distortion) })
         }
     }
 

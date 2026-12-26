@@ -2,6 +2,7 @@ package de.flkaiser.audioanalyzer
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import de.flkaiser.audioanalyzer.dsp.DistortionUnit
 import de.flkaiser.audioanalyzer.settings.Appearance
 import de.flkaiser.audioanalyzer.settings.AppearanceCodec
 import de.flkaiser.audioanalyzer.settings.ThemeMode
@@ -173,6 +174,11 @@ class ChartColorsTest {
         assertFalse(Appearance().dynamicColor)
         assertFalse(AppearanceCodec.decode(mapOf("appearance.dynamicColor" to "true")).dynamicColor)
         assertTrue(AppearanceCodec.decode(AppearanceCodec.encode(Appearance(dynamicColor = true))).dynamicColor)
+        // Distortion in dB unless percent was chosen.
+        assertEquals(DistortionUnit.DB, Appearance().distortion)
+        val percent = Appearance(distortion = DistortionUnit.PERCENT)
+        assertEquals(percent, AppearanceCodec.decode(AppearanceCodec.encode(percent)))
+        assertEquals(DistortionUnit.DB, AppearanceCodec.decode(mapOf("appearance.distortionUnit" to "PERMILLE")).distortion)
     }
 
     @Test

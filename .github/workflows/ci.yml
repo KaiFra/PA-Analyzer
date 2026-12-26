@@ -22,6 +22,8 @@ env:
 
 permissions:
   contents: write
+  # Lets the build job put a direct APK download link into the PR's checks list.
+  statuses: write
 
 # Explicit bash runs steps with pipefail, so "./gradlew ... | tee" fails when Gradle fails.
 defaults:
@@ -173,7 +175,9 @@ jobs:
         id: apk
         run: echo "path=$(ls dist/*.apk)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload APK
+        id: upload-apk
+        uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.apk.outputs.path }}
           archive: false
@@ -185,6 +189,24 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             echo "Latest main build, no login needed: ${{ github.server_url }}/${{ github.repository }}/releases/download/nightly/Audio-Analyzer-nightly-arm64.apk" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Shows up as "APK download" in the PR's checks box; "Details" downloads the APK directly.
+      # Also set on the branch tip, in case the test job pushed a screenshot commit on top in the meantime.
+      - name: Link APK on the PR
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.upload-apk.outputs.artifact-url }}
+          APK: ${{ steps.apk.outputs.path }}
+        run: |
+          description="$(basename "$APK") from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
+          tip=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+          for sha in $(printf '%s\n' "$GITHUB_SHA" "$tip" | sort -u); do
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent \
+              -f state=success -f context="APK download" \
+              -f description="${description:0:140}" -f target_url="$URL"
+          done
 
       # Rolling pre-release "nightly" with the newest main build under a fixed URL (no GitHub login needed).
       - name: Publish nightly pre-release (main only)

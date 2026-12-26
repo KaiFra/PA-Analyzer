@@ -100,7 +100,7 @@ fun CompareScreen(state: DatabaseUiState, actions: DatabaseActions) {
                 }
             }
         }
-        ComparisonTable("Results", c, RecordComparison.valueRows(c.records), palette)
+        ComparisonTable("Results", c, RecordComparison.valueRows(c.records, ChartTheme.distortion), palette)
         val setup = RecordComparison.setupRows(c.records)
         val shownSetup = if (allSetup) setup else setup.filter { it.differs }
         ComparisonTable(if (allSetup) "Setup" else "Setup (differences)", c, shownSetup, palette)

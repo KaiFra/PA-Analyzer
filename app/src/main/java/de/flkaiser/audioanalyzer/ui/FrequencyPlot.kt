@@ -86,6 +86,8 @@ fun FrequencyPlot(
     gestures: PlotGestures,
     modifier: Modifier = Modifier,
     markers: List<PlotMarker> = emptyList(),
+    /** Text of a y grid line; e.g. percent for a dB re fundamental axis (DistortionUnit.axisPercent). */
+    yLabel: (Double) -> String = { "%.0f".format(it) },
 ) {
     val textMeasurer = rememberTextMeasurer()
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -114,7 +116,7 @@ fun FrequencyPlot(
         for (v in PlotMath.valueTicks(yRange.start, yRange.endInclusive, target = (h / 40.dp.toPx()).toInt().coerceIn(3, 10))) {
             val y = PlotMath.valueToY(v, yRange.start, yRange.endInclusive, h)
             drawLine(gridColor, Offset(left, y), Offset(size.width, y), strokeWidth = 1f)
-            val layout = textMeasurer.measure("%.0f".format(v), labelStyle)
+            val layout = textMeasurer.measure(yLabel(v), labelStyle)
             drawText(layout, topLeft = Offset(left - layout.size.width - 4.dp.toPx(), (y - layout.size.height / 2f).coerceIn(0f, (h - layout.size.height).coerceAtLeast(0f))))
         }
         val ticks = PlotMath.frequencyTicks(minHz, maxHz).let { if (it.size < 3) PlotMath.denseFrequencyTicks(minHz, maxHz) else it }

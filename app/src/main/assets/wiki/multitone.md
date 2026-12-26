@@ -84,6 +84,8 @@ The app measures and removes the offset before the analysis:
 
 The result shows the offset found, e.g. "clock +23.4 ppm" (positive: the output runs fast). Two checks compare how much the periods differ from each other with the noise floor: if the tones change between periods (dropouts, a limiter, a clock that wanders) or the distortion does not repeat (a lossy codec), the result says so.
 
+If the first and the last period don't resemble each other at all, there is no offset to find: the output dropped out for a moment, or a burst of noise covered a period. The measurement then ends with "The test signal was not received cleanly"; measure again. A [stepped measurement](stepped.md) tries such a step up to three times by itself.
+
 ## What a phone can resolve
 
 - **Bluetooth codecs** (SBC, AAC, aptX, LDAC) are lossy. They hide their quantization noise next to loud tones, which is exactly where multitone distortion is measured. Over Bluetooth, low distortion values show the codec, not the speaker. A cable from the phone to the mixer or amplifier, or a UPnP/DLNA renderer that gets a lossless WAV, avoids it.

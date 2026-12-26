@@ -16,12 +16,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import de.flkaiser.audioanalyzer.audio.AudioSetup
 import de.flkaiser.audioanalyzer.ui.InfoButton
@@ -37,6 +40,7 @@ class ToolPrefs(context: Context) {
     fun int(key: String, default: Int): Int = prefs.getInt(key, default)
     fun bool(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
     fun string(key: String, default: String): String = prefs.getString(key, null) ?: default
+    fun has(key: String): Boolean = prefs.contains(key)
 
     fun edit(block: Editor.() -> Unit) {
         val e = prefs.edit()
@@ -88,12 +92,14 @@ fun ReadoutCard(label: String, value: String, modifier: Modifier = Modifier, uni
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(
+                val style = (if (big) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall).merge(TabularNumbers)
+                // Shrinks a value that doesn't fit the card (narrow phones, large font) instead of cutting it off.
+                BasicText(
                     value,
-                    style = (if (big) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall).merge(TabularNumbers),
-                    fontWeight = FontWeight.Medium,
-                    color = accent ?: MaterialTheme.colorScheme.onSurface,
+                    style = style.copy(fontWeight = FontWeight.Medium, color = accent ?: MaterialTheme.colorScheme.onSurface),
                     maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (unit.isNotEmpty()) {
                     Text(

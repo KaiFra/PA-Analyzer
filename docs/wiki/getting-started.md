@@ -40,7 +40,7 @@ The calibration applies to new measurements, when analysing again and to the liv
   <img src="../screenshots/live-dark.png" width="200" alt="Live spectrum in dark mode">
 </p>
 
-Under **Settings → Appearance** choose *System* (follows the phone), *Light* or *Dark*. The app has one accent colour, the blue of the measured curve, for buttons, tabs and the tool tiles. A curve has the same colour in every tool and in both themes: the measured response or spectrum is always blue, THD red, the target grey and dashed, an EQ magenta, the result with EQ green, peak hold orange. Red, amber and green labels are reserved for states (over a limit, close to it, fine). The settings page shows the key; [COLORS.md](../COLORS.md) lists all colours. *Colours from the wallpaper* (Android 12+, off by default) only changes buttons and backgrounds.
+Under **Settings → Appearance** choose *System* (follows the phone), *Light* or *Dark*. The app has one accent colour, the blue of the measured curve, for buttons, tabs and the tool tiles. A curve has the same colour in every tool and in both themes: the measured response or spectrum is always blue, THD red, the target grey and dashed, an EQ magenta, the result with EQ green, peak hold orange. Red, amber and green labels are reserved for states (over a limit, close to it, fine). The settings page shows the key; [COLORS.md](../COLORS.md) lists all colours. *Colours from the wallpaper* (Android 12+, off by default) only changes buttons and backgrounds. **Distortion in** shows THD, harmonics, rub & buzz and multitone distortion in every tool in dB relative to the fundamental (default) or in %.
 
 ## Limitations
 
