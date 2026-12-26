@@ -80,7 +80,8 @@ fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean)
 
 /**
  * The settings page of a tool: the global audio path on top, with a way to change it, and the tool's own
- * settings ([content]) below. Every tool uses it, so the settings look and work the same everywhere.
+ * settings ([content]) below. Every tool uses it except the frequency response, whose [SweepSettingsScreen]
+ * places the audio card itself.
  *
  * @param withOutput false for tools that only listen
  * @param enabled false while a measurement uses the audio path

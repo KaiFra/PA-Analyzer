@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
@@ -179,8 +181,9 @@ fun RoomScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        // Screen readers skip the map while the settings cover it.
-        Column(Modifier.fillMaxSize().then(if (showSettings) Modifier.clearAndSetSemantics {} else Modifier)) {
+        // Screen readers and the keyboard skip the map while the settings cover it.
+        val covered = Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+        Column(Modifier.fillMaxSize().then(if (showSettings) covered else Modifier)) {
             Header(state, onSurveys = { showSurveys = true }, onShare = { shareMeasurement(context, actions.exportSurvey()) })
             if (landscape) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -204,7 +207,9 @@ fun RoomScreen(
         TextDialog("Rename point", point.label, onConfirm = { actions.renamePoint(point.id, it); renaming = null }, onDismiss = { renaming = null })
     }
     state.message?.let { message ->
-        LaunchedEffect(message) {
+        LaunchedEffect(message, showSettings) {
+            // The settings cover the status line: the message waits until the map is back.
+            if (showSettings) return@LaunchedEffect
             kotlinx.coroutines.delay(MESSAGE_MS)
             actions.messageShown()
         }

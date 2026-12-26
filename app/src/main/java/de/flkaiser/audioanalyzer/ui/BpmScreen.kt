@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -447,6 +448,8 @@ fun TempoSettingsContent(settings: TempoSettings, onChange: (TempoSettings) -> U
 @Composable
 private fun TempoRangeSlider(s: TempoSettings, onChange: (TempoSettings) -> Unit) {
     var range by remember(s.minBpm, s.maxBpm) { mutableStateOf(s.minBpm.toFloat()..s.maxBpm.toFloat()) }
+    // Material's RangeSlider also jumps to the finger when the page scrolls under it; such a gesture changes nothing.
+    var pageScrolls by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Tempo range", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(
@@ -457,14 +460,28 @@ private fun TempoRangeSlider(s: TempoSettings, onChange: (TempoSettings) -> Unit
     }
     RangeSlider(
         value = range,
-        onValueChange = { r -> range = (r.start / 5f).roundToInt() * 5f..(r.endInclusive / 5f).roundToInt() * 5f },
+        onValueChange = { r -> if (!pageScrolls) range = (r.start / 5f).roundToInt() * 5f..(r.endInclusive / 5f).roundToInt() * 5f },
         onValueChangeFinished = {
-            val n = s.copy(minBpm = range.start.toDouble(), maxBpm = range.endInclusive.toDouble()).normalized()
-            // Also when the corrected range is the old one and nothing changes for the caller.
-            range = n.minBpm.toFloat()..n.maxBpm.toFloat()
-            onChange(n)
+            if (!pageScrolls) {
+                val n = s.copy(minBpm = range.start.toDouble(), maxBpm = range.endInclusive.toDouble()).normalized()
+                // Also when the corrected range is the old one and nothing changes for the caller.
+                range = n.minBpm.toFloat()..n.maxBpm.toFloat()
+                onChange(n)
+            }
         },
         valueRange = TempoSettings.BPM_LIMIT_MIN.toFloat()..TempoSettings.BPM_LIMIT_MAX.toFloat(),
+        modifier = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                pageScrolls = false
+                do {
+                    // In the main pass the slider had its turn, but the page did not; in the final pass both had.
+                    val sliderMoves = awaitPointerEvent(PointerEventPass.Main).changes.any { it.isConsumed }
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    if (!sliderMoves && event.changes.any { it.isConsumed }) pageScrolls = true
+                } while (event.changes.any { it.pressed })
+            }
+        },
     )
     Hint("If you get half or double the real tempo, narrow the range (e.g. 120-240 for drum & bass). It always spans an octave.")
 }

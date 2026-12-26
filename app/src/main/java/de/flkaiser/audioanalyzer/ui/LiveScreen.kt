@@ -524,13 +524,16 @@ private fun LiveSettingsPage(state: UiState, viewModel: AppActions) {
 }
 
 /** Which of the global audio settings the live tool doesn't use at the moment; null if it uses them all. */
-internal fun liveAudioNote(live: LiveUiState): String? = when {
-    live.mode == LiveMode.BPM && live.bpmMethod == BpmMethod.TAP ->
-        "Tap doesn't listen: the audio settings and the filters below only apply to ${BpmMethod.LISTEN.label}."
-    live.source == LiveSource.PHONE ->
-        "Phone audio is selected: it uses only the sample rate, not the input and its processing." +
-            if (live.phoneCaptureActive) " Change ends the capture, so Android asks for permission again." else ""
-    else -> null
+internal fun liveAudioNote(live: LiveUiState): String? {
+    val unused = when {
+        live.mode == LiveMode.BPM && live.bpmMethod == BpmMethod.TAP ->
+            "Tap doesn't listen: the audio settings and the filters below only apply to ${BpmMethod.LISTEN.label}."
+        live.source == LiveSource.PHONE -> "Phone audio is selected: it uses only the sample rate, not the input and its processing."
+        else -> return null
+    }
+    // A capture started in Listen runs on while tapping.
+    val endsCapture = live.source == LiveSource.PHONE && live.phoneCaptureActive
+    return if (endsCapture) "$unused Change ends the phone audio capture, so Android asks for permission again." else unused
 }
 
 @Composable

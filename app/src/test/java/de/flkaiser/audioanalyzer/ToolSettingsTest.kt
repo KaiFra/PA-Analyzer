@@ -2,17 +2,28 @@ package de.flkaiser.audioanalyzer
 
 import android.Manifest
 import android.app.Activity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -20,6 +31,7 @@ import androidx.compose.ui.test.performTouchInput
 import de.flkaiser.audioanalyzer.dsp.LiveSettings
 import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.live.LiveSource
+import de.flkaiser.audioanalyzer.room.PositionSource
 import de.flkaiser.audioanalyzer.screenshots.DemoRoom
 import de.flkaiser.audioanalyzer.screenshots.NoActions
 import de.flkaiser.audioanalyzer.screenshots.NoRoomActions
@@ -29,8 +41,10 @@ import de.flkaiser.audioanalyzer.ui.AppActions
 import de.flkaiser.audioanalyzer.ui.AppScaffold
 import de.flkaiser.audioanalyzer.ui.AudioAnalyzerTheme
 import de.flkaiser.audioanalyzer.ui.BpmMethod
+import de.flkaiser.audioanalyzer.ui.LIVE_Y
 import de.flkaiser.audioanalyzer.ui.LiveMode
 import de.flkaiser.audioanalyzer.ui.LiveUiState
+import de.flkaiser.audioanalyzer.ui.LiveViewState
 import de.flkaiser.audioanalyzer.ui.Page
 import de.flkaiser.audioanalyzer.ui.RoomActions
 import de.flkaiser.audioanalyzer.ui.RoomPhase
@@ -42,7 +56,10 @@ import de.flkaiser.audioanalyzer.ui.roundAveraging
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -198,6 +215,37 @@ class ToolSettingsTest {
         assertShown("FFT")
     }
 
+    @Test
+    fun cursorStaysWhileTheSettingsAreOpenButNotAfterLeaving() {
+        val actions = show(Page.LIVE)
+        compose.onRoot().performTouchInput { click(percentOffset(0.6f, 0.4f)) }
+        compose.onNodeWithText("Cursor", substring = true).assertExists()
+        open("Spectrum settings")
+        click("Change")
+        back()
+        back()
+        compose.onNodeWithText("Cursor", substring = true).assertExists()
+        actions.selectPage(Page.HOME)
+        compose.waitForIdle()
+        actions.selectPage(Page.LIVE)
+        compose.waitForIdle()
+        compose.onNodeWithText("Cursor", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun zoomStartsOverOnlyWithANewSampleRateOrReset() {
+        val view = LiveViewState()
+        val chart = view.chart(48_000)
+        chart.gestures { LIVE_Y }.zoom(4.0, 1.0, 0.5, 0.5)
+        assertTrue(chart.xRange != chart.fullX)
+        assertSame(chart, view.chart(48_000))
+        val other = view.chart(96_000)
+        assertNotSame(chart, other)
+        assertEquals(48_000.0, other.xRange.endInclusive, 0.0)
+        view.reset()
+        assertNotSame(other, view.chart(96_000))
+    }
+
     // ---- BPM counter ----
 
     @Test
@@ -231,12 +279,67 @@ class ToolSettingsTest {
         assertEquals(TempoSettings(), actions.state.value.live.tempo)
     }
 
+    /** Material's RangeSlider jumps to the finger even when the page takes the gesture for scrolling. */
+    private fun scrollFromTheTempoRange(bpm: Int) {
+        val actions = show(Page.LIVE, LiveUiState(mode = LiveMode.BPM, running = true))
+        click("Filters")
+        val label = compose.onNodeWithText("Tempo range").fetchSemanticsNode().boundsInRoot
+        val finger = Offset(36f + (bpm - 30) / 270f * 728f, label.bottom + 48f) // on the track below the label
+        compose.onRoot().performTouchInput {
+            down(finger)
+            for (i in 1..20) moveTo(finger - Offset(0f, 15f * i))
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue("the page scrolls", compose.onNodeWithText("Tempo range").fetchSemanticsNode().boundsInRoot.top < label.top)
+        assertEquals(TempoSettings(), actions.state.value.live.tempo)
+        assertShown("60-200 BPM")
+    }
+
+    @Test
+    fun scrollingOverTheLowerThumbKeepsTheTempoRange() = scrollFromTheTempoRange(bpm = 100)
+
+    @Test
+    fun scrollingOverTheUpperThumbKeepsTheTempoRange() = scrollFromTheTempoRange(bpm = 165)
+
+    @Test
+    fun aTapOnTheTempoRangeStillSetsIt() {
+        val actions = show(Page.LIVE, LiveUiState(mode = LiveMode.BPM, running = true))
+        click("Filters")
+        val label = compose.onNodeWithText("Tempo range").fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput { click(Offset(36f + 70 / 270f * 728f, label.bottom + 48f)) }
+        compose.waitForIdle()
+        assertEquals(100.0, actions.state.value.live.tempo.minBpm, 5.0)
+        assertEquals(200.0, actions.state.value.live.tempo.maxBpm, 10.0)
+    }
+
+    @Test
+    fun theTempoRangeAlwaysSpansAnOctave() {
+        val actions = show(Page.LIVE, LiveUiState(mode = LiveMode.BPM, running = true))
+        click("Filters")
+        val upper = compose.onNode(SemanticsMatcher("upper end of the tempo range") {
+            it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.range?.endInclusive == 300f
+        })
+        upper.performScrollTo()
+        // First 60-200 to 60-100, corrected to 60-120. Then again: the corrected range equals the old one.
+        repeat(2) {
+            upper.performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
+            compose.waitForIdle()
+            assertEquals(60.0, actions.state.value.live.tempo.minBpm, 0.0)
+            assertEquals(120.0, actions.state.value.live.tempo.maxBpm, 0.0)
+            assertShown("60-120 BPM")
+        }
+    }
+
     @Test
     fun theNoteSaysWhatOfTheAudioPathIsNotUsed() {
         assertNull(liveAudioNote(LiveUiState()))
         assertNull(liveAudioNote(LiveUiState(mode = LiveMode.BPM)))
         val tap = liveAudioNote(LiveUiState(mode = LiveMode.BPM, bpmMethod = BpmMethod.TAP, source = LiveSource.PHONE))
-        assertTrue(tap!!, tap.startsWith("Tap doesn't listen"))
+        assertTrue(tap!!, tap.startsWith("Tap doesn't listen") && "permission" !in tap)
+        // A capture started in Listen runs on in Tap; Change ends it there as well.
+        val tapCapture = liveAudioNote(LiveUiState(mode = LiveMode.BPM, bpmMethod = BpmMethod.TAP, source = LiveSource.PHONE, phoneCaptureActive = true))!!
+        assertTrue(tapCapture, tapCapture.startsWith("Tap doesn't listen") && "permission" in tapCapture)
         // Tap is a method of the BPM counter only.
         assertNull(liveAudioNote(LiveUiState(mode = LiveMode.SPECTRUM, bpmMethod = BpmMethod.TAP)))
         val phone = liveAudioNote(LiveUiState(source = LiveSource.PHONE))!!
@@ -308,6 +411,62 @@ class ToolSettingsTest {
         showRoom(RoomPhase.Measuring(0.5))
         open("Room map settings")
         compose.onNodeWithText("Change").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aMessageRaisedBehindTheRoomSettingsWaitsOnTheMap() {
+        val actions = Actions(UiState(page = Page.ROOM, form = SettingsForm.from(AppSettings())))
+        val room = MutableStateFlow(RoomUiState(survey = DemoRoom.survey, source = PositionSource.MANUAL, cameraSupported = false))
+        val roomActions = object : RoomActions by NoRoomActions {
+            override fun messageShown() = room.update { it.copy(message = null) }
+        }
+        compose.setContent {
+            val state by actions.state.collectAsState()
+            val roomState by room.collectAsState()
+            AudioAnalyzerTheme(dark = false, dynamicColor = false) {
+                AppScaffold(state, actions) { landscape, settingsOpen ->
+                    RoomScreen(roomState, roomActions, state, landscape, settingsOpen, onChangeAudio = {}, cameraPreview = {})
+                }
+            }
+        }
+        open("Room map settings")
+        room.update { it.copy(message = "Could not save the survey") }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(10_000)
+        back()
+        assertShown("Could not save the survey")
+        compose.mainClock.advanceTimeBy(7_000)
+        compose.waitForIdle()
+        assertNotShown("Could not save the survey")
+    }
+
+    @Test
+    fun theKeyboardDoesNotReachTheMapBehindTheRoomSettings() {
+        val actions = Actions(UiState(page = Page.ROOM, form = SettingsForm.from(AppSettings())))
+        lateinit var focus: FocusManager
+        var reached = false
+        compose.setContent {
+            focus = LocalFocusManager.current
+            val state by actions.state.collectAsState()
+            AudioAnalyzerTheme(dark = false, dynamicColor = false) {
+                AppScaffold(state, actions) { landscape, settingsOpen ->
+                    RoomScreen(
+                        RoomUiState(survey = DemoRoom.survey), NoRoomActions, state, landscape, settingsOpen, onChangeAudio = {},
+                        cameraPreview = { m -> Box(m.onFocusChanged { if (it.isFocused) reached = true }.focusable()) },
+                    )
+                }
+            }
+        }
+        fun tab() = repeat(40) { compose.runOnIdle { focus.moveFocus(FocusDirection.Next) } }
+        tab()
+        assertTrue("reachable on the open map", reached)
+        compose.runOnIdle {
+            focus.clearFocus(force = true)
+            reached = false
+        }
+        open("Room map settings")
+        tab()
+        assertFalse(reached)
     }
 
     private companion object {
