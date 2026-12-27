@@ -118,7 +118,7 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             // The meter goes on in its settings, which show the level to calibrate, but the log pauses there.
             if (micAllowed) Listening(devices, { vm.audio = it }) { vm.setVisible(it, logging = !showSettings) }
             KeepScreenOn(s.running)
-            if (showSettings) SplSettingsContent(s, vm, micAllowed) else SplScreen(s, vm, database = state.database)
+            if (showSettings) SplSettingsContent(s, vm, micAllowed = micAllowed) else SplScreen(s, vm, database = state.database)
         }
         Page.ALIGN -> {
             val vm: AlignViewModel = viewModel()

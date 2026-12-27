@@ -240,7 +240,7 @@ private const val GAPS_SHOWN = 5
 
 /** Settings of the level meter, shown on the tool's own settings page. */
 @Composable
-fun SplSettingsContent(state: SplUiState, actions: SplActions, micAllowed: Boolean = true, modifier: Modifier = Modifier) {
+fun SplSettingsContent(state: SplUiState, actions: SplActions, modifier: Modifier = Modifier, micAllowed: Boolean = true) {
     val s = state.settings
     var reference by remember { mutableStateOf("94.0") }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
