@@ -5,6 +5,7 @@ import de.flkaiser.audioanalyzer.ui.LiveMode
 import de.flkaiser.audioanalyzer.ui.WikiStack
 import de.flkaiser.audioanalyzer.ui.backTarget
 import de.flkaiser.audioanalyzer.ui.helpTopic
+import de.flkaiser.audioanalyzer.ui.keepsSeries
 import de.flkaiser.audioanalyzer.ui.keptToolSettings
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import org.junit.Assert.assertEquals
@@ -46,6 +47,10 @@ class NavigationTest {
             assertNull(page.name, keptToolSettings(null, page))
         }
     }
+
+    @Test
+    fun aSeriesRunsOnOnlyWhereItCanBeStopped() =
+        assertEquals(listOf(Page.STEPPED, Page.SETTINGS, Page.WIKI).toSet(), Page.entries.filter(::keepsSeries).toSet())
 
     @Test
     fun wikiStackPushesAndPops() {

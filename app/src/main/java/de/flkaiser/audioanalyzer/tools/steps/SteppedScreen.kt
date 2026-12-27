@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import de.flkaiser.audioanalyzer.dsp.percentToDb
 import de.flkaiser.audioanalyzer.settings.LastSweep
 import de.flkaiser.audioanalyzer.tools.ChoiceChips
 import de.flkaiser.audioanalyzer.tools.LabeledSlider
+import de.flkaiser.audioanalyzer.tools.LocalSettingsEnabled
 import de.flkaiser.audioanalyzer.tools.OutputLine
 import de.flkaiser.audioanalyzer.tools.ReadoutCard
 import de.flkaiser.audioanalyzer.tools.SettingsHeading
@@ -101,7 +103,8 @@ import kotlin.math.min
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSetup? = null, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
-    val s = state.settings
+    // The series is drawn with what it was measured with; the settings may already be the next one's.
+    val s = state.measured
     val palette = ChartTheme.palette
     val unit = ChartTheme.distortion
     var remeasure by remember { mutableStateOf<StepPoint?>(null) }
@@ -110,7 +113,7 @@ fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSe
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            intro(s, unit) + " Start with the amplifier turned down and ear protection on; Stop ends the series at once.",
+            intro(if (state.running) s else state.settings, unit) + " Start with the amplifier turned down and ear protection on; Stop ends the series at once.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -181,9 +184,8 @@ fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSe
                 MetricChart(summary, s, metrics, unit, Modifier.fillMaxWidth().height(200.dp))
                 Legend(metrics.map { m -> "${m.label} (${if (m.isDistortion) unit.unit else m.unit})" to metricStyle(m, palette) })
                 StepCurvesChart(state.curves, s.kind, unit)
-                val canRemeasure = !state.running && summary.parameter == StepParameter.LEVEL && state.continueBlocked == null
-                StepTable(summary, s, unit, onRow = if (canRemeasure) { p -> remeasure = p } else null)
-                if (canRemeasure) {
+                StepTable(summary, s, unit, onRow = if (state.canRemeasure) { p -> remeasure = p } else null)
+                if (state.canRemeasure) {
                     Text("Tap a step to measure it again.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -246,10 +248,8 @@ private fun Readouts(summary: StepSummary, state: SteppedUiState, s: SteppedSett
             stopMetric != null -> stopMetric.short
             stop != null -> "Clip"
             state.running -> "-"
-            state.stoppedByHand -> "Stop"
-            state.error != null -> "Error"
             summary.complete -> "None"
-            else -> "-"
+            else -> "Ended early"
         }
         ReadoutCard("Stopped by", stoppedBy, Modifier.weight(1f), accent = if (stop != null) palette.status(Status.WARNING) else null)
         val out = summary.lastClean?.get(StepMetric.OUTPUT_LEVEL) ?: Double.NaN
@@ -494,15 +494,36 @@ internal fun <T> thinLabels(labels: List<Pair<Double, T>>, x: (Double) -> Float,
 private fun thinLabels(labels: List<Pair<Double, TextLayoutResult>>, x: (Double) -> Float, gap: Float) =
     thinLabels(labels, x, { it.size.width.toFloat() }, gap)
 
+/** The settings of the next series; while one is [running] they can only be read, and [onStop] ends it. */
 @Composable
-fun SteppedSettingsContent(settings: SteppedSettings, onChange: (SteppedSettings) -> Unit, lastSweep: LastSweep? = null, sampleRate: Int = 48_000, modifier: Modifier = Modifier) {
+fun SteppedSettingsContent(
+    settings: SteppedSettings,
+    onChange: (SteppedSettings) -> Unit,
+    lastSweep: LastSweep? = null,
+    sampleRate: Int = 48_000,
+    running: Boolean = false,
+    onStop: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        if (running) {
+            Text("A series is running with these settings. Stop it to change them.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onStop) { Text("Stop") }
+        }
+        CompositionLocalProvider(LocalSettingsEnabled provides !running) { SteppedSettingsList(settings, onChange, lastSweep, sampleRate) }
+    }
+}
+
+@Composable
+private fun SteppedSettingsList(settings: SteppedSettings, onChange: (SteppedSettings) -> Unit, lastSweep: LastSweep?, sampleRate: Int) {
+    val enabled = LocalSettingsEnabled.current
     fun change(new: SteppedSettings) {
         if (new.validate().isEmpty()) onChange(new)
     }
     val plan = settings.plan
     val unit = ChartTheme.distortion
     fun changePlan(p: StepPlan) = change(settings.copy(plan = p))
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column {
         if (SteppedViewModel.KINDS.size > 1) {
             SettingsHeading("Measurement")
             ChoiceChips(null, SteppedViewModel.KINDS, settings.kind, { it.label }) { change(settings.copy(kind = it).clamped()) }
@@ -548,7 +569,7 @@ fun SteppedSettingsContent(settings: SteppedSettings, onChange: (SteppedSettings
                 val sweep = settings.sweep
                 fun changeSweep(new: StepSweep) = change(settings.copy(sweep = new))
                 SettingsHeading("Sweep", help = WikiTopic.SWEEP)
-                CopyLastRun(lastSweep, SteppedViewModel.TOOL, changes = { it.applyTo(sweep) != sweep }) { changeSweep(it.applyTo(sweep)) }
+                CopyLastRun(lastSweep, SteppedViewModel.TOOL, enabled, changes = { it.applyTo(sweep) != sweep }) { changeSweep(it.applyTo(sweep)) }
                 LabeledSlider("From", sweep.startHz, StepSweep.START_HZ_RANGE, { "%.0f Hz".format(it) }, { changeSweep(sweep.copy(startHz = it)) }, step = 10.0)
                 LabeledSlider("To", sweep.endHz, StepSweep.END_HZ_RANGE, { formatHz(it) }, { changeSweep(sweep.copy(endHz = it)) }, step = 1_000.0)
                 LabeledSlider("Length", sweep.sweepSec, StepSweep.SWEEP_SEC_RANGE, { "%.0f s".format(it) }, { changeSweep(sweep.copy(sweepSec = it)) }, step = 1.0)
@@ -572,7 +593,7 @@ private fun LimitRow(limit: StepLimit, kind: StepKind, unit: DistortionUnit, can
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
         Text(m.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (canRemove) {
-            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove ${m.label} limit") }
+            IconButton(onClick = onRemove, enabled = LocalSettingsEnabled.current) { Icon(Icons.Filled.Close, contentDescription = "Remove ${m.label} limit") }
         }
     }
     if (m.isDistortion) {
@@ -590,7 +611,7 @@ private fun AddLimit(available: List<StepMetric>, onAdd: (StepMetric) -> Unit) {
     if (available.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.padding(vertical = 4.dp)) {
+        OutlinedButton(onClick = { open = true }, enabled = LocalSettingsEnabled.current, modifier = Modifier.padding(vertical = 4.dp)) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Text("Add limit", modifier = Modifier.padding(start = 6.dp))
         }
@@ -620,6 +641,6 @@ private fun SwitchRow(label: String, description: String?, checked: Boolean, onC
             Text(label, style = MaterialTheme.typography.bodyMedium)
             if (description != null) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = LocalSettingsEnabled.current)
     }
 }

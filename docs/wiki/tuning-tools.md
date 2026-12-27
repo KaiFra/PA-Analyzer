@@ -22,7 +22,9 @@ Runs a sweep or a multitone again and again while the level rises (start, stop a
 
 <img src="../screenshots/tool-stepped-continue.png" width="200" alt="Stepped measurement after a failed step" align="right">
 
-A step that fails (a Wi-Fi dropout of a network speaker, a loud noise) is measured again up to three times. If it still fails, the series stops with the reason and keeps the steps so far: **Continue at** goes on from the failed step, **Start over** begins anew. Tap a row of the table to measure that step again; the series is then checked against the limits anew.
+A step that fails or is clearly disturbed (a Wi-Fi dropout of a network speaker, a door) is measured again up to three times. If it still fails, the series stops with the reason and keeps the steps so far: **Continue at** goes on from the failed step, **Start over** begins anew. Tap a row of the table to measure that step again; the series is then checked against the limits anew. Background noise alone doesn't reach a distortion limit.
+
+Leaving the tool or the app stops the series at once, and **Continue at** goes on later. It runs on while its settings or the wiki are open; the settings can't be changed until it ends.
 
 The result shows the last clean step, what stopped the series, where each limit was reached, compression and distortion over the level, the response, distortion and rub & buzz of every step, and a table. Distortion is in dB relative to the fundamental, or in % (**Settings → Appearance → Distortion in**). **Save** stores the series as one measurement in the open database. Start well below the speaker's limit and keep ears protected.
 

@@ -113,6 +113,7 @@ fun AudioAnalyzerApp(
             else -> Unit
         }
     }
+    SteppedSeriesGuard(state.page)
     AppScaffold(state, viewModel, database = DatabaseHost(databaseState, databaseViewModel, openInTool)) { landscape, settingsOpen ->
         val roomState by roomViewModel.state.collectAsStateWithLifecycle()
         RoomScreen(roomState, roomViewModel, state, landscape, settingsOpen, onChangeAudio = { viewModel.selectPage(Page.SETTINGS) }) { modifier ->

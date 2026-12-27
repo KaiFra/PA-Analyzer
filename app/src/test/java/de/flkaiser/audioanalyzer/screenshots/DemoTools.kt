@@ -177,6 +177,7 @@ object DemoTools {
         steppedSeries(5).copy(
             error = "Step 6 (-9 dBFS) failed 3 times: the test signal was not received cleanly: too much noise, or the output drops out.",
             continueLevel = -9.0,
+            canRemeasure = true,
         )
     }
 
@@ -205,11 +206,12 @@ object DemoTools {
                 previous = x
                 (0.6 * tanh(2.2 * (x - (1 - bass) * 0.5 * low)) / 2.2 + tick).toFloat()
             }
-            val result = MeasurementAnalyzer(sweep).analyze(rec)
-            val point = series.add(SweepSteps.observe(result, timeSec = 0.0, splOffsetDb = 120.0))
+            val measured = MeasurementAnalyzer(sweep).prepare(rec)
+            val result = measured.evaluate()
+            val point = series.add(SweepSteps.observe(result, timeSec = 0.0, splOffsetDb = 120.0, measured.noiseOnly(result)))
             curves += StepCurves(point.number, formatX(point.x, settings.plan.parameter), result.frequencies, result.fundamentalDb, result.thdDb, result.rubBuzz.frequencies, result.rubBuzz.rmsDb)
         }
-        return SteppedUiState(settings = settings, summary = series.summary(), curves = curves, splCalibrated = true)
+        return SteppedUiState(settings = settings, summary = series.summary(), curves = curves, splCalibrated = true, canRemeasure = true)
     }
 
     // ---- Multitone distortion ----

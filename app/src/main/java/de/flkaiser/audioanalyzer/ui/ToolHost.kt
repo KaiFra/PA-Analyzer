@@ -1,6 +1,7 @@
 package de.flkaiser.audioanalyzer.ui
 
 import android.Manifest
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -12,6 +13,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -42,6 +45,8 @@ import de.flkaiser.audioanalyzer.tools.steps.SteppedViewModel
 import de.flkaiser.audioanalyzer.tools.transfer.TransferScreen
 import de.flkaiser.audioanalyzer.tools.transfer.TransferSettingsContent
 import de.flkaiser.audioanalyzer.tools.transfer.TransferViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** The pages of the tools that keep their own ViewModel, and their titles. */
 internal val TOOL_PAGES = mapOf(
@@ -147,9 +152,9 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 vm.distortionUnit = unit
             }
             val s by vm.state.collectAsStateWithLifecycle()
-            KeepScreenOn(s.running)
+            // The display stays on for as long as a series runs, see [SteppedSeriesGuard].
             LaunchedEffect(Unit) { vm.refreshCalibration() }
-            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate) else SteppedScreen(s, vm, devices, database = state.database)
+            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate, s.running, vm::stop) else SteppedScreen(s, vm, devices, database = state.database)
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()
@@ -172,6 +177,23 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
         }
         else -> Unit
     }
+}
+
+/** Pages a stepped series runs on behind: the tool itself, and what it opens for a moment. */
+internal fun keepsSeries(page: Page): Boolean = page == Page.STEPPED || page == Page.SETTINGS || page == Page.WIKI
+
+/**
+ * Stops a running stepped series when its tool ([page] is another one) or the app is left: it gets louder
+ * step by step, so it must not go on where nobody sees it or can stop it. Rotating the phone is not leaving.
+ */
+@Composable
+fun SteppedSeriesGuard(page: Page) {
+    val vm: SteppedViewModel = viewModel()
+    val running by remember(vm) { vm.state.map { it.running }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    val activity = LocalActivity.current
+    LaunchedEffect(page) { if (!keepsSeries(page)) vm.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) vm.leave() }
+    KeepScreenOn(running)
 }
 
 /**

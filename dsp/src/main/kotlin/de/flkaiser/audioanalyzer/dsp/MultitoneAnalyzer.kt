@@ -46,6 +46,13 @@ class MultitoneResult(
     val warnings: List<String>,
     /** Name of the microphone calibration applied, null if none. */
     val calibration: String? = null,
+    /**
+     * The tones relative to everything that changed from period to period (noise, dropouts, a wandering
+     * clock), dB. Known for a fresh measurement only, NaN from a file; so is [excessNoiseDb].
+     */
+    val steadinessDb: Double = Double.NaN,
+    /** How much more changed from period to period than the silence before the tone explains, dB. */
+    val excessNoiseDb: Double = Double.NaN,
 ) {
     /** Distortion relative to the fundamental at each tone, in dB. */
     val relativeDistortionDb: DoubleArray by lazy { DoubleArray(frequencies.size) { distortionDb[it] - fundamentalDb[it] } }
@@ -75,6 +82,14 @@ class MultitoneResult(
     /** Where the relative distortion is at least [MARGIN_DB] above the noise floor, so it is distortion and not noise. */
     fun aboveNoise(i: Int): Boolean = noiseDb[i].isNaN() || distortionDb[i] - noiseDb[i] >= MARGIN_DB
 
+    /** The part of [totalDistortionPercent] that lies around tones where it is clearly above the noise ([aboveNoise]). */
+    fun distortionAboveNoisePercent(): Double {
+        val clear = frequencies.indices.filter { !distortionDb[it].isNaN() && aboveNoise(it) }
+        // Each bin between two tones belongs to the bands of both.
+        val distortion = clear.sumOf { 10.0.pow(distortionDb[it] / 10) / 2 }
+        return 100 * sqrt(distortion / fundamentalDb.sumOf { 10.0.pow(it / 10) })
+    }
+
     /**
      * Corrects the levels by the microphone's deviation. Distortion and noise around a tone lie
      * within two tone spacings of it, so the deviation at the tone stands for them; relative
@@ -92,6 +107,8 @@ class MultitoneResult(
             DoubleArray(spectrumHz.size) { noiseSpectrumDb[it] - c.deviationAt(spectrumHz[it]) },
             totalDistortionPercent, noiseLimitPercent, clockPpm, crestFactorDb, levelDbfs, inputPeakDbfs, warnings,
             calibration = c.name,
+            steadinessDb = steadinessDb,
+            excessNoiseDb = excessNoiseDb,
         )
     }
 
@@ -167,6 +184,12 @@ class MultitoneAnalyzer(private val signal: MultitoneSignal) {
         val totalPercent = 100 * sqrt(distortionSum / lineSum)
         val noisePercent = noiseSum?.let { 100 * sqrt(it / lineSum) } ?: Double.NaN
 
+        // Non-coherent parts: what changes between periods although the signal played is the same.
+        val linesChanged = bins.sumOf { residual[it] }
+        val betweenResidual = bandSum(residual, excited, bins.first() - 1, bins.last() + 1)
+        val changed = max(linesChanged + betweenResidual, POWER_FLOOR)
+        val changedByNoise = noisePower?.let { p -> noiseSum!! + bins.sumOf { p[it] } }
+
         val spectrum = spectrumEnvelope(power, noisePower, excited)
         val warnings = buildList {
             if (inputPeak >= CLIP_LEVEL) {
@@ -176,13 +199,11 @@ class MultitoneAnalyzer(private val signal: MultitoneSignal) {
                 add("The tone barely repeats from period to period (too much noise or an unstable output). Results are unreliable.")
             }
             if (noisePower == null) add("No noise floor: the recording started too late.")
-            // Non-coherent parts: what changes between periods although the signal played is the same.
-            val lineResidual = bins.sumOf { residual[it] } / lineSum
+            val lineResidual = linesChanged / lineSum
             val lineNoise = noisePower?.let { p -> bins.sumOf { p[it] } / lineSum } ?: 0.0
             if (lineResidual > UNSTABLE_LINES && lineResidual > 10 * lineNoise) {
                 add("The tones changed between the periods (dropouts, a limiter or a wandering clock). Distortion may read too high.")
             }
-            val betweenResidual = bandSum(residual, excited, bins.first() - 1, bins.last() + 1)
             if (noiseSum != null && betweenResidual > 4 * noiseSum && betweenResidual > 0.3 * distortionSum) {
                 add("Much of the distortion does not repeat from period to period: likely a lossy Bluetooth codec or dropouts, not the speaker.")
             }
@@ -209,6 +230,8 @@ class MultitoneAnalyzer(private val signal: MultitoneSignal) {
             levelDbfs = signal.levelDbfs,
             inputPeakDbfs = 20 * log10(max(inputPeak, 1e-10)),
             warnings = warnings,
+            steadinessDb = 10 * log10(lineSum / changed),
+            excessNoiseDb = if (changedByNoise == null) Double.NaN else 10 * log10(changed / max(changedByNoise, POWER_FLOOR)),
         )
     }
 

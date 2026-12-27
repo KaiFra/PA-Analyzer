@@ -29,21 +29,39 @@ After every step the results are checked against the limits in the list under **
 | Multitone distortion worst | Highest distortion around any single tone | | yes |
 | Output level | Level at the microphone in dB SPL | yes | yes |
 
-Limits that don't fit the measurement (THD for a multitone) are kept but not used, so switching between sweep and multitone doesn't lose them. Changing a limit after a series re-evaluates the steps measured so far.
+Limits that don't fit the measurement (THD for a multitone) are kept but not used, so switching between sweep and multitone doesn't lose them. Changing a limit after a series re-evaluates the steps measured so far. While a series runs, its settings can be read but not changed: stop it first.
 
 Distortion, harmonics and rub and buzz are relative to the fundamental and shown in dB, or in percent if chosen under Settings, Appearance, **Distortion in**: $L = 20 \log_{10} d$, so -20 dB is 10 %, -40 dB is 1 %. The limit sliders move in 1 dB steps either way.
 
 Rub and buzz rises late and steeply: a loose part or a rubbing voice coil stays silent until the cone moves far enough, then it rattles on every cycle. A rub and buzz peak limit (for example -40 dB) stops the series at the first step where that happens, often before THD or compression show anything.
 
-A distortion value counts only when it is at least twice what the background noise alone would read (the multitone measures its noise floor). In a noisy room the quietest steps then don't stop the series.
+A distortion value counts only when it is clearly above what the background noise alone would read, so in a noisy room the quietest steps don't stop the series. The app hears the noise in the short silence before every sweep or multitone and sends it through the same analysis:
+
+- An average over the range, and rub and buzz, must be at least twice (6 dB above) their noise reading.
+- THD worst and H2 to H5 at a single frequency must be about three times (10 dB above) it, because the noise in one narrow band fluctuates more.
+- If an average is mostly noise, only the frequencies clearly above it count. For the worst values, the app takes the highest one that stands clear of its own noise. Noise in the bass, where a small speaker plays hardly anything, so doesn't hide a rattle at 400 Hz.
+
+A value over its limit that is only noise is amber in the table instead of red.
 
 A clipping microphone always stops the series, because the results of louder steps would be wrong.
 
-## When a step fails
+## When a step fails or is disturbed
 
-A step can fail although the speaker is fine: a Wi-Fi dropout of a network speaker, a door slamming, a call. The app then measures the same step again, up to three times, with a short pause. Only when all three fail does the series stop with the reason. The steps so far are kept, and **Continue at** goes on with the failed step; **Start over** begins a new series.
+A step can go wrong although the speaker is fine: a Wi-Fi dropout of a network speaker, a door slamming, a voice. The app measures such a step again, up to three times, with a short pause, before it can stop the series. It recognises
 
-Any step can be measured again later: tap its row in the table. The new result takes its place, and the whole series is checked against the limits anew. Continue works as long as the measurement's signal stays the same; the limits and the stop level may change in between.
+- a recording without the sweep or multitone, or with its end missing,
+- a step that is suddenly much noisier than the one before (10 dB less signal-to-noise ratio than expected, or 3 dB if the step reaches a limit),
+- a dropout: part of the range suddenly more than 10 dB quieter.
+
+If the second try looks the same, it wasn't a disturbance, and it counts. A limit without any sign of a disturbance counts at once; nothing is played twice for it. A short noise in the first moments of a sweep, or a quiet one, can go unnoticed: if a limit surprises you, tap the step to measure it again.
+
+If a step fails three times, the series stops with the reason. The steps so far are kept, and **Continue at** goes on with the failed step; **Start over** begins a new series. If the microphone delivers nothing but silence, the series stops at once, because every louder step would read the same.
+
+Any step can be measured again later: tap its row in the table. The new result takes its place, and the whole series is checked against the limits anew. Continue works as long as the signal, the start level, the microphone and the sample rate stay the same (for Repeat, the level and the pause); the limits, stop level, step size and number of runs may change in between. A finished series keeps the settings it was measured with, also when you already set up the next one.
+
+## Leaving the tool
+
+A series gets louder step by step, so it only runs while you can stop it. **Back** to the welcome page, another tool, another app or turning the display off stops it at once; the steps so far are kept, and **Continue at** goes on. It runs on while its settings, the global settings or the wiki are open, and when the phone is rotated. The display stays on until it ends.
 
 **Finer steps near a limit**: once a value passes half its limit (or the next step would pass the output level target), the step size halves, down to 0.5 dB. The last step before the limit is then smaller, which spares the speakers and finds the limit more precisely.
 
@@ -65,7 +83,7 @@ $$
 \text{THD} = 100\,\% \cdot \sqrt{\frac{1}{N} \sum_{i=1}^{N} 10^{\,\text{THD}_\text{dB}(f_i)/10}}
 $$
 
-THD worst, H2 to H5 worst and rub and buzz take the highest value at any frequency instead, because a single resonance or a rattle at one frequency is what matters there. Each of them only counts where it lies clearly above what the background noise would read at that frequency.
+THD worst, H2 to H5 worst and rub and buzz take the highest value at any frequency instead, because a single resonance or a rattle at one frequency is what matters there.
 
 ## Output level
 
@@ -84,7 +102,7 @@ $L_\text{cal}$ is the level of a full-scale sine from the sound level meter's ca
 
 ## Saving
 
-**Save** stores the whole series as one measurement in the open [database](database.md): compression, distortion, harmonics, rub and buzz and output level over the level (or over time), the values above, and the response and distortion of every step. On the measurement's page the step curves can be switched on; they are coloured from the first to the last step. Each step's own data is kept as well, so series of two speakers can be compared like any other measurements.
+**Save** stores the whole series as one measurement in the open [database](database.md): compression, distortion, harmonics, rub and buzz and output level over the level (or over time), the values above, and the response and distortion of every step. On the measurement's page the step curves can be switched on; they are coloured from the first to the last step. Each step's own data is kept as well, so series of two speakers can be compared like any other measurements. **Stopped by** says what ended the series: a limit, *All steps measured, no limit reached*, or *Ended early* with the reason.
 
 ## The physics
 

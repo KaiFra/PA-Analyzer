@@ -32,7 +32,8 @@ class MultitoneStepsTest {
         // Gain 0.5 (-6 dB), RMS -30 dBFS: the sine-referenced level is 3 dB above the RMS.
         assertEquals(120.0 - 30.0 - 6.0 + 3.0, quiet.metrics.getValue(StepMetric.OUTPUT_LEVEL), 0.5)
         assertTrue(quiet.metrics.getValue(StepMetric.MULTITONE_DISTORTION) < 1.0)
-        assertTrue(quiet.noiseLimits.getValue(StepMetric.MULTITONE_DISTORTION).isFinite())
+        // Nothing but noise between the tones.
+        assertTrue(quiet.certain(StepMetric.MULTITONE_DISTORTION) < 0.1 * quiet.metrics.getValue(StepMetric.MULTITONE_DISTORTION))
     }
 
     @Test
