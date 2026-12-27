@@ -31,6 +31,8 @@ class MeasurementResult(
     val warnings: List<String>,
     /** Name of the microphone calibration applied to the curves, null if none. */
     val calibration: String? = null,
+    /** The calibration itself, so a later analysis can apply the same; null if none, or if only its name is known (files of earlier versions). */
+    val calibrationCurve: MicCalibration? = null,
     /** Why the curves mean nothing, null if they do (the [warnings] say it too). */
     val problem: SweepProblem? = null,
 )

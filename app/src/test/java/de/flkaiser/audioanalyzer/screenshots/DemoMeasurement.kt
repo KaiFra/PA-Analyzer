@@ -27,7 +27,9 @@ object DemoMeasurement {
         smoothing = Smoothing.OCT_12,
     )
 
-    val result: MeasurementResult by lazy { MeasurementAnalyzer(settings).analyze(record()) }
+    val recording: FloatArray by lazy { record() }
+
+    val result: MeasurementResult by lazy { MeasurementAnalyzer(settings).analyze(recording) }
 
     private fun record(): FloatArray {
         val plan = PlaybackPlan(settings)

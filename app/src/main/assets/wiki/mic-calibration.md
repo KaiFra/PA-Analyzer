@@ -28,7 +28,11 @@ THD is then summed again from the corrected harmonics. Rub and buzz is broadband
 
 Phone microphones have no calibration file. They usually fall off below 100 to 200 Hz, have a presence rise above a few kilohertz and vary between phone models. They also run through Android's [processing](mic-processing.md) unless the phone offers the unprocessed source. For comparisons (before and after EQ, left and right) this doesn't matter, as long as the same phone and position are used.
 
-> The calibration is stored with each measurement and in its CSV file, so a re-analysis later uses the same correction.
+## Analysing again
+
+The calibration is stored with each measurement and in its CSV file. Analysing a recording again uses the same one, whatever is loaded in the settings by then; the analysis dialog offers the loaded one, or none, as another choice. That way a measurement taken with the wrong file, or without one, can still be corrected.
+
+Measurements saved by versions before 0.5.0 only know the name of their file. The dialog then asks for the correction to use: load the file with that name in the settings first to keep the result as it was.
 
 ## See also
 

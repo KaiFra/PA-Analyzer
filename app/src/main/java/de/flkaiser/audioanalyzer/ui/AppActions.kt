@@ -7,6 +7,7 @@ import de.flkaiser.audioanalyzer.data.SaveTarget
 import de.flkaiser.audioanalyzer.dsp.AnalysisSettings
 import de.flkaiser.audioanalyzer.dsp.EqSettings
 import de.flkaiser.audioanalyzer.dsp.LiveSettings
+import de.flkaiser.audioanalyzer.dsp.MicCalibration
 import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.live.BpmFrame
 import de.flkaiser.audioanalyzer.live.LiveFrame
@@ -49,13 +50,13 @@ interface AppActions {
 
     /** Shifts compared measurements to the current one's mid-band level. */
     fun alignComparisons(align: Boolean)
-    /** Imports a measurement CSV, optionally together with its WAV recording. */
+    /** Imports measurement CSV files, each with its WAV recording if a file of the same name was chosen too. */
     fun importFiles(uris: List<Uri>)
 
-    /** Evaluates the current measurement's recording again with other analysis settings. */
-    fun reanalyze(analysis: AnalysisSettings)
+    /** Evaluates the current measurement's recording again with other analysis settings, corrected with [calibration] (see [CalibrationChoices]). */
+    fun reanalyze(analysis: AnalysisSettings, calibration: MicCalibration?)
 
-    /** Loads a microphone calibration file; it is applied to new measurements and re-analyses. */
+    /** Loads a microphone calibration file; it is applied to new measurements. */
     fun loadCalibration(uri: Uri)
     fun clearCalibration()
 

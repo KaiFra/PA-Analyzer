@@ -258,7 +258,7 @@ private fun Calibration(calibration: MicCalibration?, enabled: Boolean, onLoad: 
                 "${calibration.size} points, ${PlotMath.formatFrequency(calibration.frequencies.first())} Hz – " +
                     "${PlotMath.formatFrequency(calibration.frequencies.last())} Hz" +
                     (calibration.sensitivityDb?.let { ", sensitivity ${SettingsForm.format(it)} dB" } ?: "") +
-                    ". Applied to new measurements and when analysing again; only use it with that microphone.",
+                    ". Applied to new measurements and the live spectrum; saved ones keep theirs. Only use it with that microphone.",
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -55,6 +55,16 @@ The database page, the record page and the comparison work for any type without 
 | `curves` | `measurement_id`, `position`, `key`, `label`, `quantity`, `quantity_label`, `unit`, `axis`, `role`, `is_primary`, `step`, `x`, `y` (little-endian 64-bit floats, NaN for gaps) |
 | `attachments` | `measurement_id`, `name`, `chunk`, `data` (pieces of at most 512 kB, joined in `chunk` order) |
 
+The file is opened without a write-ahead log, so it is complete after every change and can be copied.
+Files taken in from outside are read completely (`PRAGMA quick_check`) before they are opened. The app's
+own files are only read as far as the lists need, so a damaged recording shows when it is opened. A
+file that can't be opened stays where it is: Android's default would delete it, the app lists it in
+`DatabasesState.unreadable`.
+
+`data.csv` of a frequency response holds the microphone calibration's name (`# calibration=`) and its
+points (`# calibration_curve=hz:db;...`), so the recording can be analysed again with the same
+correction. Versions before 0.5.0 wrote only the name.
+
 Quantity label, unit and axis are stored with every curve, so a file written by a newer version with
 quantities this version doesn't know still shows correctly.
 

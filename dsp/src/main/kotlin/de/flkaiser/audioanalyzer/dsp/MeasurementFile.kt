@@ -18,7 +18,7 @@ class MeasurementFileException(message: String) : Exception(message)
  * ```
  * # Audio Analyzer measurement
  * # format=1
- * # name=…, created=…, setting.*=…, delay_ms=…, warning=…, calibration=…
+ * # name=…, created=…, setting.*=…, delay_ms=…, warning=…, calibration=…, calibration_curve=hz:db;…
  *
  * frequency_hz,fundamental_db,thd_db,thd_percent,h2_db,…
  * …
@@ -49,6 +49,10 @@ object MeasurementFile {
         appendLine("# ir_snr_db=${r.irSnrDb}")
         for (w in r.warnings) appendLine("# warning=${singleLine(w)}")
         r.calibration?.let { appendLine("# calibration=${singleLine(it)}") }
+        // The microphone's deviation as "hz:db;hz:db;...", so the recording can be analysed again with the same correction.
+        r.calibrationCurve?.let { c ->
+            appendLine("# calibration_curve=" + c.frequencies.indices.joinToString(";") { "${c.frequencies[it]}:${c.deviationDb[it]}" })
+        }
         appendLine()
 
         append(DISTORTION_HEADER)
@@ -104,6 +108,7 @@ object MeasurementFile {
         val rb = table(lines, RUB_BUZZ_HEADER)
         val rubBuzz = if (rb == null) RubBuzzResult.EMPTY else RubBuzzResult(rb.column(0), rb.column(1), rb.column(2), rb.column(3), rb.column(4))
 
+        val calibration = meta.single["calibration"]?.ifBlank { null }
         val result = MeasurementResult(
             settings = settings,
             frequencies = frequencies,
@@ -115,13 +120,24 @@ object MeasurementFile {
             inputPeakDbfs = meta.single["input_peak_dbfs"]?.toDoubleOrNull() ?: Double.NaN,
             irSnrDb = meta.single["ir_snr_db"]?.toDoubleOrNull() ?: Double.NaN,
             warnings = meta.multi["warning"].orEmpty(),
-            calibration = meta.single["calibration"]?.ifBlank { null },
+            calibration = calibration,
+            calibrationCurve = calibration?.let { name -> meta.single["calibration_curve"]?.let { curve(name, it) } },
         )
         return MeasurementDocument(
             name = meta.single["name"] ?: "",
             createdAtMillis = meta.single["created"]?.toLongOrNull() ?: 0L,
             result = result,
         )
+    }
+
+    /** The calibration written as "hz:db;hz:db;..."; null if it can't be read, then only its name is known. */
+    private fun curve(name: String, text: String): MicCalibration? {
+        val points = text.split(';').map { p ->
+            val hz = p.substringBefore(':').toDoubleOrNull() ?: return null
+            hz to (p.substringAfter(':', "").toDoubleOrNull() ?: return null)
+        }
+        if (points.size < 2 || points.zipWithNext().any { (a, b) -> a.first >= b.first }) return null
+        return MicCalibration(name, DoubleArray(points.size) { points[it].first }, DoubleArray(points.size) { points[it].second })
     }
 
     private class Metadata(val single: Map<String, String>, val multi: Map<String, List<String>>)

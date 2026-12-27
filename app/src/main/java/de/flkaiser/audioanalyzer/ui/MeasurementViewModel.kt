@@ -20,6 +20,10 @@ import de.flkaiser.audioanalyzer.audio.upnp.UpnpRenderer
 import de.flkaiser.audioanalyzer.data.CalibrationStore
 import de.flkaiser.audioanalyzer.data.ActiveDatabase
 import de.flkaiser.audioanalyzer.data.DatabasesState
+import de.flkaiser.audioanalyzer.data.ImportFile
+import de.flkaiser.audioanalyzer.data.ImportPlan
+import de.flkaiser.audioanalyzer.data.LeftOut
+import de.flkaiser.audioanalyzer.data.MissingRecordException
 import de.flkaiser.audioanalyzer.data.MeasurementDatabases
 import de.flkaiser.audioanalyzer.data.MeasurementRepository
 import de.flkaiser.audioanalyzer.data.SaveTarget
@@ -178,6 +182,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     companion object {
         /** Name of the frequency response tool, for "Copy settings from last run". */
         const val TOOL = "Frequency response"
+
+        /** Files named in the message after an import; more are only counted. */
     }
 
     private val engine = AudioEngine(application)
@@ -421,9 +427,11 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             } else {
                 repository.rename(current.savedId, cleanName).also { message = "Renamed to “${it.name}”" }
             }
-            _state.update {
-                it.copy(current = current.copy(name = entry.name, savedId = entry.id), message = message)
-            }
+            // The analysis or another measurement may have come in between.
+            fun CurrentMeasurement.saved() = if (createdAtMillis == current.createdAtMillis) copy(name = entry.name, savedId = entry.id) else this
+            analysing = analysing?.saved()
+            _state.update { it.copy(current = it.current?.saved(), message = message) }
+            _state.value.current?.takeIf { it.savedId == entry.id && it.result !== current.result }?.let { updateSaved(entry.id, it) }
         }
     }
 
@@ -491,28 +499,73 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
 
     override fun alignComparisons(align: Boolean) = _state.update { it.copy(alignComparisons = align) }
 
-    override fun importFiles(uris: List<Uri>) = launchIo("Could not import the file") {
-        val app = getApplication<Application>()
-        val files = withContext(Dispatchers.IO) {
-            uris.map { uri ->
-                val name = displayName(uri)
-                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw MeasurementFileException("The file could not be read.")
-                (name ?: "") to bytes
+    override fun importFiles(uris: List<Uri>) = launchIo("Could not import the files") {
+        val leftOut = ArrayList<LeftOut>()
+        val plan = withContext(Dispatchers.IO) {
+            ImportPlan(uris.mapNotNull { uri ->
+                val name = runCatching { displayNameWithExtension(uri) }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+                try {
+                    ImportFile(uri, name, isWav(uri))
+                } catch (e: Exception) {
+                    leftOut += LeftOut(name, e.message ?: "it could not be read")
+                    null
+                }
+            })
+        }
+        if (plan.measurements.isEmpty() && leftOut.isEmpty()) throw MeasurementFileException("Choose the measurement's CSV file (optionally together with its WAV file).")
+        leftOut += plan.leftOut
+        var first: SavedEntry? = null
+        var count = 0
+        var withoutRecording = 0
+        // One after another: many recordings at once would not fit into memory.
+        for (pair in plan.measurements) {
+            try {
+                val recording = pair.wav?.let { withContext(Dispatchers.IO) { read(it.source) } }
+                val text = withContext(Dispatchers.IO) { read(pair.csv.source) }.toString(Charsets.UTF_8)
+                val (entry, doc) = repository.import(text, pair.csv.baseName.ifBlank { "Imported measurement" }, recording)
+                if (first == null) {
+                    first = entry
+                    // Right away: its id is only valid until another database is opened.
+                    show(doc, entry.id, recording?.let { WavFile.read(it).samples })
+                }
+                count++
+                if (recording == null) withoutRecording++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.message ?: e.javaClass.simpleName
+                if (uris.size == 1) throw e
+                leftOut += LeftOut(pair.csv.name, reason)
             }
         }
-        fun isWav(bytes: ByteArray) = bytes.size > 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF"
-        val csv = files.firstOrNull { !isWav(it.second) }
-            ?: throw MeasurementFileException("Choose the measurement's CSV file (optionally together with its WAV file).")
-        val wav = files.firstOrNull { isWav(it.second) }?.second
-        val fallbackName = csv.first.substringBeforeLast('.').ifBlank { "Imported measurement" }
-        val (entry, doc) = repository.import(csv.second.toString(Charsets.UTF_8), fallbackName, wav)
-        show(doc, entry.id, wav?.let { WavFile.read(it).samples })
-        _state.update { it.copy(message = "Imported “${entry.name}”" + if (wav == null) " (without recording)" else "") }
+        if (first == null) throw MeasurementFileException(leftOut.joinToString(", "))
+        val imported = when {
+            count > 1 && withoutRecording > 0 -> "Imported $count measurements, $withoutRecording of them without recording"
+            count > 1 -> "Imported $count measurements"
+            withoutRecording > 0 -> "Imported “${first.name}” (without recording)"
+            else -> "Imported “${first.name}”"
+        }
+        _state.update { it.copy(message = imported + if (leftOut.isEmpty()) "" else ". Left out: " + leftOut.joinToString(", ")) }
         refreshLibrary()
     }
 
-    override fun reanalyze(analysis: AnalysisSettings) {
+    private fun read(uri: Uri): ByteArray = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: throw MeasurementFileException("The file could not be read.")
+
+    private fun isWav(uri: Uri): Boolean = getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+        val head = ByteArray(4)
+        var n = 0
+        while (n < head.size) n += input.read(head, n, head.size - n).also { if (it <= 0) return@use false }
+        String(head, Charsets.US_ASCII) == "RIFF"
+    } ?: false
+
+    /** The measurement [reanalyze] works on, kept in step with the database also while another one is shown. */
+    private var analysing: CurrentMeasurement? = null
+
+    private suspend fun updateSaved(id: String, m: CurrentMeasurement) =
+        repository.update(id, MeasurementDocument(m.name, m.createdAtMillis, m.result), databaseFile ?: throw MissingRecordException())
+
+    override fun reanalyze(analysis: AnalysisSettings, calibration: MicCalibration?) {
         val current = _state.value.current ?: return
         val recording = current.recording
         if (recording == null) {
@@ -521,22 +574,30 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         }
         if (_state.value.reanalyzing) return
         _state.update { it.copy(reanalyzing = true) }
+        analysing = current
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
                     val p = prepared?.takeIf { it.recording === recording }
                         ?: MeasurementAnalyzer(current.result.settings).prepare(recording).also { prepared = it }
-                    calibrated(p.evaluate(analysis))
+                    val evaluated = p.evaluate(analysis)
+                    calibration?.apply(evaluated) ?: evaluated
                 }
-                val updated = current.copy(result = result)
-                _state.update { s -> s.copy(current = if (s.current?.recording === recording) updated else s.current, reanalyzing = false) }
+                // It may have been saved, renamed or deleted meanwhile, and another one opened.
+                val updated = (analysing ?: current).copy(result = result)
+                _state.update { s ->
+                    val shown = s.current?.takeIf { it.recording === recording || it.savedId != null && it.savedId == updated.savedId }
+                    s.copy(current = shown?.copy(result = result) ?: s.current, reanalyzing = false)
+                }
                 // A saved measurement keeps the new analysis; its recording is unchanged.
-                current.savedId?.let { repository.update(it, MeasurementDocument(updated.name, updated.createdAtMillis, result)) }
+                updated.savedId?.let { updateSaved(it, updated) }
             } catch (e: CancellationException) {
                 _state.update { it.copy(reanalyzing = false) }
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(reanalyzing = false, message = "Could not analyse again: ${e.message ?: e.javaClass.simpleName}") }
+            } finally {
+                analysing = null
             }
         }
     }
@@ -552,7 +613,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         _state.update {
             it.copy(
                 calibration = calibration,
-                message = "Loaded “${calibration.name}” (${calibration.size} points). It applies to new measurements and to “analyse again”.",
+                message = "Loaded “${calibration.name}” (${calibration.size} points). It applies to new measurements; saved ones keep theirs.",
             )
         }
     }
@@ -562,7 +623,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         _state.update { it.copy(calibration = null, message = "Microphone calibration removed.") }
     }
 
-    /** Applies the loaded microphone calibration to a freshly evaluated recording. */
+    /** Applies the loaded microphone calibration to a new recording. */
     private fun calibrated(result: MeasurementResult): MeasurementResult = _state.value.calibration?.apply(result) ?: result
 
     override fun exportCurrent(): ExportData? {
@@ -859,19 +920,17 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         val switched = databaseFile != null && databaseFile != active.fileName
         databaseFile = active.fileName
         val records = active.records.associateBy { it.id.toString() }
+        fun CurrentMeasurement.following(): CurrentMeasurement {
+            if (savedId == null) return this
+            val saved = if (switched) null else records[savedId]
+            return if (saved == null) copy(savedId = null) else copy(name = saved.name)
+        }
+        analysing = analysing?.following()
         _state.update { s ->
-            val current = s.current?.let { c ->
-                val saved = c.savedId?.takeIf { !switched }?.let(records::get)
-                when {
-                    c.savedId == null -> c
-                    saved == null -> c.copy(savedId = null)
-                    else -> c.copy(name = saved.name)
-                }
-            }
             s.copy(
                 library = repository.list(db),
                 database = active,
-                current = current,
+                current = s.current?.following(),
                 comparisons = if (switched) emptyList() else s.comparisons.filter { it.id in records },
             )
         }
@@ -886,13 +945,6 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             } catch (e: Exception) {
                 _state.update { it.copy(message = "$failure: ${e.message ?: e.javaClass.simpleName}") }
             }
-        }
-    }
-
-    private fun displayName(uri: Uri): String? {
-        val app = getApplication<Application>()
-        return app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0)?.substringBeforeLast('.') else null
         }
     }
 

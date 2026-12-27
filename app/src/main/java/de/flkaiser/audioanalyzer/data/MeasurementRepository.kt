@@ -40,8 +40,8 @@ class MeasurementRepository(context: Context) {
         return SavedEntry(id.toString(), name, createdAtMillis)
     }
 
-    /** Replaces the stored analysis (e.g. after changing analysis settings); the recording stays. */
-    suspend fun update(id: String, doc: MeasurementDocument) = databases.replace(key(id), FrequencyResponseRecords.from(doc))
+    /** Replaces the stored analysis in the database [fileName] (e.g. after changing analysis settings); the recording stays. */
+    suspend fun update(id: String, doc: MeasurementDocument, fileName: String) = databases.replace(key(id), FrequencyResponseRecords.from(doc), fileName)
 
     /** The raw recording of a saved measurement, or null for measurements saved without one. */
     suspend fun loadRecording(id: String): FloatArray? = databases.attachment(key(id), Attachment.RECORDING)?.let { WavFile.read(it).samples }

@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ import de.flkaiser.audioanalyzer.data.ActiveDatabase
 import de.flkaiser.audioanalyzer.data.DatabaseSummary
 import de.flkaiser.audioanalyzer.data.DbObject
 import de.flkaiser.audioanalyzer.data.RecordInfo
+import de.flkaiser.audioanalyzer.data.UnreadableDatabase
 import de.flkaiser.audioanalyzer.dsp.MeasurementType
 import de.flkaiser.audioanalyzer.tools.shareExistingFile
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
@@ -104,7 +106,9 @@ fun summary(info: RecordInfo, max: Int = 2): String =
 fun DatabaseScreen(state: DatabaseUiState, actions: DatabaseActions, app: AppActions) {
     val active = state.databases.active
     if (active == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Opening the database…") }
+        val problem = state.databases.problem
+        if (problem != null) NoDatabase(problem, state.databases.unreadable, actions)
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Opening the database…") }
         return
     }
     val context = LocalContext.current
@@ -114,6 +118,11 @@ fun DatabaseScreen(state: DatabaseUiState, actions: DatabaseActions, app: AppAct
         if (uri != null) actions.importDatabase(uri)
     }
     val selection = state.selection
+    // Without measurements of the filtered type, or of any other, there are no chips to end the filter with.
+    LaunchedEffect(active.records) {
+        val types = active.records.map { it.type.id }.distinct()
+        if (types.size < 2 || typeFilter !in types) typeFilter = null
+    }
     val records = active.records.filter { typeFilter == null || it.type.id == typeFilter }
 
     Column(Modifier.fillMaxSize()) {
@@ -131,6 +140,7 @@ fun DatabaseScreen(state: DatabaseUiState, actions: DatabaseActions, app: AppAct
                     onDelete = { dialog = DbDialog.DeleteDatabase },
                 )
             }
+            for (file in state.databases.unreadable) item(key = "u${file.fileName}") { UnreadableFile(file, actions) }
             item(key = "target") { SaveTargetLine(active) { dialog = DbDialog.PickActiveObject } }
             val types = active.records.map { it.type }.distinct()
             if (types.size > 1) {
@@ -169,7 +179,7 @@ fun DatabaseScreen(state: DatabaseUiState, actions: DatabaseActions, app: AppAct
                         saving = obj.id == active.activeObject?.id,
                         onSaveHere = { actions.setActiveObject(obj.id) },
                         onEdit = { dialog = DbDialog.EditObject(obj) },
-                        onDelete = { dialog = DbDialog.DeleteObject(obj, items.size) },
+                        onDelete = { dialog = DbDialog.DeleteObject(obj, active.records.count { it.objectId == obj.id }) },
                         canDelete = active.objects.size > 1,
                         onSelectAll = { items.filter { it.id !in selection }.forEach { actions.toggleSelection(it.id) } },
                     )
@@ -325,6 +335,50 @@ private fun DatabaseHeader(active: ActiveDatabase, onSwitch: () -> Unit, onRenam
                 DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
             }
         }
+    }
+}
+
+/** A database file the app could not open; it is kept until the user deletes it. */
+@Composable
+private fun UnreadableFile(file: UnreadableDatabase, actions: DatabaseActions) {
+    val context = LocalContext.current
+    var deleting by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(colors.errorContainer).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+        Text("A database can't be opened", style = MaterialTheme.typography.titleSmall, color = colors.onErrorContainer)
+        Text(
+            "${file.reason} It is kept, last changed ${formatDateTime(file.modifiedMillis)}: ${file.fileName}",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onErrorContainer,
+        )
+        Row {
+            TextButton(onClick = { actions.exportUnreadable(file.fileName) { copy, name -> shareDatabase(context, copy, name) } }) { Text("Share file") }
+            TextButton(onClick = { deleting = true }) { Text("Delete") }
+        }
+    }
+    if (deleting) {
+        ConfirmDialog(
+            "Delete file?",
+            "${file.fileName} will be removed from this phone with everything in it. Share the file first to keep a copy.",
+            "Delete",
+            onConfirm = { actions.deleteDatabase(file.fileName); deleting = false },
+            onDismiss = { deleting = false },
+        )
+    }
+}
+
+/** No database could be opened, and no new one created. */
+@Composable
+private fun NoDatabase(problem: String, unreadable: List<UnreadableDatabase>, actions: DatabaseActions) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("No database is open", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Measurements can't be saved now. A new database could not be created: $problem",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = actions::retryDatabase) { Text("Try again") }
+        for (file in unreadable) UnreadableFile(file, actions)
     }
 }
 
