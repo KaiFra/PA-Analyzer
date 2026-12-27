@@ -32,6 +32,8 @@ With $a = 0.5$ and 50 ms updates the time constant is 72 ms.
 
 ## Sources
 
+Chosen in the settings of the spectrum and the BPM counter (gear):
+
 - **Microphone**: the input chosen in the settings, with its [calibration](mic-calibration.md) and [processing](mic-processing.md).
 - **Phone audio**: what other apps play, captured digitally before Bluetooth (Android 10 and newer). Shows the music itself, without speaker or room.
 

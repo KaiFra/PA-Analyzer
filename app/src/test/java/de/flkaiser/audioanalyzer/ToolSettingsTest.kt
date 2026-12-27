@@ -103,6 +103,7 @@ class ToolSettingsTest {
         override fun selectPage(page: Page) = state.update { it.copy(page = page) }
         override fun setLiveVisible(visible: Boolean) { this.visible = visible }
         override fun updateLiveSettings(settings: LiveSettings) = state.update { it.copy(live = it.live.copy(settings = settings)) }
+        override fun selectLiveSource(source: LiveSource) = state.update { it.copy(live = it.live.copy(source = source)) }
         override fun updateTempoSettings(settings: TempoSettings) = state.update { it.copy(live = it.live.copy(tempo = settings.normalized())) }
     }
 
@@ -197,6 +198,39 @@ class ToolSettingsTest {
         back()
         assertNotShown(AUDIO_CARD)
         assertTrue(actions.visible)
+    }
+
+    @Test
+    fun theSourceIsChosenInTheSettingsOnly() {
+        val actions = show(Page.LIVE)
+        assertNotShown("Microphone")
+        assertNotShown("Phone audio")
+        actions.state.update { it.copy(live = it.live.copy(mode = LiveMode.BPM)) }
+        compose.waitForIdle()
+        assertNotShown("Microphone")
+        assertNotShown("Phone audio")
+        open("BPM counter settings")
+        compose.onNodeWithText("Phone audio").assertExists()
+        // Tapping needs no source.
+        actions.state.update { it.copy(live = it.live.copy(bpmMethod = BpmMethod.TAP)) }
+        compose.waitForIdle()
+        assertNotShown("Phone audio")
+        actions.state.update { it.copy(live = it.live.copy(mode = LiveMode.SPECTRUM, source = LiveSource.PHONE, phoneCaptureActive = true)) }
+        compose.waitForIdle()
+        click("Microphone")
+        assertEquals(LiveSource.MICROPHONE, actions.state.value.live.source)
+    }
+
+    @Test
+    fun phoneAudioWithoutPermissionOffersTheMicrophone() {
+        val actions = show(Page.LIVE, LiveUiState(source = LiveSource.PHONE))
+        assertShown("Start capture")
+        actions.state.update { it.copy(live = it.live.copy(mode = LiveMode.BPM)) }
+        compose.waitForIdle()
+        assertShown("Start capture")
+        click("Use microphone")
+        assertEquals(LiveSource.MICROPHONE, actions.state.value.live.source)
+        assertNotShown("Start capture")
     }
 
     @Test
