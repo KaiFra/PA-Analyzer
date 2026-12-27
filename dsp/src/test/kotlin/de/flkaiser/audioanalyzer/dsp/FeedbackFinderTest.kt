@@ -173,4 +173,19 @@ class FeedbackFinderTest {
         assertTrue(FeedbackSettings().validate().isEmpty())
         assertTrue(runCatching { FeedbackFinder(FeedbackSettings(notchQ = 100.0)) }.isFailure)
     }
+
+    @Test
+    fun aRestartedInputBeginsAtTimeZeroAgain() {
+        val finder = FeedbackFinder()
+        finder.run(1.0, startSec = 60.0) { arrayOf(1000.0 to -40.0) }
+        finder.run(0.2, startSec = 61.0) { arrayOf(1000.0 to -40.0, 3000.0 to -40.0) }
+        assertEquals(1, finder.found.size)
+        // 3 kHz was not reported yet and still rings; 1 kHz was and must not count again.
+        finder.run(1.0, startSec = 0.0) { arrayOf(1000.0 to -40.0, 3000.0 to -40.0) }
+        assertEquals(listOf(1, 1), finder.found.map { it.count })
+        // Once it has died away, it counts again.
+        finder.run(0.5, startSec = 1.0) { arrayOf(3000.0 to -40.0) }
+        finder.run(1.0, startSec = 1.5) { arrayOf(1000.0 to -40.0, 3000.0 to -40.0) }
+        assertEquals(listOf(2, 1), finder.found.map { it.count })
+    }
 }

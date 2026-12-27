@@ -112,12 +112,14 @@ class LevelLog(
 
     /**
      * Puts the second being filled into the log (also done automatically when the next second starts).
-     * If the meter goes on within the same second, that second is replaced, not logged twice.
+     * If the meter goes on within the same second, that second is replaced, not logged twice. A second in
+     * which the microphone changed has an entry for each of them.
      */
     @Synchronized
     fun flush() {
         if (openSec == Long.MIN_VALUE || duration <= 0.0) return
-        if (seconds.lastOrNull()?.epochSec == openSec) seconds.removeAt(seconds.lastIndex)
+        val last = seconds.lastOrNull()
+        if (last?.epochSec == openSec && last.microphone == openMicrophone) seconds.removeAt(seconds.lastIndex)
         seconds += LogSecond(
             epochSec = openSec,
             laeqDb = 10.0 * log10(aEnergy / duration),
@@ -249,13 +251,19 @@ class LevelLog(
         append("# Correction K1: ").append(fmt(correctionDb)).append(" dB\n")
         append("time,LAeq_1s,LCeq_1s,LAFmax,LCpeak,LAeq_30min_moving\n")
         val energy = DoubleArray(seconds.size) { 10.0.pow(seconds[it].laeqDb / 10.0) }
-        var first = 0
         for ((i, s) in seconds.withIndex()) {
-            while (seconds[first].epochSec <= s.epochSec - BLOCK_SEC) first++
-            // Added up anew for every row: a running sum would lose a quiet half hour after a loud one to rounding.
+            // Added up anew for every row: a running sum would lose a quiet half hour after a loud one to
+            // rounding. Backwards from the row like movingLaeq, so it is right after the clock was set back too.
             var sum = 0.0
-            for (j in first..i) sum += energy[j]
-            val moving = 10.0 * log10(sum / (i - first + 1))
+            var n = 0
+            for (j in i downTo 0) {
+                val t = seconds[j].epochSec
+                if (t > s.epochSec) continue
+                if (t <= s.epochSec - BLOCK_SEC) break
+                sum += energy[j]
+                n++
+            }
+            val moving = 10.0 * log10(sum / n)
             append(time.format(Instant.ofEpochSecond(s.epochSec))).append(',')
             append(fmt(s.laeqDb)).append(',').append(fmt(s.lceqDb)).append(',')
             append(fmt(s.lafMaxDb)).append(',').append(fmt(s.lcPeakDb)).append(',')

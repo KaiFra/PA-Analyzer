@@ -1,7 +1,6 @@
 package de.flkaiser.audioanalyzer.tools.align
 
 import de.flkaiser.audioanalyzer.data.ActiveDatabase
-import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import de.flkaiser.audioanalyzer.ui.SaveToDatabaseButton
 import de.flkaiser.audioanalyzer.ui.defaultRecordName
 import de.flkaiser.audioanalyzer.audio.AudioSetup
@@ -53,7 +52,6 @@ import de.flkaiser.audioanalyzer.wiki.WikiTopic
 @Composable
 fun AlignScreen(state: AlignUiState, actions: AlignActions, audio: AudioSetup? = null, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val s = state.settings
-    KeepScreenOn(state.running)
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,12 +118,13 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             // The meter goes on in its settings, which show the level to calibrate, but the log pauses there.
             if (micAllowed) Listening(devices, { vm.audio = it }) { vm.setVisible(it, logging = !showSettings) }
             KeepScreenOn(s.running)
-            if (showSettings) SplSettingsContent(s, vm) else SplScreen(s, vm, database = state.database)
+            if (showSettings) SplSettingsContent(s, vm, micAllowed) else SplScreen(s, vm, database = state.database)
         }
         Page.ALIGN -> {
             val vm: AlignViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
+            KeepScreenOn(s.running)
             if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else AlignScreen(s, vm, devices, database = state.database)
         }
         Page.FEEDBACK -> {
@@ -145,12 +147,15 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 vm.distortionUnit = unit
             }
             val s by vm.state.collectAsStateWithLifecycle()
+            KeepScreenOn(s.running)
+            LaunchedEffect(Unit) { vm.refreshCalibration() }
             if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate) else SteppedScreen(s, vm, devices, database = state.database)
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
+            KeepScreenOn(s.running)
             if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices, database = state.database)
         }
         Page.TRANSFER -> {

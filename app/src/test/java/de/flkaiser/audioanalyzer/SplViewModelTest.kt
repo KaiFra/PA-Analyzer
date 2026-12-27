@@ -3,6 +3,7 @@ package de.flkaiser.audioanalyzer
 import android.Manifest
 import android.app.Application
 import android.media.AudioDeviceInfo
+import android.media.AudioRecord
 import android.os.Looper
 import de.flkaiser.audioanalyzer.audio.AudioSetup
 import de.flkaiser.audioanalyzer.audio.DeviceOption
@@ -26,6 +27,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAudioRecord
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.log10
 import kotlin.math.sin
@@ -40,6 +43,10 @@ class SplViewModelTest {
     /** Peak amplitude the microphone delivers; full scale is 1. */
     @Volatile private var amplitude = 0.01
 
+    /** What the next read of the given input (0 for the first opened) returns; null for the tone. */
+    @Volatile private var read: (Int) -> Int? = { null }
+    private var inputs = 0
+
     private val builtIn = AudioSetup(input = DeviceOption(1, AudioDeviceInfo.TYPE_BUILTIN_MIC, "Phone"))
     private val usb = AudioSetup(input = DeviceOption(2, AudioDeviceInfo.TYPE_USB_DEVICE, "UMIK-1"))
 
@@ -50,8 +57,10 @@ class SplViewModelTest {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         ShadowAudioRecord.setSourceProvider {
             object : ShadowAudioRecord.AudioRecordSource {
+                private val number = inputs++
                 private var n = 0L
                 override fun readInFloatArray(audioData: FloatArray, offset: Int, size: Int, blocking: Boolean): Int {
+                    read(number)?.let { return it }
                     Thread.sleep(1) // ten times real time
                     for (i in 0 until size) audioData[offset + i] = (amplitude * sin(2 * PI * 1000 * n++ / 48_000)).toFloat()
                     return size
@@ -111,7 +120,64 @@ class SplViewModelTest {
         assertEquals("the settings don't log", logged, vm.state.value.loggedSeconds)
 
         // What was logged before the calibration is corrected too: 120 dB full scale was a guess, 104 dB is right.
-        assertEquals(levelOf(0.01, 104.0), vm.state.value.laeqTotalDb, 0.5)
+        until("the log is corrected") { Math.abs(vm.state.value.laeqTotalDb - levelOf(0.01, 104.0)) < 0.5 }
+    }
+
+    @Test
+    fun theLevelBeforeTheSettingsOpenedIsNotCalibratedTo() {
+        vm.setVisible(true)
+        waitForLevel(levelOf(0.01))
+        // The settings open at once, but their microphone delivers late.
+        val delivers = CountDownLatch(1)
+        read = { number -> if (number > 0) delivers.await(20, TimeUnit.SECONDS); null }
+        vm.setVisible(false)
+        vm.setVisible(true, logging = false)
+        repeat(20) {
+            looper.idle()
+            Thread.sleep(5)
+        }
+        assertNull(vm.state.value.reading)
+        vm.calibrateTo(94.0)
+        assertFalse(vm.state.value.calibration.calibrated)
+        delivers.countDown()
+        waitForLevel(levelOf(0.01))
+    }
+
+    @Test
+    fun anotherMicrophoneTakesOverAfterAnError() {
+        vm.audio = usb
+        read = { number -> if (number == 0) AudioRecord.ERROR_DEAD_OBJECT else null }
+        vm.setVisible(true)
+        until("the error is shown") { vm.state.value.error != null && !vm.state.value.running }
+        vm.audio = builtIn // unplugged: the app switches to the phone's microphone
+        waitForLevel(levelOf(0.01))
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.running)
+    }
+
+    @Test
+    fun theLateErrorOfTheOldMicrophoneIsNotShown() {
+        vm.audio = usb
+        val reading = CountDownLatch(1)
+        val unplugged = CountDownLatch(1)
+        read = { number ->
+            if (number > 0) null else {
+                reading.countDown()
+                unplugged.await(20, TimeUnit.SECONDS)
+                AudioRecord.ERROR_DEAD_OBJECT
+            }
+        }
+        vm.setVisible(true)
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+        vm.audio = builtIn
+        unplugged.countDown()
+        waitForLevel(levelOf(0.01))
+        repeat(20) {
+            looper.idle()
+            Thread.sleep(5)
+        }
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.running)
     }
 
     @Test

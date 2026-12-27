@@ -93,6 +93,7 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
     private val calibrations = LevelCalibrations(prefs)
     private val log = LevelLog()
     private val listening = LiveJob(viewModelScope)
+    private var visible = false
     private var logging = true
     private val _state = MutableStateFlow(SplUiState(settings = load()).withMicrophone(AudioSetup()))
     val state: StateFlow<SplUiState> = _state.asStateFlow()
@@ -101,7 +102,7 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
     var audio = AudioSetup()
         set(value) {
             if (value == field) return
-            val restart = value.recordingKey != field.recordingKey && listening.isActive
+            val restart = visible && value.recordingKey != field.recordingKey
             field = value
             if (restart) listening.stop()
             _state.update { it.withMicrophone(value) }
@@ -187,6 +188,7 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
     }
 
     override fun setVisible(visible: Boolean, logging: Boolean) {
+        this.visible = visible
         this.logging = logging
         if (visible) start() else listening.stop()
     }
@@ -200,12 +202,14 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
             log.flush()
             _state.update { it.copy(running = false, reading = null) }
         }) {
-            _state.update { it.copy(running = true, error = null) }
+            _state.update { it.copy(running = true, reading = null, error = null) }
             try {
                 withContext(Dispatchers.IO) { run(audio, microphone, logging) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Replaced meanwhile (another microphone): its error is not the new recording's.
+                currentCoroutineContext().ensureActive()
                 _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
             }
         }
@@ -239,8 +243,8 @@ class SplViewModel(application: Application) : AndroidViewModel(application), Sp
                     val stats = second != secondsSeen
                     secondsSeen = second
                     _state.update {
-                        // Another microphone was chosen just now: this level is not its own.
-                        if (it.microphone != microphone) return@update it
+                        // Stopped just now: this level must not stay behind for the next recording.
+                        currentCoroutineContext().ensureActive()
                         val current = it.copy(reading = r, readingOffsetDb = s.calibration.offsetDb, history = history.toList())
                         if (stats) current.withLog() else current
                     }

@@ -70,7 +70,6 @@ import de.flkaiser.audioanalyzer.dsp.formatX
 import de.flkaiser.audioanalyzer.dsp.percentToDb
 import de.flkaiser.audioanalyzer.settings.LastSweep
 import de.flkaiser.audioanalyzer.tools.ChoiceChips
-import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import de.flkaiser.audioanalyzer.tools.LabeledSlider
 import de.flkaiser.audioanalyzer.tools.OutputLine
 import de.flkaiser.audioanalyzer.tools.ReadoutCard
@@ -105,7 +104,6 @@ fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSe
     val s = state.settings
     val palette = ChartTheme.palette
     val unit = ChartTheme.distortion
-    KeepScreenOn(state.running)
     var remeasure by remember { mutableStateOf<StepPoint?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),

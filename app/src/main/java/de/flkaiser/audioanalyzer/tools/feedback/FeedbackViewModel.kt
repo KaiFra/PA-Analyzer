@@ -58,10 +58,11 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     private val _state = MutableStateFlow(FeedbackUiState(settings = load()))
     val state: StateFlow<FeedbackUiState> = _state.asStateFlow()
     private val listening = LiveJob(viewModelScope)
+    private var visible = false
     /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
     var audio = AudioSetup()
         set(value) {
-            val restart = value.recordingKey != field.recordingKey && listening.isActive
+            val restart = visible && value.recordingKey != field.recordingKey
             field = value
             if (restart) {
                 listening.stop()
@@ -121,6 +122,7 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun setVisible(visible: Boolean) {
+        this.visible = visible
         if (visible) start() else listening.stop()
     }
 
@@ -134,6 +136,8 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Replaced meanwhile (another microphone): its error is not the new recording's.
+                currentCoroutineContext().ensureActive()
                 _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
             }
         }

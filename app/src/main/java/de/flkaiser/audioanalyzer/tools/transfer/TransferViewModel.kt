@@ -77,11 +77,11 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
     var audio = AudioSetup()
         set(value) {
-            val restart = value.recordingKey != field.recordingKey && listening.isActive
+            val restart = visible && value.recordingKey != field.recordingKey
             field = value
             if (restart) {
                 listening.stop()
-                PlaybackCapture.projection.value?.takeIf { visible }?.let { start(it) }
+                PlaybackCapture.projection.value?.let { start(it) }
             }
         }
     private val lock = Any()
@@ -161,6 +161,8 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Replaced meanwhile (another microphone): its error is not the new recording's.
+                currentCoroutineContext().ensureActive()
                 _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
             }
         }
@@ -200,6 +202,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                         if (delayRequested && collected >= DELAY_AUDIO_SEC * rate) {
                             _state.update { it.copy(searchingDelay = true) }
                             val found = synchronized(lock) { transfer.findDelay(DELAY_AUDIO_SEC - 1.0) }
+                            currentCoroutineContext().ensureActive() // the search takes a while
                             if (found != null) {
                                 delayRequested = false
                                 collected = 0

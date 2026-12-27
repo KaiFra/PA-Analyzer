@@ -240,7 +240,7 @@ private const val GAPS_SHOWN = 5
 
 /** Settings of the level meter, shown on the tool's own settings page. */
 @Composable
-fun SplSettingsContent(state: SplUiState, actions: SplActions, modifier: Modifier = Modifier) {
+fun SplSettingsContent(state: SplUiState, actions: SplActions, micAllowed: Boolean = true, modifier: Modifier = Modifier) {
     val s = state.settings
     var reference by remember { mutableStateOf("94.0") }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -255,7 +255,10 @@ fun SplSettingsContent(state: SplUiState, actions: SplActions, modifier: Modifie
             else "This microphone is not calibrated (full scale assumed at %.0f dB SPL)".format(LevelCalibration.DEFAULT_OFFSET_DB),
             style = MaterialTheme.typography.bodyMedium,
         )
-        Hint("Put a calibrator (94 or 114 dB) on the microphone, or the phone next to a reference meter. Enter the level it shows in dB(A), wait until the level below is steady, then tap Calibrate.")
+        Hint(
+            if (micAllowed) "Put a calibrator (94 or 114 dB) on the microphone, or the phone next to a reference meter. Enter the level it shows in dB(A), wait until the level below is steady, then tap Calibrate."
+            else "To calibrate, first allow the microphone on the meter's page.",
+        )
         ReadoutCard(
             "${s.levelLabel} now", formatDb(state.reading?.laDb ?: Double.NaN), Modifier.fillMaxWidth().padding(vertical = 8.dp), unit = "dB(A)",
         )

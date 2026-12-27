@@ -166,6 +166,31 @@ class LevelLogTest {
     }
 
     @Test
+    fun aSecondWithTwoMicrophonesKeepsBoth() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.add(reading(100.0, peak = 137.0), t * 1000 + 100, "usb")
+        log.add(reading(60.0, peak = 70.0), t * 1000 + 900, "built-in") // unplugged
+        log.add(reading(60.0, peak = 70.0), (t + 1) * 1000, "built-in")
+        log.flush()
+        assertEquals(listOf("usb", "built-in", "built-in"), log.entries.map { it.microphone })
+        assertEquals(137.0, log.maxLcPeak(), 1e-9)
+        assertEquals(LevelStatus.EXCEEDED, log.status())
+        assertTrue(log.gaps().isEmpty())
+    }
+
+    @Test
+    fun theCsvIsRightAfterTheClockWasSetBack() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.fill(t, 1800, 100.0)
+        log.fill(t - 1800, 3600, 80.0) // the clock goes back an hour
+        assertEquals(80.0, log.movingLaeq(), 1e-6)
+        val last = log.toCsv().lines().last { it.count { c -> c == ',' } == 5 }
+        assertTrue(last.endsWith(",80.0"), last)
+    }
+
+    @Test
     fun aNewCorrectionAppliesToTheWholeLog() {
         val log = LevelLog(zone = zone)
         val t = epoch(20, 0)
@@ -210,23 +235,27 @@ class LevelLogTest {
             while (!stop.get()) {
                 log.add(reading(90.0), (t + s++) * 1000)
                 started.countDown()
-                java.util.concurrent.locks.LockSupport.parkNanos(10_000)
+                Thread.sleep(1) // seconds come much faster than in the meter, but the log doesn't run away on a slow machine
             }
         }.apply {
+            isDaemon = true
             setUncaughtExceptionHandler { _, e -> failure.set(e) }
             start()
         }
         started.await()
-        repeat(20) {
-            val copy = log.snapshot()
-            val size = copy.size
-            val record = SoundLevelRecords.from(copy, "Log", 0L, emptyList())
-            assertEquals(size, record.curves.first().x.size)
-            assertEquals(size, copy.size)
-            log.blocks()
-            log.status()
+        try {
+            repeat(20) {
+                val copy = log.snapshot()
+                val size = copy.size
+                val record = SoundLevelRecords.from(copy, "Log", 0L, emptyList())
+                assertEquals(size, record.curves.first().x.size)
+                assertEquals(size, copy.size)
+                log.blocks()
+                log.status()
+            }
+        } finally {
+            stop.set(true)
         }
-        stop.set(true)
         writer.join(10_000)
         assertEquals(null, failure.get())
     }
