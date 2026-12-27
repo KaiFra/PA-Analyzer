@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -246,7 +248,8 @@ fun AppScaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = { chrome?.let { TopChrome(it, landscape, onBack) } },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            // The page ends above the keyboard, so its last fields can be scrolled into view.
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 when (page) {
                     Page.HOME -> HomeScreen(state, viewModel)
                     Page.MEASURE -> MeasureScreen(state, viewModel)

@@ -21,17 +21,15 @@ class RoomRepository(context: Context) {
 
     suspend fun load(id: String): RoomSurvey = RoomRecords.survey(databases.load(key(id), listOf(Attachment.DATA)))
 
-    /** Writes [survey] under [id], or as a new measurement of the active object if null; returns the id. */
-    suspend fun save(survey: RoomSurvey, id: String?): String {
+    /**
+     * Writes [survey] under [id] of the open database, or as a new measurement of the active object if null; returns the id.
+     * Fails if it was deleted meanwhile, or another database than [fileName] opened.
+     */
+    suspend fun save(survey: RoomSurvey, id: String?, fileName: String? = databases.state.value.active?.fileName): String {
         val record = RoomRecords.from(survey)
         val key = id?.toLongOrNull() ?: return databases.save(record).toString()
-        return try {
-            databases.replace(key, record)
-            id
-        } catch (e: MissingRecordException) {
-            // Deleted on the database page meanwhile: keep the survey as a new measurement.
-            databases.save(record).toString()
-        }
+        databases.replace(key, record, fileName ?: throw MissingRecordException())
+        return id
     }
 
     suspend fun delete(id: String) = databases.delete(listOf(key(id)))

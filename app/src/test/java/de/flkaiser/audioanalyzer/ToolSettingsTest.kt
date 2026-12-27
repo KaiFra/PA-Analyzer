@@ -1,5 +1,19 @@
 package de.flkaiser.audioanalyzer
 
+import android.view.View
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.height
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.Manifest
 import android.app.Activity
 import androidx.compose.foundation.focusable
@@ -33,10 +47,13 @@ import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.live.LiveSource
 import de.flkaiser.audioanalyzer.room.PositionSource
 import de.flkaiser.audioanalyzer.screenshots.DemoRoom
+import de.flkaiser.audioanalyzer.screenshots.DemoTools
 import de.flkaiser.audioanalyzer.screenshots.NoActions
 import de.flkaiser.audioanalyzer.screenshots.NoRoomActions
+import de.flkaiser.audioanalyzer.screenshots.ToolScreenshotTest
 import de.flkaiser.audioanalyzer.settings.AppSettings
 import de.flkaiser.audioanalyzer.settings.SettingsForm
+import de.flkaiser.audioanalyzer.tools.spl.SplSettingsContent
 import de.flkaiser.audioanalyzer.ui.AppActions
 import de.flkaiser.audioanalyzer.ui.AppScaffold
 import de.flkaiser.audioanalyzer.ui.AudioAnalyzerTheme
@@ -50,6 +67,7 @@ import de.flkaiser.audioanalyzer.ui.RoomActions
 import de.flkaiser.audioanalyzer.ui.RoomPhase
 import de.flkaiser.audioanalyzer.ui.RoomScreen
 import de.flkaiser.audioanalyzer.ui.RoomUiState
+import de.flkaiser.audioanalyzer.ui.ToolSettingsPage
 import de.flkaiser.audioanalyzer.ui.UiState
 import de.flkaiser.audioanalyzer.ui.liveAudioNote
 import de.flkaiser.audioanalyzer.ui.roundAveraging
@@ -106,6 +124,59 @@ class ToolSettingsTest {
     private fun back() = open("Back")
     private fun assertShown(text: String) = compose.onNodeWithText(text).assertExists()
     private fun assertNotShown(text: String) = compose.onNodeWithText(text).assertDoesNotExist()
+
+    // ---- Keyboard ----
+
+    @Test
+    fun theLastFieldsAreReachedAboveTheKeyboard() {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            val state = UiState(page = Page.SWEEP_SETTINGS, form = SettingsForm.from(AppSettings()))
+            AudioAnalyzerTheme(dark = false, dynamicColor = false) { AppScaffold(state, NoActions) }
+        }
+        fun bottomOf(text: String) = compose.onNodeWithText(text).performScrollTo().getUnclippedBoundsInRoot().bottom
+        val keyboard = 350.dp
+        val screen = compose.onRoot().getUnclippedBoundsInRoot().height
+        assertTrue("the test needs a field that the keyboard would cover", bottomOf("Silence after") > screen - keyboard)
+        openKeyboard(view, keyboard)
+        assertTrue("${bottomOf("Silence after")} of $screen", bottomOf("Silence after") <= screen - keyboard)
+    }
+
+    /** Held sideways, the keyboard leaves little of the page: the audio card makes room for the field. */
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun aFieldFitsAboveTheKeyboardInLandscape() {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            val state = UiState(page = Page.SPL, form = SettingsForm.from(AppSettings()))
+            AudioAnalyzerTheme(dark = false, dynamicColor = false) {
+                // Below the status bar and the top bar, like in the app.
+                Box(Modifier.fillMaxSize().padding(top = 72.dp).imePadding()) {
+                    ToolSettingsPage(state, onChangeAudio = {}) { SplSettingsContent(DemoTools.spl, ToolScreenshotTest.NoSpl) }
+                }
+            }
+        }
+        assertShown(AUDIO_CARD)
+        openKeyboard(view, 200.dp)
+        val field = compose.onNodeWithText("Reference dB").performScrollTo()
+        assertEquals(field.getUnclippedBoundsInRoot().height, field.getBoundsInRoot().height)
+        assertTrue(field.getBoundsInRoot().bottom <= 160.dp)
+        assertNotShown(AUDIO_CARD)
+        openKeyboard(view, 0.dp)
+        assertShown(AUDIO_CARD)
+    }
+
+    private fun openKeyboard(view: View, height: Dp) {
+        compose.runOnIdle {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, with(compose.density) { height.roundToPx() }))
+                .setVisible(WindowInsetsCompat.Type.ime(), height > 0.dp)
+            ViewCompat.dispatchApplyWindowInsets(view.rootView, insets.build())
+        }
+        compose.waitForIdle()
+    }
 
     // ---- Spectrum ----
 

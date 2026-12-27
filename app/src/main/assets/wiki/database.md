@@ -1,6 +1,6 @@
 # Measurement databases
 
-A database keeps measurements of every tool in one file: frequency responses, room maps, sub/top alignments, stepped measurements (series at rising levels, with the response of every step), transfer functions, feedback frequencies and sound level logs. It works like a project folder for a venue, a tour or a speaker: you can have several, switch between them, share one as a file and open it on another phone.
+A database keeps measurements of every measuring tool in one file: frequency responses, room maps, sub/top alignments, stepped measurements (series at rising levels, with the response of every step), transfer functions, feedback frequencies and sound level logs. It works like a project folder for a venue, a tour or a speaker: you can have several, switch between them, share one as a file and open it on another phone.
 
 ## Objects and measurements
 
@@ -29,7 +29,7 @@ $$
 \Delta L_i = \operatorname{median}_{200\,\text{Hz} \dots 2\,\text{kHz}} L_1(f) - \operatorname{median}_{200\,\text{Hz} \dots 2\,\text{kHz}} L_i(f)
 $$
 
-It is switched on by default when the measurements come from different tools, because their references differ: a sweep shows dB SPL with a calibrated microphone, a transfer function the ratio of microphone to the sent signal around 0 dB.
+It is switched on by default when the measurements come from different tools, because their references differ: a sweep shows dB relative to digital full scale, a transfer function the ratio of microphone to the sent signal around 0 dB.
 
 Below the chart, a table puts the results of all measurements side by side and highlights the rows that differ; a second table shows the settings that differ.
 
@@ -39,7 +39,9 @@ A database is a single SQLite file (extension `.aadb`). **Share file** in the da
 
 A database file is never deleted by itself. If it is too damaged to open, or was written by a newer version of the app, the database page shows *A database can't be opened*, and another database, or a new one, is open instead. **Share file** sends the file to a computer, where SQLite's `.recover` command can often save most of it; **Delete** removes it from the phone. If only a part is damaged, the database still opens, but saving, or opening the measurements in that part, says that it is damaged: share the file and go on in a new database. A copy shared to a safe place now and then is still the best protection.
 
-Measurements and room maps saved by earlier versions of the app were copied into a database *My measurements*, object *Earlier measurements*, on the first start.
+## Measurements from version 0.4.1 and older
+
+Those versions are a separate app on the phone, and their measurements stay there. To move them, share each one as CSV and WAV in the old app. Then open *Frequency response*, *Results*, *Saved measurements* here, tap **Import CSV** and choose all the files at once: every CSV takes the WAV of the same name. Load the microphone calibration again in the settings.
 
 ## See also
 

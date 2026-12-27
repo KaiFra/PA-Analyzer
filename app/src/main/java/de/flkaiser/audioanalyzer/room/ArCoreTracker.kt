@@ -17,6 +17,7 @@ import de.flkaiser.audioanalyzer.dsp.FloorPosition
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlin.math.hypot
 
 /**
@@ -29,11 +30,13 @@ import kotlin.math.hypot
  * when the user switches pages in between. Pausing keeps ARCore's map of the room; on resume
  * it relocalizes.
  */
-class ArCoreTracker(context: Context) {
+class ArCoreTracker(context: Context) : PositionTracker {
 
     private val appContext = context.applicationContext
     private val _status = MutableStateFlow<TrackingStatus>(TrackingStatus.Off)
-    val status: StateFlow<TrackingStatus> = _status.asStateFlow()
+    override val status: StateFlow<TrackingStatus> = _status.asStateFlow()
+    private val _origin = MutableStateFlow(0)
+    override val origin: StateFlow<Int> = _origin.asStateFlow()
 
     /**
      * Created, resumed, paused and closed on the main thread, updated on the GL thread. The guard
@@ -41,13 +44,16 @@ class ArCoreTracker(context: Context) {
      */
     private val session = SessionGuard<Session>()
     private var installRequested = false
+
+    /** Set between [resume] and [pause]: tracking is wanted, whether it runs or failed. */
+    private var activity: Activity? = null
     private var lastPosition: FloorPosition? = null
 
     /**
      * True when the phone supports ARCore (installed or installable), or the check is still
      * running (then starting the session tells). Quick, no camera access.
      */
-    fun isSupported(): Boolean = runCatching {
+    override fun isSupported(): Boolean = runCatching {
         val availability = ArCoreApk.getInstance().checkAvailability(appContext)
         availability.isSupported || availability.isTransient
     }.getOrDefault(false)
@@ -57,7 +63,8 @@ class ArCoreTracker(context: Context) {
      * if needed (then the activity pauses and this is called again when it returns).
      * Requires the camera permission.
      */
-    fun resume(activity: Activity) {
+    override fun resume(activity: Activity) {
+        this.activity = activity
         try {
             if (session.peek() == null) {
                 val install = ArCoreApk.getInstance().requestInstall(activity, !installRequested)
@@ -98,41 +105,35 @@ class ArCoreTracker(context: Context) {
                 },
             )
             session.set(s)
+            _origin.update { it + 1 }
         }
         _status.value = TrackingStatus.Starting
         session.peek()?.resume()
     }
 
-    fun pause() {
+    override fun pause() {
+        activity = null
         session.peek()?.pause()
         if (_status.value !is TrackingStatus.Unavailable) _status.value = TrackingStatus.Off
     }
 
-    fun close() {
+    override fun close() {
+        activity = null
         closeSession()
         _status.value = TrackingStatus.Off
     }
 
     /**
-     * Forgets the tracking origin: a new session starts a new coordinate system. A running
-     * session is replaced right away, so the preview keeps going; a paused one on the next resume.
+     * Forgets the tracking origin: a new session starts a new coordinate system. While the page is
+     * visible it starts right away, so the preview keeps going, also after a failure (the camera may
+     * be free again by now); otherwise on the next resume.
      */
-    fun reset() {
-        val running = session.peek() != null && _status.value.let { it !is TrackingStatus.Off && it !is TrackingStatus.Unavailable && it !is TrackingStatus.NeedsInstall }
+    override fun reset() {
         closeSession()
         lastPosition = null
+        installRequested = false
         _status.value = TrackingStatus.Off
-        if (!running) return
-        try {
-            start()
-        } catch (e: CameraNotAvailableException) {
-            fail("The camera is in use by another app.")
-        } catch (e: SecurityException) {
-            fail("The camera permission is needed for camera tracking.")
-        } catch (e: Exception) {
-            Log.w(TAG, "ARCore restart failed", e)
-            fail("Camera tracking could not restart: ${e.message ?: e.javaClass.simpleName}")
-        }
+        activity?.let(::resume)
     }
 
     /** Pauses and closes the session once no frame is being updated. */

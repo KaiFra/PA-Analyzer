@@ -22,6 +22,7 @@ import de.flkaiser.audioanalyzer.dsp.RoomSurvey
 import de.flkaiser.audioanalyzer.dsp.RoomSurveyFile
 import de.flkaiser.audioanalyzer.room.ArCoreTracker
 import de.flkaiser.audioanalyzer.room.PositionSource
+import de.flkaiser.audioanalyzer.room.PositionTracker
 import de.flkaiser.audioanalyzer.room.TrackingStatus
 import de.flkaiser.audioanalyzer.settings.AppSettings
 import kotlinx.coroutines.CancellationException
@@ -82,12 +83,30 @@ data class RoomUiState(
     val manualPosition: FloorPosition? = null,
     /** From tracking coordinates to the survey's floor plan (changes when re-aligning). */
     val alignment: FloorTransform = FloorTransform.IDENTITY,
+    /** The tracked positions fit the plan: something was placed with this tracking, or the map was aligned to it. */
+    val aligned: Boolean = false,
+    /** Spots on the plan the map was aligned to since the tracking started. */
+    val alignedAt: List<FloorPosition> = emptyList(),
     val selectedPointId: Int? = null,
     val sweep: RoomSweep = RoomSweep(),
     val phase: RoomPhase = RoomPhase.Idle,
     val message: String? = null,
 ) {
     val busy: Boolean get() = phase is RoomPhase.Measuring || phase is RoomPhase.Analyzing
+
+    /**
+     * What is on the plan was placed with an earlier tracking (before the app was restarted, say) or by
+     * hand: a new camera position would land in the wrong place until the map is aligned.
+     */
+    val needsAlignment: Boolean get() = source == PositionSource.CAMERA && !aligned && !survey.isEmpty
+
+    /** The speaker is the spot to align the map at: the only one on the plan, or the only one that shows how it is turned. */
+    val alignsAtSpeaker: Boolean get() {
+        val speaker = survey.speaker ?: return false
+        // The speaker's own spot doesn't count: pressed too early there, it can be repeated.
+        fun FloorPosition.farFromAligned() = alignedAt.any { it != speaker && it.distanceTo(this) >= FloorTransform.MIN_DISTANCE }
+        return needsAlignment && (survey.points.isEmpty() || speaker.farFromAligned() && survey.points.none { it.position.farFromAligned() })
+    }
 }
 
 /** Everything the room page can ask for. Implemented by [RoomViewModel]; screenshot tests use a no-op. */
@@ -112,13 +131,16 @@ interface RoomActions {
     fun cancel()
     fun dismissError()
 
-    /** Marks the phone's current position as the speaker's. */
+    /** Marks the phone's current position as the speaker's, or aligns the map to it ([RoomUiState.alignsAtSpeaker]). */
     fun markSpeaker()
     fun deletePoint(id: Int)
     fun renamePoint(id: Int, label: String)
 
     /** The phone is standing on point [id] now: aligns the tracking to the saved plan. */
     fun alignToPoint(id: Int)
+
+    /** Uses the camera positions as they are, although the map [RoomUiState.needsAlignment]. */
+    fun useWithoutAligning()
 
     fun selectQuantity(quantity: RoomQuantity)
     fun selectBand(band: BandSelection)
@@ -136,6 +158,8 @@ class RoomViewModel internal constructor(
     application: Application,
     /** Overrides the ARCore availability check (tests); null asks ARCore. */
     cameraSupport: Boolean?,
+    /** Stands in for ARCore (tests). */
+    testTracker: PositionTracker? = null,
 ) : AndroidViewModel(application), RoomActions {
 
     constructor(application: Application) : this(application, null)
@@ -145,17 +169,29 @@ class RoomViewModel internal constructor(
     private val databases = de.flkaiser.audioanalyzer.data.MeasurementDatabases.get(application)
     /** The camera tracking; the preview renderer draws its frames. */
     val tracker = ArCoreTracker(application)
+    private val positions: PositionTracker = testTracker ?: tracker
     private val prefs = application.getSharedPreferences("room", android.content.Context.MODE_PRIVATE)
     private var job: Job? = null
+
+    /** Held while a survey is saved, and while another one takes its place: so its last change is saved first. */
     private val saveLock = Mutex()
 
-    /** Tracked positions at points the user stood on for alignment, newest last. */
+    /** Counts the surveys shown, to tell them apart. */
+    private var shown = 0
+
+    /** The database of the shown survey; null while none could be opened. */
+    private var fileName: String? = null
+
+    /** The shown survey's name in the database, to tell a new name given there from one that is still being saved. */
+    private var savedName: String? = null
+
+    /** Tracked positions at spots of the plan the user stood on for alignment, newest last. */
     private val alignmentPairs = mutableListOf<Pair<FloorPosition, FloorPosition>>()
 
     private val _state = MutableStateFlow(
         RoomUiState(
             survey = RoomSurvey(defaultName(System.currentTimeMillis()), System.currentTimeMillis()),
-            cameraSupported = cameraSupport ?: tracker.isSupported(),
+            cameraSupported = cameraSupport ?: positions.isSupported(),
             sweep = RoomSweep(
                 durationSec = prefs.getFloat(KEY_DURATION, 0f).takeIf { it > 0f }?.toDouble(),
                 levelDbfs = prefs.getFloat(KEY_LEVEL, 1f).takeIf { it <= 0f }?.toDouble(),
@@ -164,31 +200,41 @@ class RoomViewModel internal constructor(
     )
     val state: StateFlow<RoomUiState> = _state.asStateFlow()
 
-    override val tracking: StateFlow<TrackingStatus> = tracker.status
+    override val tracking: StateFlow<TrackingStatus> = positions.status
 
     init {
         viewModelScope.launch {
-            continueNewest(databases.awaitReady())
-            var fileName = databases.state.value.active?.fileName
+            positions.origin.collect { forgetAlignment() }
+        }
+        viewModelScope.launch {
+            val ready = databases.awaitReady()
+            fileName = ready.active?.fileName
+            continueNewest(ready)
             databases.state.collect { db ->
-                val active = db.active ?: return@collect
-                if (active.fileName != fileName) {
-                    // Another database was opened: continue with its newest survey, or a new one.
-                    fileName = active.fileName
-                    val now = System.currentTimeMillis()
-                    _state.update { it.copy(survey = RoomSurvey(defaultName(now), now), surveyId = null, selectedPointId = null, manualPosition = null) }
-                    continueNewest(db)
+                val active = db.active
+                if (active == null) {
+                    // Deleted, and no other one could be opened: its room is gone with it, what comes next is kept.
+                    if (_state.value.surveyId != null) show(emptySurvey(), null)
+                    fileName = null
+                    _state.update { it.copy(saved = emptyList()) }
                     return@collect
                 }
+                if (active.fileName != fileName) {
+                    // Another database was opened: continue with its newest survey, or a new one.
+                    if (fileName != null) show(emptySurvey(), null)
+                    fileName = active.fileName
+                    // What was measured while none could be opened is kept.
+                    if (_state.value.survey.isEmpty) continueNewest(db) else updateSurvey { it }
+                    return@collect
+                }
+                _state.update { it.copy(saved = repository.list(db)) }
                 // Renamed or deleted on the database page.
-                val records = active.records.associateBy { it.id.toString() }
-                _state.update { s ->
-                    val record = s.surveyId?.let(records::get)
-                    s.copy(
-                        saved = repository.list(db),
-                        surveyId = if (record == null) null else s.surveyId,
-                        survey = if (record != null && record.name != s.survey.name) s.survey.copy(name = record.name) else s.survey,
-                    )
+                val id = _state.value.surveyId ?: return@collect
+                val record = active.records.firstOrNull { it.id.toString() == id }
+                if (record == null) show(emptySurvey(), null)
+                else if (record.name != savedName) {
+                    savedName = record.name
+                    _state.update { it.copy(survey = it.survey.copy(name = record.name)) }
                 }
             }
         }
@@ -199,14 +245,34 @@ class RoomViewModel internal constructor(
         val saved = repository.list(db)
         _state.update { it.copy(saved = saved) }
         saved.firstOrNull()?.let { entry ->
-            runCatching { repository.load(entry.id) }.onSuccess { survey ->
-                _state.update { it.copy(survey = survey, surveyId = entry.id) }
-            }
+            // Unless one was begun meanwhile.
+            runCatching { repository.load(entry.id) }.onSuccess { survey -> if (_state.value.let { it.survey.isEmpty && !it.busy }) show(survey, entry.id) }
         }
     }
 
+    /** Shows another survey. A measurement still running belongs to the one before, so it ends. */
+    private fun show(survey: RoomSurvey, id: String?) {
+        job?.cancel()
+        shown++
+        savedName = survey.name
+        forgetAlignment()
+        _state.update { it.copy(survey = survey, surveyId = id, selectedPointId = null, manualPosition = null, message = null) }
+    }
+
+    /** The tracking or the plan is another one now. */
+    private fun forgetAlignment() {
+        unalign()
+        _state.update { it.copy(alignment = FloorTransform.IDENTITY) }
+    }
+
+    /** Nothing on the plan was placed with the tracking. The transform stays: a point being measured was placed with it. */
+    private fun unalign() {
+        alignmentPairs.clear()
+        _state.update { it.copy(aligned = false, alignedAt = emptyList()) }
+    }
+
     override fun onCleared() {
-        tracker.close()
+        positions.close()
     }
 
     // ---- Position ----
@@ -214,37 +280,37 @@ class RoomViewModel internal constructor(
     override fun setPositionSource(source: PositionSource) {
         if (source == PositionSource.CAMERA && !_state.value.cameraSupported) return
         _state.update { it.copy(source = source) }
-        if (source == PositionSource.MANUAL) tracker.pause()
+        if (source == PositionSource.MANUAL) positions.pause()
     }
 
     override fun resumeTracking(activity: Activity) {
-        if (_state.value.source == PositionSource.CAMERA) tracker.resume(activity)
+        if (_state.value.source == PositionSource.CAMERA) positions.resume(activity)
     }
 
-    override fun pauseTracking() = tracker.pause()
+    override fun pauseTracking() = positions.pause()
 
     override fun restartTracking() {
-        tracker.reset()
-        alignmentPairs.clear()
-        _state.update {
-            it.copy(
-                alignment = FloorTransform.IDENTITY,
-                message = if (it.survey.points.isEmpty()) null else "Tracking restarted. Stand on a measured point, tap it and choose \"I'm standing here\".",
-            )
+        positions.reset()
+        forgetAlignment()
+        val message = when (val status = positions.status.value) {
+            is TrackingStatus.Unavailable -> status.reason
+            TrackingStatus.Off, TrackingStatus.NeedsInstall -> null
+            else -> "Tracking restarted." + RoomPresentation.alignText(_state.value)?.let { " $it" }.orEmpty()
         }
+        _state.update { it.copy(message = message) }
     }
 
     override fun placeManually(position: FloorPosition) = _state.update { it.copy(manualPosition = position, selectedPointId = null) }
 
     override fun selectPoint(id: Int?) = _state.update { it.copy(selectedPointId = id) }
 
-    /** The phone's position on the plan, or null with a reason. */
-    private fun currentPosition(): Pair<FloorPosition?, String?> {
+    /** The phone's position on the plan, or null with a reason; [aligned] false takes it although the map isn't aligned. */
+    private fun currentPosition(aligned: Boolean = true): Pair<FloorPosition?, String?> {
         val s = _state.value
         return when (s.source) {
             PositionSource.MANUAL -> s.manualPosition to "Tap your position on the map first."
-            PositionSource.CAMERA -> when (val t = tracker.status.value) {
-                is TrackingStatus.Tracking -> s.alignment.apply(t.position) to null
+            PositionSource.CAMERA -> when (val t = positions.status.value) {
+                is TrackingStatus.Tracking -> if (aligned && s.needsAlignment) null to RoomPresentation.alignText(s) else s.alignment.apply(t.position) to null
                 is TrackingStatus.Lost -> null to t.reason
                 is TrackingStatus.Unavailable -> null to t.reason
                 else -> null to "Camera tracking hasn't found the position yet. Move the phone slowly."
@@ -253,35 +319,51 @@ class RoomViewModel internal constructor(
     }
 
     override fun markSpeaker() {
-        val (position, problem) = currentPosition()
+        val s = _state.value
+        val alone = s.survey.points.isEmpty()
+        if (s.alignsAtSpeaker && !alone) {
+            s.survey.speaker?.let { alignTo(it, "the speaker") }
+            return
+        }
+        // Without points the speaker is all there is on the plan: it moves to where the phone is, and the map fits.
+        val (position, problem) = currentPosition(aligned = !alone)
         if (position == null) {
             _state.update { it.copy(message = problem) }
             return
         }
+        if (alone && s.source == PositionSource.MANUAL) unalign()
         updateSurvey { it.copy(speaker = position) }
-        _state.update { it.copy(manualPosition = null, message = "Speaker position marked.") }
+        _state.update { it.copy(manualPosition = null, aligned = it.aligned || it.source == PositionSource.CAMERA, message = "Speaker position marked.") }
     }
 
     override fun alignToPoint(id: Int) {
         val point = _state.value.survey.points.firstOrNull { it.id == id } ?: return
-        val tracked = (tracker.status.value as? TrackingStatus.Tracking)?.position
+        alignTo(point.position, point.label)
+    }
+
+    /** The phone is at [onPlan] now. Two spots far enough apart also show how the map is turned. */
+    private fun alignTo(onPlan: FloorPosition, name: String) {
+        val tracked = (positions.status.value as? TrackingStatus.Tracking)?.position
         if (tracked == null) {
             _state.update { it.copy(message = "Camera tracking must be running to align.") }
             return
         }
-        alignmentPairs.removeAll { it.second == point.position }
-        alignmentPairs += tracked to point.position
-        val transform = if (alignmentPairs.size >= 2) {
-            val (a1, b1) = alignmentPairs[alignmentPairs.size - 2]
-            val (a2, b2) = alignmentPairs.last()
-            FloorTransform.twoPoints(a1, b1, a2, b2)
-        } else {
-            FloorTransform.onePoint(tracked, point.position, _state.value.alignment)
+        val before = _state.value
+        alignmentPairs.removeAll { it.second == onPlan }
+        // Once the rotation is known, only the spot just before may change it (none if a point was measured since,
+        // see measure): the tracking has drifted since the older ones, and they would turn the map wrongly.
+        val second = alignmentPairs.takeLast(if (before.aligned) 1 else alignmentPairs.size).lastOrNull { (t, p) ->
+            t.distanceTo(tracked) >= FloorTransform.MIN_DISTANCE && p.distanceTo(onPlan) >= FloorTransform.MIN_DISTANCE
         }
-        val hint = if (alignmentPairs.size >= 2) "Map aligned to ${alignmentPairs.size} points." else
-            "Map shifted to ${point.label}. Stand on a second point a few metres away to fix the rotation."
-        _state.update { it.copy(alignment = transform, message = hint) }
+        alignmentPairs += tracked to onPlan
+        val transform = second?.let { (t, p) -> FloorTransform.twoPoints(t, p, tracked, onPlan) } ?: FloorTransform.onePoint(tracked, onPlan, before.alignment)
+        _state.update {
+            val now = it.copy(alignment = transform, aligned = it.aligned || second != null || !it.survey.showsRotation, alignedAt = alignmentPairs.map { p -> p.second })
+            now.copy(message = if (second != null) "Map aligned to two spots." else "Map shifted to $name." + RoomPresentation.alignText(now)?.let { t -> " $t" }.orEmpty())
+        }
     }
+
+    override fun useWithoutAligning() = _state.update { it.copy(aligned = true) }
 
     // ---- Measuring ----
 
@@ -293,6 +375,7 @@ class RoomViewModel internal constructor(
             return
         }
         val tracked = _state.value.source == PositionSource.CAMERA
+        val origin = positions.origin.value
         val settings = RoomMeasurement.settings(_state.value.sweep.applyTo(request.settings.sweep))
         settings.validate().firstOrNull()?.let { error ->
             _state.update { it.copy(phase = RoomPhase.Failed(error)) }
@@ -323,6 +406,11 @@ class RoomViewModel internal constructor(
                     RoomMeasurement.point(prepared, id, "P$id", position, tracked, System.currentTimeMillis(), request.calibration)
                 }
                 updateSurvey { it.withPoint(point) }
+                // From the first point on, the plan and the tracking belong together.
+                if (tracked && positions.origin.value == origin) {
+                    alignmentPairs.clear()
+                    _state.update { it.copy(aligned = true, alignedAt = emptyList()) }
+                }
                 val warning = when {
                     point.irSnrDb < LOW_SNR_DB -> "Low signal-to-noise (%.0f dB): raise the volume for reliable reverberation times.".format(point.irSnrDb)
                     else -> null
@@ -376,38 +464,27 @@ class RoomViewModel internal constructor(
     // ---- Surveys ----
 
     override fun newSurvey(name: String) {
+        viewModelScope.launch { saveLock.withLock { begin(emptySurvey(name)) } }
+    }
+
+    private fun begin(survey: RoomSurvey) {
+        positions.reset()
+        show(survey, null)
+    }
+
+    private fun emptySurvey(name: String = ""): RoomSurvey {
         val now = System.currentTimeMillis()
-        restartTracking()
-        _state.update {
-            it.copy(
-                survey = RoomSurvey(name.trim().ifEmpty { defaultName(now) }, now),
-                surveyId = null,
-                selectedPointId = null,
-                manualPosition = null,
-                message = null,
-            )
-        }
+        return RoomSurvey(name.trim().ifEmpty { defaultName(now) }, now)
     }
 
     override fun openSurvey(id: String) {
+        if (id == _state.value.surveyId) return
         viewModelScope.launch {
-            runCatching { repository.load(id) }
-                .onSuccess { survey ->
-                    _state.update {
-                        it.copy(
-                            survey = survey,
-                            surveyId = id,
-                            selectedPointId = null,
-                            manualPosition = null,
-                            message = if (survey.points.isNotEmpty() && it.source == PositionSource.CAMERA) {
-                                "Stand on a measured point, tap it and choose \"I'm standing here\" to align the map."
-                            } else null,
-                        )
-                    }
-                    alignmentPairs.clear()
-                    _state.update { it.copy(alignment = FloorTransform.IDENTITY) }
-                }
-                .onFailure { e -> _state.update { it.copy(message = "Could not open the survey: ${e.message}") } }
+            saveLock.withLock {
+                runCatching { repository.load(id) }
+                    .onSuccess { show(it, id) }
+                    .onFailure { e -> _state.update { it.copy(message = "Could not open the room: ${e.message}") } }
+            }
         }
     }
 
@@ -418,10 +495,17 @@ class RoomViewModel internal constructor(
 
     override fun deleteSurvey(id: String) {
         viewModelScope.launch {
-            repository.delete(id)
-            val saved = repository.list()
-            _state.update { it.copy(saved = saved) }
-            if (_state.value.surveyId == id) newSurvey("")
+            saveLock.withLock {
+                val open = _state.value.surveyId == id
+                val before = shown
+                runCatching { repository.delete(id) }.onFailure { e ->
+                    _state.update { it.copy(message = "Could not delete the room: ${e.message}") }
+                    return@launch
+                }
+                // The database has told about it, too: then the new room is there already.
+                if (open && shown == before) show(emptySurvey(), null)
+                _state.update { it.copy(saved = repository.list()) }
+            }
         }
     }
 
@@ -435,19 +519,31 @@ class RoomViewModel internal constructor(
     /** Changes the open survey and saves it. */
     private fun updateSurvey(change: (RoomSurvey) -> RoomSurvey) {
         _state.update { it.copy(survey = change(it.survey)) }
+        // What comes next may be placed by hand.
+        if (_state.value.survey.isEmpty) unalign()
+        // All that is left is where the map was aligned: nothing shows how it is turned any more.
+        _state.update { s ->
+            val at = s.alignedAt.lastOrNull()
+            val left = s.survey.points.map { it.position } + listOfNotNull(s.survey.speaker)
+            if (at != null && left.all { it.distanceTo(at) < FloorTransform.MIN_DISTANCE }) s.copy(aligned = true) else s
+        }
+        val changed = shown
         viewModelScope.launch {
             // One save at a time, always of the latest state, so a new survey gets exactly one file.
             saveLock.withLock {
+                // Deleted meanwhile.
+                if (shown != changed) return@launch
                 val snapshot = _state.value
-                val id = runCatching { repository.save(snapshot.survey, snapshot.surveyId) }.getOrElse { e ->
-                    _state.update { it.copy(message = "Could not save the survey: ${e.message}") }
+                // The database tells about this name before the save returns; it is not one given there.
+                val nameBefore = savedName
+                savedName = snapshot.survey.name
+                val id = runCatching { repository.save(snapshot.survey, snapshot.surveyId, fileName) }.getOrElse { e ->
+                    if (shown == changed) savedName = nameBefore
+                    if (shown == changed) _state.update { it.copy(message = "Could not save the room: ${e.message}") }
                     return@launch
                 }
                 val saved = repository.list()
-                _state.update {
-                    val same = it.survey.createdAtMillis == snapshot.survey.createdAtMillis
-                    it.copy(surveyId = if (same) id else it.surveyId, saved = saved)
-                }
+                _state.update { it.copy(surveyId = if (shown == changed) id else it.surveyId, saved = saved) }
             }
         }
     }

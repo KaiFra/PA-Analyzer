@@ -7,8 +7,7 @@ The Results page draws everything the sweep revealed in one chart with one dB ax
 Distortion and rub & buzz are drawn at their **absolute** level: the fundamental plus their level relative to it, like in a spectrum. A THD curve 40 dB below the fundamental means 1 % distortion. The cursor chips show the relative values:
 
 - **Fundamental**: level in dB (re digital full scale, see [Decibels and levels](decibels.md)).
-- **THD and H2 to H10**: dB and percent relative to the fundamental.
-- **R&B**: dB relative to the fundamental.
+- **THD, H2 to H10 and R&B**: relative to the fundamental, in dB or in %, as chosen under Settings, Appearance, *Distortion in*.
 
 The horizontal axis is the **excitation frequency**: the frequency the speaker was playing. A point of H3 at 100 Hz is the 300 Hz overtone produced while the sweep played 100 Hz.
 

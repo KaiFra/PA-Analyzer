@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -22,8 +23,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -104,14 +108,23 @@ fun ToolSettingsPage(
     note: String? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AudioSetupCard(state, withOutput = withOutput, enabled = enabled, onChange = onChangeAudio)
-            if (note != null) Hint(note)
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Above the keyboard of a phone held sideways there is only room for the field being typed into.
+        val cramped = typing && maxHeight < CRAMPED_HEIGHT
+        Column(Modifier.fillMaxSize()) {
+            if (!cramped) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AudioSetupCard(state, withOutput = withOutput, enabled = enabled, onChange = onChangeAudio)
+                    if (note != null) Hint(note)
+                }
+            }
+            Box(Modifier.weight(1f)) { content() }
         }
-        Box(Modifier.weight(1f)) { content() }
     }
 }
+
+private val CRAMPED_HEIGHT = 300.dp
 
 @Composable
 private fun steppedSeriesRuns(): Boolean {

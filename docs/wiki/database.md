@@ -1,6 +1,6 @@
 # Measurement databases
 
-Every tool saves into the open **database**: one file per venue, tour or speaker, with objects (what you measured: a speaker, a position, a room) and their measurements of any type. What the comparison computes is explained in the in-app article [Measurement databases](../../app/src/main/assets/wiki/database.md); the file format is in [DATABASE.md](../DATABASE.md).
+Every measuring tool saves into the open **database**: one file per venue, tour or speaker, with objects (what you measured: a speaker, a position, a room) and their measurements of any type. What the comparison computes is explained in the in-app article [Measurement databases](../../app/src/main/assets/wiki/database.md); the file format is in [DATABASE.md](../DATABASE.md).
 
 <p>
   <img src="../screenshots/database.png" width="200" alt="Database page with objects and measurements">
@@ -12,7 +12,7 @@ Every tool saves into the open **database**: one file per venue, tour or speaker
 
 - **Save** in a tool asks for a name and the object. *New measurements go to* at the top of the database page sets the object it suggests; the dialog can also pick another object or create one.
 - Tools that save: frequency response (with its recording), room map (automatically after each point), sub/top alignment, stepped measurement (the whole series with every step), multitone distortion (with its recording), transfer function, feedback finder and the sound level log.
-- Measurements and rooms saved by earlier versions are copied into *My measurements*, object *Earlier measurements*, on the first start. The old files stay on the phone.
+- Versions up to 0.4.1 are a separate app on the phone (another ID), and their measurements stay there. To move them, share each as CSV and WAV in the old app, then choose all the files at once under Frequency response, **Results**, *Saved measurements*, **Import CSV**. Load the microphone calibration again in the settings.
 
 ## The database page
 

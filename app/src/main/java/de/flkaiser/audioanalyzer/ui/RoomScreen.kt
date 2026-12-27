@@ -109,6 +109,8 @@ fun RoomScreen(
     val tracking by actions.tracking.collectAsStateWithLifecycle()
     var showSurveys by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<RoomPoint?>(null) }
+    // Waits for the answer whether the camera position may be used although the map isn't aligned.
+    var unaligned by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val request = app.form.parse().settings?.let { RoomMeasureRequest(it, app.audioSetup, app.calibration) }
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -120,6 +122,11 @@ fun RoomScreen(
         if (granted) actions.measure(request) else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    fun whereThePhoneIs(action: () -> Unit) {
+        // Without a position the action says why there is none.
+        if (state.needsAlignment && tracking is TrackingStatus.Tracking) unaligned = action else action()
+    }
+
     CameraTrackingLifecycle(state.source, actions)
 
     // Keep the display on while measuring and while walking around with the camera.
@@ -129,7 +136,7 @@ fun RoomScreen(
         PositionSource.CAMERA -> (tracking as? TrackingStatus.Tracking)?.let { t ->
             val (hx, hy) = state.alignment.rotate(t.headingX, t.headingY)
             PlanMarker(state.alignment.apply(t.position), hx, hy)
-        }
+        }?.takeIf { !state.needsAlignment || state.alignedAt.isNotEmpty() }
         PositionSource.MANUAL -> state.manualPosition?.let { PlanMarker(it) }
     }
     // Bounds follow the points; the tracked marker only widens them in whole metres.
@@ -171,7 +178,11 @@ fun RoomScreen(
                 }
                 StatusLine(state, tracking)
             }
-            MeasureControls(state, actions, request != null, ::measure)
+            MeasureControls(
+                state, actions, request != null,
+                onSpeaker = { if (state.alignsAtSpeaker) actions.markSpeaker() else whereThePhoneIs(actions::markSpeaker) },
+                onMeasure = { whereThePhoneIs(::measure) },
+            )
         }
     }
 
@@ -201,6 +212,14 @@ fun RoomScreen(
     renaming?.let { point ->
         TextDialog("Rename point", point.label, onConfirm = { actions.renamePoint(point.id, it); renaming = null }, onDismiss = { renaming = null })
     }
+    unaligned?.let { action ->
+        AlignDialog(
+            state,
+            onAnyway = { unaligned = null; actions.useWithoutAligning(); action() },
+            onNewRoom = { unaligned = null; actions.newSurvey("") },
+            onDismiss = { unaligned = null },
+        )
+    }
     state.message?.let { message ->
         LaunchedEffect(message, showSettings) {
             // The settings cover the status line: the message waits until the map is back.
@@ -209,6 +228,26 @@ fun RoomScreen(
             actions.messageShown()
         }
     }
+}
+
+/** Asks before a position is used that doesn't fit the plan. */
+@Composable
+private fun AlignDialog(state: RoomUiState, onAnyway: () -> Unit, onNewRoom: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Align the map first") },
+        text = {
+            Text(
+                "The camera tracking doesn't know yet where the phone is on the map of \"${state.survey.name}\", so a new point would land in the wrong place. " +
+                    RoomPresentation.alignText(state).orEmpty(),
+            )
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        dismissButton = {
+            TextButton(onClick = onNewRoom) { Text("New room") }
+            TextButton(onClick = onAnyway) { Text("Use it anyway") }
+        },
+    )
 }
 
 private const val MESSAGE_MS = 6_000L
@@ -397,7 +436,7 @@ private fun PointCard(point: RoomPoint, state: RoomUiState, actions: RoomActions
 @Composable
 private fun StatusLine(state: RoomUiState, tracking: TrackingStatus) {
     val text = state.message ?: when (state.source) {
-        PositionSource.CAMERA -> RoomPresentation.trackingText(tracking)
+        PositionSource.CAMERA -> RoomPresentation.alignText(state)?.takeIf { tracking is TrackingStatus.Tracking } ?: RoomPresentation.trackingText(tracking)
         PositionSource.MANUAL -> if (state.manualPosition == null) "Tap your position on the map." else
             String.format(Locale.US, "Position: x %.1f m, y %.1f m", state.manualPosition.x, state.manualPosition.y)
     }
@@ -412,7 +451,7 @@ private fun StatusLine(state: RoomUiState, tracking: TrackingStatus) {
 }
 
 @Composable
-private fun MeasureControls(state: RoomUiState, actions: RoomActions, settingsValid: Boolean, onMeasure: () -> Unit) {
+private fun MeasureControls(state: RoomUiState, actions: RoomActions, settingsValid: Boolean, onSpeaker: () -> Unit, onMeasure: () -> Unit) {
     if (state.busy) {
         val (label, progress) = when (val p = state.phase) {
             is RoomPhase.Measuring -> "Playing sweep, stand still…" to p.progress.toFloat()
@@ -444,7 +483,7 @@ private fun MeasureControls(state: RoomUiState, actions: RoomActions, settingsVa
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-        OutlinedButton(onClick = actions::markSpeaker, contentPadding = padding, modifier = Modifier.weight(1f)) { Text("Speaker here", maxLines = 1) }
+        OutlinedButton(onClick = onSpeaker, contentPadding = padding, modifier = Modifier.weight(1f)) { Text("Speaker here", maxLines = 1) }
         Button(onClick = onMeasure, enabled = settingsValid, contentPadding = padding, modifier = Modifier.weight(1.2f)) { Text("Measure here", maxLines = 1) }
     }
     if (!settingsValid) {
@@ -463,7 +502,7 @@ fun RoomSettingsContent(state: RoomUiState, actions: RoomActions, app: UiState, 
                 "Camera tracking (ARCore) follows the phone as you walk. Keep the camera uncovered and pointed into the room. " +
                     "If the map drifts, stand on a measured point and choose \"I'm standing here\".",
             )
-            OutlinedButton(onClick = actions::restartTracking, modifier = Modifier.padding(vertical = 4.dp)) { Text("Restart tracking") }
+            OutlinedButton(onClick = actions::restartTracking, enabled = state.source == PositionSource.CAMERA, modifier = Modifier.padding(vertical = 4.dp)) { Text("Restart tracking") }
             state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Hint("This feature runs on Google Play Services for AR (ARCore), provided by Google and governed by the Google Privacy Policy.")
         } else {
@@ -478,9 +517,16 @@ fun RoomSettingsContent(state: RoomUiState, actions: RoomActions, app: UiState, 
         ) { actions.updateSweep(state.sweep.copy(durationSec = it)) }
         LabeledSlider(
             "Level", state.sweep.levelDbfs ?: base?.levelDbfs ?: -20.0, -40.0..0.0,
-            { String.format(Locale.US, "%.0f dBFS%s", it, if (state.sweep.levelDbfs == null) " (as Measure)" else "") },
+            { String.format(Locale.US, "%.0f dBFS", it) },
             { actions.updateSweep(state.sweep.copy(levelDbfs = it)) }, step = 1.0,
-            description = "Reverberation times need a decay of 35-45 dB above the background noise: in a loud or large room, use a longer or louder sweep. " +
+        )
+        FilterChip(
+            selected = state.sweep.levelDbfs == null,
+            onClick = { actions.updateSweep(state.sweep.copy(levelDbfs = null)) },
+            label = { Text("As Measure${base?.let { " (${SettingsFormat.short(it.levelDbfs)} dBFS)" } ?: ""}") },
+        )
+        Hint(
+            "Reverberation times need a decay of 35-45 dB above the background noise: in a loud or large room, use a longer or louder sweep. " +
                 "The silence after the sweep is at least 3 s so the room can decay. The other sweep settings come from the Frequency response tool.",
         )
     }
@@ -494,6 +540,7 @@ private object SettingsFormat {
 private fun SurveysDialog(state: RoomUiState, actions: RoomActions, onDismiss: () -> Unit) {
     var naming by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<SavedRoom?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
@@ -503,12 +550,21 @@ private fun SurveysDialog(state: RoomUiState, actions: RoomActions, onDismiss: (
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 TextButton(onClick = { renaming = true }) { Text("Rename \"${state.survey.name}\"") }
                 if (state.saved.isEmpty()) Text("No saved rooms yet. Each room is saved automatically after every point.", style = MaterialTheme.typography.bodySmall)
-                for (room in state.saved) SavedRoomRow(room, room.id == state.surveyId, onOpen = { actions.openSurvey(room.id); onDismiss() }, onDelete = { actions.deleteSurvey(room.id) })
+                for (room in state.saved) SavedRoomRow(room, room.id == state.surveyId, onOpen = { actions.openSurvey(room.id); onDismiss() }, onDelete = { deleting = room })
             }
         },
     )
     naming?.let {
         TextDialog("New room", it, onConfirm = { name -> actions.newSurvey(name); naming = null; onDismiss() }, onDismiss = { naming = null })
+    }
+    deleting?.let { room ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete room?") },
+            text = { Text("\"${room.name}\" and its ${if (room.points == 1) "point" else "${room.points} points"} will be deleted. This can't be undone.") },
+            confirmButton = { TextButton(onClick = { actions.deleteSurvey(room.id); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
     if (renaming) {
         TextDialog("Rename room", state.survey.name, onConfirm = { name -> actions.renameSurvey(name); renaming = false }, onDismiss = { renaming = false })

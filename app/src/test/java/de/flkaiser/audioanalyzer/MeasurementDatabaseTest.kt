@@ -213,11 +213,10 @@ class MeasurementDatabaseTest {
         val rooms = RoomRepository(app)
         val roomId = rooms.save(DemoRoom.survey, null)
         assertEquals(DemoRoom.survey.points.size, rooms.list().single().points)
-        // Deleted on the database page while the room map still has it open: saved as a new one.
+        // Deleted on the database page: a save that comes later doesn't bring it back.
         databases.delete(listOf(roomId.toLong()))
-        val again = rooms.save(DemoRoom.survey, roomId)
-        assertTrue(again != roomId)
-        assertNull(databases.state.value.active!!.records.firstOrNull { it.id.toString() == roomId })
+        assertFailsWith<MissingRecordException> { rooms.save(DemoRoom.survey, roomId) }
+        assertEquals(emptyList(), rooms.list())
     }
 
     /** Overwrites the second half of [file]'s pages, as a failing memory card would. */
