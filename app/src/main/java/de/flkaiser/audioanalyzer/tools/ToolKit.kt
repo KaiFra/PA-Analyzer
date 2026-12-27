@@ -2,6 +2,7 @@ package de.flkaiser.audioanalyzer.tools
 
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,11 +17,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,6 +34,7 @@ import de.flkaiser.audioanalyzer.audio.AudioSetup
 import de.flkaiser.audioanalyzer.ui.InfoButton
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import java.io.File
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /** Small key-value store for the tools' settings (one preferences file shared by all tools). */
@@ -53,6 +58,7 @@ class ToolPrefs(context: Context) {
         fun put(key: String, value: Int) = e.putInt(key, value)
         fun put(key: String, value: Boolean) = e.putBoolean(key, value)
         fun put(key: String, value: String) = e.putString(key, value)
+        fun remove(key: String) = e.remove(key)
     }
 }
 
@@ -81,6 +87,31 @@ fun shareExistingFile(context: Context, file: File, mime: String, title: String)
     }
     context.startActivity(Intent.createChooser(send, title))
 }
+
+/**
+ * Keeps the display on while [on]. When it turns off, Android stops the page and with it the microphone
+ * of a listening tool, and some phones throttle the audio of a measurement. Several callers may ask for
+ * it at once (a series that runs on behind another page); the display stays on until the last one is done.
+ */
+@Composable
+fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        if (on) view.requestScreenOn(1)
+        onDispose { if (on) view.requestScreenOn(-1) }
+    }
+}
+
+private val screenOnRequests = WeakHashMap<View, Int>()
+
+private fun View.requestScreenOn(change: Int) {
+    val requests = (screenOnRequests[this] ?: 0) + change
+    screenOnRequests[this] = requests
+    keepScreenOn = requests > 0
+}
+
+/** False while the settings of a tool can be read but not changed, because a measurement is using them. */
+val LocalSettingsEnabled = compositionLocalOf { true }
 
 /** Digits of equal width, so readouts that change often don't jitter. */
 val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
@@ -145,6 +176,7 @@ fun LabeledSlider(
             onValueChange = { v -> onChange(if (step > 0) (range.start + ((v - range.start) / step).roundToInt() * step) else v.toDouble()) },
             valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
             steps = steps.coerceAtLeast(0),
+            enabled = LocalSettingsEnabled.current,
         )
         if (description != null) {
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -159,7 +191,7 @@ fun <T> ChoiceChips(label: String?, options: List<T>, selected: T, text: (T) -> 
     Column(Modifier.fillMaxWidth()) {
         if (label != null) Text(label, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (o in options) FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(text(o)) })
+            for (o in options) FilterChip(selected = o == selected, enabled = LocalSettingsEnabled.current, onClick = { onSelect(o) }, label = { Text(text(o)) })
         }
     }
 }

@@ -219,4 +219,175 @@ class MeasurementDatabaseTest {
         assertTrue(again != roomId)
         assertNull(databases.state.value.active!!.records.firstOrNull { it.id.toString() == roomId })
     }
+
+    /** Overwrites the second half of [file]'s pages, as a failing memory card would. */
+    private fun damage(file: File) = java.io.RandomAccessFile(file, "rw").use { f ->
+        val from = f.length() / 2 / 4096 * 4096
+        f.seek(from)
+        f.write(ByteArray((f.length() - from).toInt()) { 0x5a })
+    }
+
+    @Test
+    fun aDamagedFileIsNotOpenedAndSavingGoesOn() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        val first = databases.awaitReady().active!!
+        databases.save(record(recording = ByteArray(200_000)))
+        val copy = File(app.cacheDir, "damaged.aadb")
+        databases.exportTo(copy)
+        damage(copy)
+        val message = assertFailsWith<DatabaseFormatException> { databases.import(copy.inputStream()) }.message
+        assertEquals("The file is damaged.", message)
+        assertEquals(first.fileName, databases.state.value.active!!.fileName)
+        databases.save(record("Afterwards"))
+        assertEquals(setOf("Sub/top", "Afterwards"), databases.state.value.active!!.records.map { it.name }.toSet())
+        assertEquals(1, databases.state.value.all.size)
+        assertTrue(databases.state.value.unreadable.isEmpty(), "the copy is removed again")
+        assertEquals(1, dir.listFiles()!!.count { it.name.endsWith(".aadb") || it.name.endsWith(".tmp") })
+    }
+
+    @Test
+    fun aDamagedDatabaseIsKeptAndListed() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        val first = File(dir, databases.awaitReady().active!!.fileName)
+        repeat(20) { databases.save(record("M$it")) }
+        databases.create("Second")
+        val second = File(dir, databases.state.value.active!!.fileName)
+        damage(first)
+        val bytes = first.readBytes()
+
+        // Switching to it fails; the open one stays open.
+        assertFailsWith<Exception> { databases.switchTo(first.name) }
+        databases.save(record("Afterwards"))
+        assertEquals("Second", databases.state.value.active!!.name)
+        assertEquals(listOf(first.name), databases.state.value.unreadable.map { it.fileName })
+        assertEquals(listOf("Second"), databases.state.value.all.map { it.name })
+        assertContentEquals(bytes, first.readBytes(), "nothing was changed or deleted")
+
+        // It was the open one at the last start: the app starts with another one.
+        app.getSharedPreferences("databases", android.content.Context.MODE_PRIVATE).edit().putString("active", first.name).commit()
+        val restarted = MeasurementDatabases.forTest(app, dir)
+        assertEquals(second.name, restarted.awaitReady().active!!.fileName)
+        assertEquals("The file is damaged.", restarted.state.value.unreadable.single().reason)
+        val shared = File(app.cacheDir, "shared.aadb")
+        restarted.exportUnreadable(first.name, shared)
+        assertContentEquals(bytes, shared.readBytes())
+
+        restarted.deleteDatabase(first.name)
+        assertTrue(restarted.state.value.unreadable.isEmpty())
+        assertEquals("Second", restarted.state.value.active!!.name)
+    }
+
+    @Test
+    fun aDatabaseOfANewerVersionIsListed() = runBlocking<Unit> {
+        val newer = File(dir, "db-1.aadb")
+        MeasurementDatabase.create(newer, "Newer", "General").close()
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(newer, null).use { it.version = MeasurementDatabase.SCHEMA_VERSION + 1 }
+        val state = MeasurementDatabases.forTest(app, dir).awaitReady()
+        assertEquals(MeasurementDatabases.DEFAULT_NAME, state.active!!.name)
+        assertEquals("The database was written by a newer version of the app.", state.unreadable.single().reason)
+    }
+
+    /** Overwrites the page a table or index starts with: the rest of the file stays readable. */
+    private fun damage(file: File, table: String) {
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+        val page = db.use { it.rawQuery("SELECT rootpage FROM sqlite_master WHERE name = ?", arrayOf(table)).use { c -> c.moveToFirst(); c.getLong(0) } }
+        java.io.RandomAccessFile(file, "rw").use { f ->
+            f.seek((page - 1) * 4096)
+            f.write(ByteArray(4096) { 0x5a })
+        }
+    }
+
+    @Test
+    fun whatCanNotBeOpenedIsNotOfferedForSwitching() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        val first = File(dir, databases.awaitReady().active!!.fileName)
+        databases.save(record())
+        databases.create("Second")
+        assertEquals(2, databases.state.value.all.size)
+        damage(first, "objects")
+        assertFailsWith<DatabaseFormatException> { databases.switchTo(first.name) }
+        assertEquals(listOf("Second"), databases.state.value.all.map { it.name })
+        assertEquals(listOf(first.name), databases.state.value.unreadable.map { it.fileName })
+    }
+
+    @Test
+    fun savingIntoADamagedDatabaseSaysWhatToDo() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        val file = File(dir, databases.awaitReady().active!!.fileName)
+        databases.save(record("Before", ByteArray(5_000)))
+        damage(file, "attachments")
+        val restarted = MeasurementDatabases.forTest(app, dir)
+        assertEquals(listOf("Before"), restarted.awaitReady().active!!.records.map { it.name })
+        val message = assertFailsWith<DatabaseFormatException> { restarted.save(record("After", ByteArray(5_000))) }.message!!
+        assertTrue("go on in another database" in message, message)
+        restarted.create("New")
+        restarted.save(record("After", ByteArray(5_000)))
+    }
+
+    @Test
+    fun withoutAnyDatabaseTheAppStartsAndSaysWhy() = runBlocking<Unit> {
+        val damaged = File(dir.apply { mkdirs() }, "db-1.aadb").apply { writeText("x".repeat(500)) }
+        try {
+            // No new file can be created here, as with a full storage.
+            assertTrue(dir.setWritable(false))
+            val databases = MeasurementDatabases.forTest(app, dir)
+            val state = databases.awaitReady()
+            assertNull(state.active)
+            assertNotNull(state.problem)
+            assertEquals(listOf(damaged.name), state.unreadable.map { it.fileName })
+            assertFailsWith<Exception> { databases.save(record()) }
+            dir.setWritable(true)
+            databases.retry()
+            assertEquals(MeasurementDatabases.DEFAULT_NAME, databases.state.value.active!!.name)
+            assertNull(databases.state.value.problem)
+            assertEquals(listOf(damaged.name), databases.state.value.unreadable.map { it.fileName })
+        } finally {
+            dir.setWritable(true)
+        }
+    }
+
+    @Test
+    fun onlyADamagedFileIsCalledDamaged() {
+        fun reason(e: Exception) = MeasurementDatabase.explain(e).message
+        assertEquals("The file is damaged.", reason(android.database.sqlite.SQLiteDatabaseCorruptException("malformed")))
+        val full = android.database.sqlite.SQLiteException("Failed to change locale", android.database.sqlite.SQLiteFullException("disk is full"))
+        assertEquals("The phone's storage is full.", reason(full))
+        assertEquals("The file could not be read (locked).", reason(android.database.sqlite.SQLiteDatabaseLockedException("locked")))
+    }
+
+    @Test
+    fun anAnalysisIsNotWrittenIntoAnotherDatabase() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        val first = databases.awaitReady().active!!.fileName
+        val id = databases.save(record("First"))
+        databases.create("Second")
+        assertEquals(id, databases.save(record("Second")), "ids start anew in every database")
+        assertFailsWith<MissingRecordException> { databases.replace(id, record("First again"), first) }
+        assertEquals(listOf("Second"), databases.state.value.active!!.records.map { it.name })
+    }
+
+    /** Android 9 switches a second file for the latest changes on by itself; switching it off again would change every file. */
+    @Test
+    @Config(sdk = [28])
+    fun openingADatabaseDoesNotChangeItsFile() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        val first = File(dir, databases.awaitReady().active!!.fileName)
+        databases.create("Second")
+        assertTrue(first.setLastModified(1_700_000_000_000))
+        databases.save(record())
+        assertEquals(1_700_000_000_000, databases.state.value.all.first { it.fileName == first.name }.modifiedMillis)
+    }
+
+    /** Android 9 keeps the latest changes in a second file by itself. */
+    @Test
+    @Config(sdk = [28])
+    fun aSharedFileIsComplete() = runBlocking<Unit> {
+        val databases = MeasurementDatabases.forTest(app, dir)
+        databases.awaitReady()
+        repeat(3) { databases.save(record("M$it", ByteArray(5_000))) }
+        val copy = File(app.cacheDir, "copy.aadb")
+        databases.exportTo(copy)
+        MeasurementDatabase.open(copy, check = true).use { db -> assertEquals(setOf("M0", "M1", "M2"), db.records().map { it.name }.toSet()) }
+        assertEquals(emptyList(), dir.listFiles()!!.map { it.name }.filterNot { it.endsWith(".aadb") || it.endsWith("-journal") })
+    }
 }

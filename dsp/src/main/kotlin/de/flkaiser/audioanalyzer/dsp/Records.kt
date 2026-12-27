@@ -236,22 +236,35 @@ object FeedbackRecords {
 object SoundLevelRecords {
     val TYPE = MeasurementType.SOUND_LEVEL
 
+    /** [log] must not change meanwhile (see [LevelLog.snapshot]). */
     fun from(log: LevelLog, name: String, createdAtMillis: Long, setup: List<SetupEntry>): MeasurementRecord {
         val seconds = log.entries
+        val gaps = log.gaps()
         val start = seconds.firstOrNull()?.epochSec ?: 0L
-        val x = DoubleArray(seconds.size) { (seconds[it].epochSec - start).toDouble() }
+        // A point without a value at the start of every gap, so the chart doesn't draw a line across it.
+        val x = DoubleArray(seconds.size + gaps.size)
+        val points = arrayOfNulls<LogSecond>(x.size)
+        var n = 0
+        var gap = 0
+        for (s in seconds) {
+            if (gap < gaps.size && gaps[gap].endEpochSec == s.epochSec) x[n++] = (gaps[gap++].startEpochSec - start).toDouble()
+            points[n] = s
+            x[n++] = (s.epochSec - start).toDouble()
+        }
+        fun y(level: (LogSecond) -> Double) = DoubleArray(x.size) { points[it]?.let(level) ?: Double.NaN }
         val curves = if (seconds.isEmpty()) emptyList() else listOf(
-            ResultCurve("laeq_1s", "LAeq 1 s", Quantity.SOUND_LEVEL, x, DoubleArray(seconds.size) { seconds[it].laeqDb }, CurveRoleId.MEASURED, primary = true),
-            ResultCurve("lafmax", "LAFmax", Quantity.SOUND_LEVEL, x, DoubleArray(seconds.size) { seconds[it].lafMaxDb }, CurveRoleId.OTHER),
-            ResultCurve("lcpeak", "LCpeak", Quantity.SOUND_LEVEL, x, DoubleArray(seconds.size) { seconds[it].lcPeakDb }, CurveRoleId.OTHER),
+            ResultCurve("laeq_1s", "LAeq 1 s", Quantity.SOUND_LEVEL, x, y { it.laeqDb }, CurveRoleId.MEASURED, primary = true),
+            ResultCurve("lafmax", "LAFmax", Quantity.SOUND_LEVEL, x, y { it.lafMaxDb }, CurveRoleId.OTHER),
+            ResultCurve("lcpeak", "LCpeak", Quantity.SOUND_LEVEL, x, y { it.lcPeakDb }, CurveRoleId.OTHER),
         )
         val blocks = log.blocks()
-        val values = listOf(
-            ResultValue("laeq_total", "LAeq (whole log)", log.totalLaeq(), "dB(A)"),
-            ResultValue("laeq_30_max", "Loudest 30 min LAeq", blocks.maxOfOrNull { it.laeqDb } ?: Double.NaN, "dB(A)"),
-            ResultValue("lcpeak_max", "LCpeak max", log.maxLcPeak(), "dB(C)"),
-            ResultValue("duration", "Duration", seconds.size / 60.0, "min", decimals = 0),
-        )
+        val values = buildList {
+            add(ResultValue("laeq_total", "LAeq (whole log)", log.totalLaeq(), "dB(A)"))
+            add(ResultValue("laeq_30_max", "Loudest 30 min LAeq", blocks.maxOfOrNull { it.laeqDb } ?: Double.NaN, "dB(A)"))
+            add(ResultValue("lcpeak_max", "LCpeak max", log.maxLcPeak(), "dB(C)"))
+            add(ResultValue("duration", "Duration", seconds.size / 60.0, "min", decimals = 0))
+            if (gaps.isNotEmpty()) add(ResultValue("not_logged", "Not logged", gaps.sumOf { it.seconds } / 60.0, "min"))
+        }
         val data = Attachment(Attachment.DATA, log.toCsv().toByteArray(Charsets.UTF_8))
         return MeasurementRecord(TYPE, name, createdAtMillis, setup, values, curves, listOf(data))
     }

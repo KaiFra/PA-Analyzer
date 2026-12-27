@@ -26,6 +26,10 @@ class MicCalibration(
 
     val size: Int get() = frequencies.size
 
+    /** True if [other] has the same name and corrects the same way. */
+    fun sameAs(other: MicCalibration?): Boolean =
+        other != null && name == other.name && frequencies.contentEquals(other.frequencies) && deviationDb.contentEquals(other.deviationDb)
+
     /** Microphone deviation at [frequencyHz]; held at the end values outside the file's range. */
     fun deviationAt(frequencyHz: Double): Double {
         if (frequencyHz <= frequencies.first()) return deviationDb.first()
@@ -61,6 +65,8 @@ class MicCalibration(
             irSnrDb = result.irSnrDb,
             warnings = result.warnings,
             calibration = name,
+            calibrationCurve = this,
+            problem = result.problem,
         )
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -113,6 +114,7 @@ fun AudioAnalyzerApp(
             else -> Unit
         }
     }
+    SteppedSeriesGuard(state.page)
     AppScaffold(state, viewModel, database = DatabaseHost(databaseState, databaseViewModel, openInTool)) { landscape, settingsOpen ->
         val roomState by roomViewModel.state.collectAsStateWithLifecycle()
         RoomScreen(roomState, roomViewModel, state, landscape, settingsOpen, onChangeAudio = { viewModel.selectPage(Page.SETTINGS) }) { modifier ->
@@ -150,9 +152,15 @@ fun AppScaffold(
     val snackbar = remember { SnackbarHostState() }
     val page = state.page
 
+    // Long messages (the files an import left out) stay until they are closed.
+    suspend fun show(message: String) = snackbar.showSnackbar(
+        message,
+        withDismissAction = message.length > LONG_MESSAGE,
+        duration = if (message.length > LONG_MESSAGE) SnackbarDuration.Indefinite else SnackbarDuration.Short,
+    )
     LaunchedEffect(state.message) {
         state.message?.let {
-            snackbar.showSnackbar(it)
+            show(it)
             viewModel.messageShown()
         }
     }
@@ -161,7 +169,7 @@ fun AppScaffold(
     LaunchedEffect(toolMessage) {
         toolMessage?.let {
             AppMessages.shown(it)
-            snackbar.showSnackbar(it)
+            show(it)
         }
     }
 
@@ -258,6 +266,9 @@ fun AppScaffold(
         }
     }
 }
+
+/** Characters that can be read while a short snackbar is shown. */
+private const val LONG_MESSAGE = 120
 
 /** Top bar; in landscape the tabs sit in the same row, so charts keep their height. */
 @Composable

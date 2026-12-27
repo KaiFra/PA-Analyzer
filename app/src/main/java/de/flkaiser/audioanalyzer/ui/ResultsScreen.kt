@@ -47,6 +47,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,7 +60,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import de.flkaiser.audioanalyzer.data.SavedEntry
 import de.flkaiser.audioanalyzer.dsp.AnalysisSettings
+import de.flkaiser.audioanalyzer.dsp.MicCalibration
 import de.flkaiser.audioanalyzer.dsp.Smoothing
 import de.flkaiser.audioanalyzer.settings.SettingsForm
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
@@ -137,9 +141,10 @@ fun ResultsScreen(state: UiState, viewModel: AppActions, landscape: Boolean) {
     if (showAnalysis && current != null) {
         AnalysisDialog(
             current = current,
-            onApply = { analysis, asDefault ->
+            choices = CalibrationChoices.of(current.result, state.calibration),
+            onApply = { analysis, calibration, asDefault ->
                 showAnalysis = false
-                viewModel.reanalyze(analysis)
+                viewModel.reanalyze(analysis, calibration)
                 if (asDefault) {
                     viewModel.updateForm(
                         state.form.copy(
@@ -526,7 +531,8 @@ private fun DetailsDialog(current: CurrentMeasurement, micSource: String, onDism
 @Composable
 private fun AnalysisDialog(
     current: CurrentMeasurement,
-    onApply: (AnalysisSettings, asDefault: Boolean) -> Unit,
+    choices: CalibrationChoices,
+    onApply: (AnalysisSettings, MicCalibration?, asDefault: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val s = current.result.settings
@@ -536,6 +542,7 @@ private fun AnalysisDialog(
     var order by remember { mutableStateOf(s.rubBuzzStartOrder.toString()) }
     // Analysis settings are only set here, so by default they also apply to new measurements.
     var asDefault by remember { mutableStateOf(true) }
+    var calibration by remember { mutableStateOf(choices.preselected) }
 
     val parsed = AnalysisInput(irWindow, harmonics, order, smoothing).parse(s)
     AlertDialog(
@@ -577,6 +584,7 @@ private fun AnalysisDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         trailingIcon = { InfoButton(WikiTopic.RUB_AND_BUZZ, beforeOpen = onDismiss) })
                     for (error in parsed.second) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (choices.options.size > 1 || choices.missing != null) CalibrationChoice(choices, calibration, onDismiss) { calibration = it }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { asDefault = !asDefault }) {
                         Checkbox(checked = asDefault, onCheckedChange = { asDefault = it })
                         Text("Also use for new measurements")
@@ -590,12 +598,47 @@ private fun AnalysisDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { parsed.first?.let { onApply(it, asDefault) } }, enabled = current.recording != null && parsed.first != null) {
+            TextButton(
+                onClick = { parsed.first?.let { onApply(it, calibration?.calibration, asDefault) } },
+                enabled = current.recording != null && parsed.first != null && calibration != null,
+            ) {
                 Text("Apply")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Part of the analysis dialog; [chosen] is null until one is chosen, see [CalibrationChoices]. */
+@Composable
+internal fun CalibrationChoice(choices: CalibrationChoices, chosen: CalibrationOption?, beforeOpen: () -> Unit, onChoose: (CalibrationOption) -> Unit) {
+    Column {
+        LabelWithInfo("Microphone calibration", WikiTopic.MIC_CALIBRATION, beforeOpen = beforeOpen)
+        choices.missing?.let {
+            Text(
+                "Measured with “$it”, but an earlier version of the app saved only its name. To use it again, load the file in the settings first, or choose another correction.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        for (option in choices.options) {
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = option == chosen, role = Role.RadioButton) { onChoose(option) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = option == chosen, onClick = null, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                Text(option.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val before = choices.preselected?.calibration
+        if (before != null && chosen != choices.preselected) {
+            Text(
+                "Replaces the calibration stored with this measurement. To go back, load “${before.name}” again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 private fun formatDate(millis: Long): String =

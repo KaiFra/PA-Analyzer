@@ -16,6 +16,7 @@ import de.flkaiser.audioanalyzer.ui.RoomMeasureRequest
 import de.flkaiser.audioanalyzer.ui.RoomSweep
 import de.flkaiser.audioanalyzer.dsp.EqSettings
 import de.flkaiser.audioanalyzer.dsp.LiveSettings
+import de.flkaiser.audioanalyzer.dsp.MicCalibration
 import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.live.BpmFrame
 import de.flkaiser.audioanalyzer.live.LiveFrame
@@ -67,7 +68,7 @@ internal object NoActions : AppActions {
     override fun selectBpmMethod(method: BpmMethod) {}
     override fun updateTempoSettings(settings: TempoSettings) {}
     override fun importFiles(uris: List<Uri>) {}
-    override fun reanalyze(analysis: AnalysisSettings) {}
+    override fun reanalyze(analysis: AnalysisSettings, calibration: MicCalibration?) {}
     override fun updateEqSettings(settings: EqSettings) {}
     override fun updateAppearance(appearance: Appearance) {}
     override fun exportCurrent(): ExportData? = null

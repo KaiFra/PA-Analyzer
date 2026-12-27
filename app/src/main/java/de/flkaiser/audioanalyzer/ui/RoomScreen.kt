@@ -60,7 +60,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +78,7 @@ import de.flkaiser.audioanalyzer.room.CameraPreviewRenderer
 import de.flkaiser.audioanalyzer.room.PositionSource
 import de.flkaiser.audioanalyzer.room.TrackingStatus
 import de.flkaiser.audioanalyzer.tools.ChoiceChips
+import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import de.flkaiser.audioanalyzer.tools.LabeledSlider
 import de.flkaiser.audioanalyzer.tools.SettingsHeading
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
@@ -123,12 +123,7 @@ fun RoomScreen(
     CameraTrackingLifecycle(state.source, actions)
 
     // Keep the display on while measuring and while walking around with the camera.
-    val view = LocalView.current
-    val keepOn = state.busy || state.source == PositionSource.CAMERA
-    DisposableEffect(keepOn) {
-        view.keepScreenOn = keepOn
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(state.busy || state.source == PositionSource.CAMERA)
 
     val phone = when (state.source) {
         PositionSource.CAMERA -> (tracking as? TrackingStatus.Tracking)?.let { t ->

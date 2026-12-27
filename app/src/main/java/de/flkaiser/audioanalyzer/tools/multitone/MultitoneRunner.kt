@@ -2,6 +2,7 @@ package de.flkaiser.audioanalyzer.tools.multitone
 
 import de.flkaiser.audioanalyzer.audio.AudioEngine
 import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.audio.SilentMicrophoneException
 import de.flkaiser.audioanalyzer.dsp.MeasurementException
 import de.flkaiser.audioanalyzer.dsp.MicCalibration
 import de.flkaiser.audioanalyzer.dsp.MultitoneAnalyzer
@@ -54,6 +55,7 @@ class MultitoneRunner(private val engine: AudioEngine) {
             playback.render(), effective.sampleRate, playback.recordSamples,
             audio.channel, audio.output, audio.input, audio.micSource,
         ) { onProgress(MultitoneStage.PLAYING, it) }
+        SilentMicrophoneException.check(recording)
         onProgress(MultitoneStage.ANALYZING, 0.0)
         val result = withContext(Dispatchers.Default) {
             MultitoneAnalyzer(signal).analyze(recording) { onProgress(MultitoneStage.ANALYZING, it) }

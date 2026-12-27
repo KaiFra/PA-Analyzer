@@ -47,7 +47,8 @@ object SteppedRecords {
         name: String,
         createdAtMillis: Long,
         setup: List<SetupEntry>,
-        stoppedByHand: Boolean = false,
+        /** Why the series broke off, if it did ([StepSummary.ending]). */
+        interrupted: String? = null,
         /** Unit of the distortion values in the texts (stop reason, limits). */
         distortionUnit: DistortionUnit = DistortionUnit.PERCENT,
     ): MeasurementRecord {
@@ -90,17 +91,7 @@ object SteppedRecords {
             }
         }
         val values = buildList {
-            val stop = summary.stop
-            add(
-                ResultValue.text(
-                    "stopped_by", "Stopped by",
-                    when {
-                        stop != null -> stop.describe(summary.parameter, distortionUnit)
-                        stoppedByHand -> "Stopped by hand"
-                        else -> "All steps measured, no limit reached"
-                    },
-                ),
-            )
+            add(ResultValue.text("stopped_by", "Stopped by", summary.ending(interrupted, distortionUnit)))
             val clean = summary.lastClean
             if (!overTime) add(ResultValue("max_clean", "Clean up to", clean?.levelDbfs ?: Double.NaN, "dBFS"))
             add(ResultValue("output_clean", if (overTime) "Output level" else "Output level when clean", clean?.get(StepMetric.OUTPUT_LEVEL) ?: Double.NaN, "dB SPL", decimals = 0))

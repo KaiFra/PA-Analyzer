@@ -31,7 +31,20 @@ class MeasurementResult(
     val warnings: List<String>,
     /** Name of the microphone calibration applied to the curves, null if none. */
     val calibration: String? = null,
+    /** The calibration itself, so a later analysis can apply the same; null if none, or if only its name is known (files of earlier versions). */
+    val calibrationCurve: MicCalibration? = null,
+    /** Why the curves mean nothing, null if they do (the [warnings] say it too). */
+    val problem: SweepProblem? = null,
 )
+
+/** What makes a recording useless. Kept with a fresh measurement only, not in its file. */
+enum class SweepProblem {
+    /** Nothing in the recording stands out like a sweep does: no output, or far below the noise. */
+    NO_SWEEP,
+
+    /** The recording ended before the sweep did. */
+    CUT_OFF,
+}
 
 class MeasurementException(message: String) : Exception(message)
 
@@ -103,7 +116,7 @@ class PreparedMeasurement internal constructor(
 
         // Diagnostics.
         val warnings = mutableListOf<String>()
-        val noise = impulseNoise(s.irWindowMs)
+        val noise = impulseNoise(ir, s.irWindowMs)
         val peakValue = abs(ir[Math.floorMod(peak.roundToInt(), ir.size)])
         val irSnrDb = if (noise == null) Double.NaN else ratioDb(peakValue, noise.rms)
         // With pure noise the "peak" is just the largest noise sample, barely above the rest.
@@ -140,7 +153,91 @@ class PreparedMeasurement internal constructor(
             inputPeakDbfs = inputPeakDbfs,
             irSnrDb = irSnrDb,
             warnings = warnings,
+            problem = when {
+                // Without a sweep the arrival time is that of some noise peak, so this comes first.
+                peakProminenceDb < NO_SIGNAL_PROMINENCE_DB -> SweepProblem.NO_SWEEP
+                firstArrival + sweep.length > recording.size -> SweepProblem.CUT_OFF
+                else -> null
+            },
         )
+    }
+
+    /** Where the first sweep arrives in the recording. */
+    private val firstArrival: Double get() = segments.first().let { (start, arrival) -> start + arrival }
+
+    /**
+     * What [result] (from [evaluate]) would read from the background noise alone, i.e. with a perfectly
+     * linear speaker: its harmonics and THD relative to the same fundamental, and in
+     * [irSnrDb][MeasurementResult.irSnrDb] the signal-to-noise ratio the noise would allow. The noise is
+     * the silence before the first sweep and after the last one, each repeated to the length of the
+     * recording and sent through the same analysis. Null if there is no silence long enough.
+     *
+     * Somebody talking until the sweep starts, or again once it is over, must not hide what the speaker
+     * does during the sweep. So per frequency the lowest of three readings counts: the two silences, and
+     * the end of the sweep's own impulse response. That one has heard only what was there during the
+     * sweep, but also the room's decay, so it can't do alone.
+     */
+    fun noiseOnly(result: MeasurementResult): MeasurementResult? {
+        val s = result.settings
+        val analyzer = HarmonicAnalyzer(sweep, s.irWindowMs, s.maxHarmonic)
+        val lastEnd = segments.last().let { (start, arrival) -> start + arrival } + sweep.length
+        val silences = listOfNotNull(
+            silence((NOISE_SKIP_SEC * fs).toInt(), (firstArrival - NOISE_GUARD_SEC * fs).toInt()),
+            silence((lastEnd + NOISE_DECAY_SEC * fs).toInt(), recording.size),
+        ).map { silenceResponse(it) }
+        if (silences.isEmpty()) return null
+        val room = max(0.0, plan.postSamples - s.irWindowMs / 1000.0 * fs)
+        val places = silences.map { ir -> List(NOISE_PLACES) { analyzer.analyze(ir, peak + room * it / NOISE_PLACES) } }
+        val tail = peak + (s.irWindowMs / 1000.0 + 0.05) * fs
+
+        // A narrow band of so short a silence can read far too low by chance; its neighbours can't all.
+        fun reading(f: Double, power: (Double, Int) -> Double) = max(power(f, s.smoothing.fraction), power(f, 1))
+        val f = result.frequencies
+        val harmonics = result.harmonics.map { h ->
+            // Noise is the same all along its impulse response: the average over several places fluctuates less.
+            // Averaged sweeps have averaged the noise in their own impulse response already.
+            val readings: List<(Double) -> Double> = places.map { spectra ->
+                { hz: Double -> reading(hz) { x, fraction -> spectra.sumOf { it[h.order - 1].powerAt(x, fraction) } / NOISE_PLACES } / settings.averages }
+            } + listOfNotNull(analyzer.noise(ir, tail, peak + plan.postSamples, h.order, NOISE_PLACES)).map { power -> { hz: Double -> reading(hz, power) } }
+            HarmonicCurve(h.order, DoubleArray(f.size) { i ->
+                if (h.levelDb[i].isNaN()) Double.NaN else powerToDb(readings.minOf { it(h.order * f[i]) }) - result.fundamentalDb[i]
+            })
+        }
+        val thd = DoubleArray(f.size) { i ->
+            if (result.thdDb[i].isNaN()) Double.NaN
+            else powerToDb(harmonics.sumOf { h -> h.levelDb[i].let { if (it.isNaN()) 0.0 else Math.pow(10.0, it / 10.0) } })
+        }
+        val noiseRms = silences.mapNotNull { impulseNoise(it, s.irWindowMs)?.rms }.minOrNull()
+        val peakValue = abs(ir[Math.floorMod(peak.roundToInt(), ir.size)])
+        return MeasurementResult(
+            settings = s,
+            frequencies = f,
+            fundamentalDb = result.fundamentalDb,
+            thdDb = thd,
+            harmonics = harmonics,
+            rubBuzz = RubBuzzResult.EMPTY,
+            delayMs = delayMs,
+            inputPeakDbfs = inputPeakDbfs,
+            irSnrDb = if (noiseRms == null) Double.NaN else ratioDb(peakValue, noiseRms / sqrt(settings.averages.toDouble())),
+            warnings = emptyList(),
+        )
+    }
+
+    /** The recording from sample [from] to [to], at most its last [NOISE_MAX_SEC]; null if too short. */
+    private fun silence(from: Int, to: Int): FloatArray? {
+        val end = min(recording.size, to)
+        val start = max(from, end - (NOISE_MAX_SEC * fs).toInt())
+        return if (end - start < NOISE_MIN_SEC * fs) null else recording.copyOfRange(start, end)
+    }
+
+    /** The impulse response of a recording that holds nothing but [silence]. */
+    private fun silenceResponse(silence: FloatArray): DoubleArray {
+        // Forwards and backwards in turn, so there are no jumps where the pieces meet.
+        val repeated = FloatArray(plan.periodSamples) {
+            val p = it % (2 * silence.size)
+            silence[if (p < silence.size) p else 2 * silence.size - 1 - p]
+        }
+        return Deconvolver(sweep, ir.size).impulseResponse(repeated, 0, repeated.size)
     }
 
     /**
@@ -160,8 +257,8 @@ class PreparedMeasurement internal constructor(
 
     private class ImpulseNoise(val rms: Double, val max: Double)
 
-    /** Noise statistics of the impulse response between the linear response's tail and the wrapped harmonics. */
-    private fun impulseNoise(irWindowMs: Double): ImpulseNoise? {
+    /** Noise statistics of the impulse response [ir] between the linear response's tail and the wrapped harmonics. */
+    private fun impulseNoise(ir: DoubleArray, irWindowMs: Double): ImpulseNoise? {
         val n = ir.size
         val from = (peak + (irWindowMs / 1000.0 + 0.05) * fs).toInt()
         val to = (peak + n - (sweep.durationSec + 0.05) * fs).toInt()
@@ -183,6 +280,13 @@ class PreparedMeasurement internal constructor(
         /** 1/6 octave: the 1/12-octave fade-out plus room for smoothing. */
         val HARMONIC_TOP_MARGIN = Math.pow(2.0, 1.0 / 6.0)
         const val NOISE_GUARD_SEC = 0.02
+
+        /** The silences used by [noiseOnly]: at most this much each, without the microphone's start and the room's decay. */
+        const val NOISE_MAX_SEC = 1.0
+        const val NOISE_MIN_SEC = 0.1
+        const val NOISE_SKIP_SEC = 0.05
+        const val NOISE_DECAY_SEC = 1.0
+        const val NOISE_PLACES = 4
         const val HARMONIC_GUARD_SEC = 0.05
         const val CLIP_LEVEL = 0.99f
         const val LOW_INPUT_DBFS = -60.0

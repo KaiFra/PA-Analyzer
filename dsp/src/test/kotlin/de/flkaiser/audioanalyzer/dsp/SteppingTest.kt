@@ -29,8 +29,8 @@ class SteppingTest {
     }
 
     /** A step of a made-up measurement: flat response [gainDb], the given metrics. */
-    private fun observation(level: Double, gainDb: Double, metrics: Map<StepMetric, Double> = emptyMap(), noise: Map<StepMetric, Double> = emptyMap(), peak: Double = -10.0) =
-        StepObservation(level, 0.0, doubleArrayOf(100.0, 1_000.0, 5_000.0), DoubleArray(3) { gainDb }, metrics, noise, peak)
+    private fun observation(level: Double, gainDb: Double, metrics: Map<StepMetric, Double> = emptyMap(), certain: Map<StepMetric, Double> = emptyMap(), peak: Double = -10.0) =
+        StepObservation(level, 0.0, doubleArrayOf(100.0, 1_000.0, 5_000.0), DoubleArray(3) { gainDb }, metrics, certain, peak)
 
     @Test
     fun plannedLevelsRiseToTheStopLevel() {
@@ -147,16 +147,31 @@ class SteppingTest {
     }
 
     @Test
+    fun aNewLevelCalibrationCorrectsTheStepsSoFar() {
+        val plan = StepPlan(startDbfs = -30.0, stopDbfs = 0.0, stepDb = 10.0, fineSteps = false, limits = listOf(StepLimit(StepMetric.OUTPUT_LEVEL, 110.0)))
+        val series = StepSeries(plan)
+        // The guess of 120 dB for full scale: 90 and 100 dB SPL.
+        for (level in listOf(-30.0, -20.0)) series.add(observation(level, 0.0, mapOf(StepMetric.OUTPUT_LEVEL to level + 120.0)))
+        assertEquals(-10.0, series.nextLevel())
+        // It is 131 dB: the second step was already over the limit, so no louder one follows.
+        val corrected = series.withOutputShift(11.0)
+        assertEquals(listOf(101.0, 111.0), corrected.points.map { it[StepMetric.OUTPUT_LEVEL] })
+        assertEquals(StepMetric.OUTPUT_LEVEL, corrected.stop?.metric)
+        assertEquals(null, corrected.nextLevel())
+        assertEquals(series.points.map { it[StepMetric.COMPRESSION] }, corrected.points.map { it[StepMetric.COMPRESSION] })
+    }
+
+    @Test
     fun distortionWithinTheNoiseDoesNotStop() {
         val plan = StepPlan(startDbfs = -40.0, stopDbfs = -20.0, stepDb = 10.0, fineSteps = false, limits = listOf(StepLimit(StepMetric.MULTITONE_DISTORTION, 5.0)))
         val series = StepSeries(plan, StepKind.MULTITONE)
-        // 6 % reads over the limit, but the noise alone would read 4 %: not clearly distortion.
-        val quiet = series.add(observation(-40.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 6.0), mapOf(StepMetric.MULTITONE_DISTORTION to 4.0)))
+        // 6 % reads over the limit, but only 1 % of it is certainly not noise.
+        val quiet = series.add(observation(-40.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 6.0), mapOf(StepMetric.MULTITONE_DISTORTION to 1.0)))
         assertTrue(StepMetric.MULTITONE_DISTORTION in quiet.inNoise)
         assertNull(series.stop)
-        series.add(observation(-30.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 2.0), mapOf(StepMetric.MULTITONE_DISTORTION to 0.4)))
+        series.add(observation(-30.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 2.0)))
         assertNull(series.stop)
-        series.add(observation(-20.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 8.0), mapOf(StepMetric.MULTITONE_DISTORTION to 0.1)))
+        series.add(observation(-20.0, 0.0, mapOf(StepMetric.MULTITONE_DISTORTION to 8.0)))
         assertEquals(StepMetric.MULTITONE_DISTORTION, series.stop?.metric)
         // The noisy first step is not where the limit was reached.
         assertEquals(-30.0, series.summary().lastClean!!.levelDbfs)
@@ -210,7 +225,28 @@ class SteppingTest {
             n++
         }
         assertEquals(StepPlan.MAX_STEPS, n)
+        // It didn't get to the stop level, and says so.
+        assertFalse(series.summary().complete)
+        assertEquals("Ended early after 40 steps: no more than 40 in one series", series.summary().ending())
     }
+
+    @Test
+    fun onlySomeOfThePlanMayChangeWithinASeries() {
+        val measured = StepPlan(startDbfs = -30.0, stopDbfs = -12.0, stepDb = 3.0, pauseSec = 10.0)
+        val new = StepPlan(startDbfs = -20.0, stopDbfs = -6.0, stepDb = 1.0, fineSteps = false, repeats = 20, pauseSec = 60.0, repeatLevelDbfs = -3.0, limits = listOf(StepLimit(StepMetric.THD, 5.0)))
+        val goesOn = measured.continuedAs(new)
+        assertEquals(new.copy(startDbfs = -30.0, pauseSec = 10.0, repeatLevelDbfs = measured.repeatLevelDbfs), goesOn)
+        // Another start level belongs to another series; what the level steps don't use doesn't matter.
+        assertFalse(new.canContinue(measured))
+        assertTrue(new.copy(startDbfs = -30.0).canContinue(measured))
+        val runs = measured.copy(parameter = StepParameter.REPEAT)
+        assertTrue(runs.copy(repeats = 30, startDbfs = -40.0).canContinue(runs))
+        // Louder runs or longer pauses heat the coil differently.
+        assertFalse(runs.copy(repeatLevelDbfs = -3.0).canContinue(runs))
+        assertFalse(runs.copy(pauseSec = 60.0).canContinue(runs))
+        assertFalse(runs.canContinue(measured))
+    }
+
     @Test
     fun interruptedSeriesContinuesAfterTheLastStep() {
         val plan = StepPlan(startDbfs = -30.0, stopDbfs = -18.0, stepDb = 3.0, fineSteps = false)
@@ -298,5 +334,15 @@ class SteppingTest {
         // Distortion thresholds from dB steps of the slider are within the range.
         assertTrue(StepPlan(limits = listOf(StepLimit(StepMetric.H2, dbToPercent(-60.0)))).validate().isEmpty())
         assertTrue(StepPlan(limits = listOf(StepLimit(StepMetric.H2, dbToPercent(-70.0)))).validate().isNotEmpty())
+    }
+
+    @Test
+    fun aLimitIsNotReachedAtAStepThatOnlyReadNoise() {
+        val series = StepSeries(plan.copy(startDbfs = -30.0, limits = listOf(StepLimit(StepMetric.THD, 10.0))))
+        series.add(observation(-30.0, 0.0, mapOf(StepMetric.THD to 12.0), certain = mapOf(StepMetric.THD to 0.0)))
+        series.add(observation(-27.0, 0.0, mapOf(StepMetric.THD to 13.0)))
+        val summary = series.summary()
+        assertEquals(-30.0, summary.lastClean!!.levelDbfs)
+        assertEquals(mapOf(StepMetric.THD to -27.0), summary.reached)
     }
 }

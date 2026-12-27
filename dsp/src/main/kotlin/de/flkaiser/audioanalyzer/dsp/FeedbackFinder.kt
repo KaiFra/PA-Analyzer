@@ -84,7 +84,7 @@ class FeedbackFinder(settings: FeedbackSettings = FeedbackSettings()) {
 
     private class Track(
         var frequencyHz: Double,
-        val startSec: Double,
+        var startSec: Double,
         val startLevel: Double,
         var levelDb: Double,
         var prominenceDb: Double,
@@ -125,6 +125,7 @@ class FeedbackFinder(settings: FeedbackSettings = FeedbackSettings()) {
     fun process(spectrum: LiveSpectrum): List<RingingFrequency> = process(spectrum.frequencies, spectrum.levelDb, spectrum.timeSec)
 
     fun process(frequencies: DoubleArray, levelDb: DoubleArray, timeSec: Double): List<RingingFrequency> {
+        restartIfNew(timeSec)
         val peaks = findPeaks(frequencies, levelDb)
         val existing = tracks.size
         val seen = BooleanArray(existing)
@@ -158,6 +159,19 @@ class FeedbackFinder(settings: FeedbackSettings = FeedbackSettings()) {
             FeedbackCandidate(it.frequencyHz, it.levelDb, it.prominenceDb, age, if (age > 0) (it.levelDb - it.startLevel) / age else 0.0)
         }
         return started
+    }
+
+    /**
+     * The input was restarted and its time begins at 0 again: peaks being watched start anew. What rang
+     * before the restart is not counted again while it goes on.
+     */
+    private fun restartIfNew(timeSec: Double) {
+        if (tracks.none { it.lastSec > timeSec }) return
+        tracks.removeAll { !it.reported }
+        for (t in tracks) {
+            t.startSec = timeSec
+            t.lastSec = timeSec
+        }
     }
 
     private fun register(t: Track, timeSec: Double): RingingFrequency {

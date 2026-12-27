@@ -32,9 +32,11 @@ class SteppedTest {
     @Test
     fun aSeriesGoesOnOnlyWithTheSameSignal() {
         val s = SteppedSettings(plan = StepPlan(startDbfs = -30.0, stopDbfs = -6.0, stepDb = 3.0), sweep = StepSweep(sweepSec = 2.0))
-        // Limits and the level range may change: the steps so far are evaluated anew.
+        // Limits, stop level and step size may change.
         assertTrue(s.canContinue(s.copy(plan = s.plan.copy(stopDbfs = 0.0, stepDb = 2.0))))
         assertTrue(s.canContinue(s.copy(multitone = s.multitone.copy(levelDbfs = -20.0))))
+        // The multitone's signal doesn't matter for a sweep.
+        assertTrue(s.canContinue(s.copy(multitone = s.multitone.copy(periodSec = 2.7))))
         // Another signal would mix two measurements in one series.
         assertFalse(s.canContinue(s.copy(sweep = s.sweep.copy(sweepSec = 4.0))))
         assertFalse(s.canContinue(s.copy(kind = StepKind.MULTITONE)))

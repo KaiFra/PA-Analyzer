@@ -12,12 +12,13 @@ object MultitoneSteps {
      */
     fun observe(result: MultitoneResult, levelDbfs: Double, timeSec: Double, splOffsetDb: Double): StepObservation {
         val gain = energyAverageDb(result.fundamentalDb)
-        // The tone with the most distortion around it, and what the noise alone reads there.
-        val rel = result.relativeDistortionDb
-        val worst = rel.indices.filter { rel[it].isFinite() }.maxByOrNull { rel[it] }
-        val noise = buildMap {
-            put(StepMetric.MULTITONE_DISTORTION, result.noiseLimitPercent)
-            worst?.let { i -> result.relativeNoiseDb[i].takeIf { it.isFinite() }?.let { put(StepMetric.MULTITONE_DISTORTION_MAX, dbToPercent(it)) } }
+        // The tone with the most distortion around it, among those clearly above the noise.
+        val worst = SweepSteps.worstOf(result.relativeDistortionDb, result.relativeNoiseDb, SweepSteps.NOISE_MARGIN_DB)
+        val certain = buildMap {
+            if (result.totalDistortionPercent < StepSeries.NOISE_MARGIN * result.noiseLimitPercent) {
+                put(StepMetric.MULTITONE_DISTORTION, result.distortionAboveNoisePercent())
+            }
+            if (!worst.certain) put(StepMetric.MULTITONE_DISTORTION_MAX, 0.0)
         }
         return StepObservation(
             levelDbfs = levelDbfs,
@@ -26,11 +27,13 @@ object MultitoneSteps {
             gainDb = result.fundamentalDb,
             metrics = mapOf(
                 StepMetric.MULTITONE_DISTORTION to result.totalDistortionPercent,
-                StepMetric.MULTITONE_DISTORTION_MAX to (worst?.let { dbToPercent(rel[it]) } ?: Double.NaN),
+                StepMetric.MULTITONE_DISTORTION_MAX to worst.percent,
                 StepMetric.OUTPUT_LEVEL to result.levelDbfs + SINE_PEAK_DB + gain + splOffsetDb,
             ),
-            noiseLimits = noise,
+            certain = certain,
             inputPeakDbfs = result.inputPeakDbfs,
+            snrDb = result.steadinessDb,
+            excessNoiseDb = result.excessNoiseDb,
         )
     }
 

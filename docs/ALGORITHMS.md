@@ -15,12 +15,16 @@ The signal processing lives in the pure Kotlin module `:dsp` and is unit-tested 
   absolute C-weighted sample.
 - **Calibration**: levels are referred to a sine, so a full-scale sine reads the calibration
   offset (default 120 dB, a rough guess for phone microphones). "Calibrate to reference" shifts
-  the offset so the meter shows the level of a calibrator or a reference meter.
+  the offset so the meter shows the level of a calibrator or a reference meter. The offset is
+  stored per microphone and microphone processing (`AudioSetup.microphoneKey`). A new one also
+  shifts the seconds this microphone has logged.
 - **DIN 15905-5 log**: readings are collected into seconds. The rating level is the LAeq over
   30 minutes (limit 99 dB(A)), the peak limit is 135 dB(C). The log keeps the moving 30-minute
   LAeq and the 30-minute assessment blocks, which start on the full and the half hour (local
   time). When measuring away from the loudest audience position, the correction K1 (difference
-  measured beforehand with pink noise) is added. CSV export holds seconds and blocks.
+  measured beforehand with pink noise) is added. Seconds without readings are listed as gaps
+  (from two in a row); averages cover only what was measured. CSV export holds seconds, blocks
+  and gaps.
 
 A phone microphone is no class 1 or class 2 instrument. The log is a good guide for the mixing
 desk, not a certified measurement.
@@ -70,23 +74,44 @@ drive + mean response 200 Hz-2 kHz + the sound level meter's calibration (SPL of
 sine). For multitones, the distortion between the tones overall and at the worst tone. After
 every step the plan's limits (a list of `StepLimit`, any `StepMetric` of the measurement) are
 checked; once one is reached, or the microphone clips, `nextLevel()` returns null and no louder
-step is played. Values within twice their noise-only reading don't count (rub & buzz peak: the
-noise floor at that frequency + 12 dB crest). With fine steps the step halves (down to 0.5 dB)
-once a value passes half its limit or the next step would pass the output target. The summary
+step is played.
+
+**Noise.** A limit only sees the part of a metric that is certainly not noise
+(`StepObservation.certain`). For sweeps, `PreparedMeasurement.noiseOnly()` repeats the silence
+before the sweep, and the one from 1 s after it, (forwards and backwards in turn) to the length
+of the recording and sends each through the same deconvolution and harmonic windows, averaged
+over four places of the impulse response. A third reading puts the same windows into the end of
+the sweep's own impulse response, which has heard only the noise during the sweep, but also the
+room's decay. In each, the larger of the value smoothed like the curve and over one octave is
+taken; per frequency the lowest of the three counts, so a voice before or after the sweep hides
+nothing. For multitones, the noise of the silent periods is scaled down to what differs between
+the periods of the tone when it is more than twice that. Averages (THD, multitone distortion)
+count when they are at least twice their noise-only reading, otherwise only their part from
+frequencies clearly above the noise counts. Worst values are the highest among the frequencies
+clearly above their own noise: + 10 dB for THD and H2-H5 (a narrow band fluctuates), + 6 dB for
+rub & buzz RMS and multitone tones, + 18 dB for the rub & buzz peak (6 dB and 12 dB crest). In
+simulated rooms with a linear speaker no limit was reached.
+
+**Disturbances** (`StepSeries.disturbed`, `StepTries`). A step is measured again, at most three
+times, when its signal-to-noise ratio (sweep: peak of the impulse response over its noise;
+multitone: tones over everything that differs between the periods) falls 10 dB short of the
+expected one, or 3 dB if the step reaches a limit other than compression (gain that gives in
+during the signal lowers the ratio by itself). Expected is the ratio of the step before, plus
+the rise of the output while the background noise sets it. The first step is compared with the
+silence around the signal, by 10 dB. A coherent part of the response (1/12 octave) more than 10
+dB plus the level step below the step before is a dropout. A dropout in the first step shows
+only against the second one; the series then begins again, once. Two tries that agree within 3
+dB count as they are (the one that reaches a limit, if only one does), else the one with the
+best ratio, unless the last try failed altogether. Recordings without a sweep (peak less than 6
+dB above the largest noise sample) or cut off count as failed; digital silence ends the series.
+
+With fine steps the step halves (down to 0.5 dB) once a value passes half its limit or the
+next step would pass the output target. The summary
 gives the last clean step and, per limit, where it was crossed, interpolated linearly between
-the steps around it. The series keeps its observations: `replace()` puts a step measured again
-in place, `withPlan()` applies changed limits, and both evaluate the whole series anew. A step
-whose analysis fails is measured up to three times before the series stops; it can go on from
-there with the same signal.
-
-## Multitone distortion (`MultitoneSignal`, `MultitonePlayback`, `MultitoneAnalyzer`)
-
-- **Signal**: tones at $f_i = k_i f_s / N$, $N$ a power of two (one period), $R$ per octave from the start frequency, each rounded to the nearest **odd** bin so even-order products fall between the tones. Equal amplitudes (pink). Phases: 16 pseudo-random sets with fixed seeds, the one closest to the crest factor target; if all are above it, the lowest is improved with the clipping algorithm (clip at 2 x RMS, keep the phases at the tone bins, impose the amplitudes again). Sparse log-spaced tones reach about 10.5 dB at best.
-- **Sequence**: lead, 2 silent periods (noise), gap, 1 + M periods of tone plus 0.2 s guard, tail; the recording runs 1.5 s longer for output latency.
-- **Onset**: 5 ms RMS blocks; threshold halfway in dB between the 10th and 90th percentile; the first quarter second mostly above it.
-- **Clock offset**: coarse ratio from the FFT cross-correlation of the first and last analysed period (search up to 2000 ppm, parabolic peak). Refined twice from the phase advance of every tone between consecutive periods (weighted least squares, $\delta = -\sum w s_i k_i / (2\pi \sum w k_i^2)$), the first pass only with tones that can't wrap. Resampling with a Kaiser-windowed sinc (48 taps, beta 8, 512 interpolated phases).
-- **Analysis**: per period FFT without window; mean spectrum (fundamental and distortion), spread between periods (non-coherent part), noise power of the silent periods divided by M. Band level of tone $i$: all unexcited bins between tones $i-1$ and $i+1$. TMD over all unexcited bins from the first to the last tone. Spectrum view: highest unexcited bin per 1/96 octave.
-- **Checks**: input clipping, weak correlation, tones changing between periods (spread at the tones above 1e-4 and 10 x the noise), distortion that does not repeat (spread between the tones above 4 x noise and 30 % of the distortion), distortion within 3 dB of the noise.
+the steps around it (or at the later one, if the earlier was over the limit from noise alone). The
+series keeps its observations: `replace()` puts a step measured again
+in place, `withPlan()` applies changed limits, and both evaluate the whole series anew. It can go
+on after an interruption with the same signal; `StepPlan.continuedAs()` says what may change.
 
 ## Multitone distortion (`MultitoneSignal`, `MultitonePlayback`, `MultitoneAnalyzer`)
 

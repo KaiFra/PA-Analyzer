@@ -4,6 +4,8 @@ import org.junit.Test
 import kotlin.math.log10
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -101,9 +103,33 @@ class MicCalibrationTest {
         )
         val back = MeasurementFile.read(MeasurementFile.write(MeasurementDocument("m", 1L, r))).result
         assertEquals("umik.txt", back.calibration)
+        assertNull(back.calibrationCurve, "files of earlier versions only have the name")
         val none = MeasurementFile.read(MeasurementFile.write(MeasurementDocument("m", 1L, cal.apply(r).let {
             MeasurementResult(it.settings, it.frequencies, it.fundamentalDb, it.thdDb, it.harmonics, it.rubBuzz, 0.0, 0.0, 60.0, emptyList())
         }))).result
         assertNull(none.calibration)
+        assertNull(none.calibrationCurve)
+    }
+
+    @Test
+    fun theCurveIsStoredToCorrectTheRecordingAgain() {
+        val measured = MeasurementResult(
+            SweepSettings(), doubleArrayOf(100.0, 1_000.0), doubleArrayOf(0.0, 0.0), doubleArrayOf(-40.0, -40.0),
+            emptyList(), RubBuzzResult.EMPTY, 0.0, 0.0, 60.0, emptyList(),
+        )
+        // Digits as in a real file and from the interpolation of one.
+        val mic = MicCalibration("umik, 90°.txt", doubleArrayOf(10.054, 100.0 / 3, 20_016.816), doubleArrayOf(-7.4411, 1.0 / 3, 1e-5))
+        val text = MeasurementFile.write(MeasurementDocument("m", 1L, mic.apply(measured)))
+        val back = MeasurementFile.read(text).result.calibrationCurve
+        assertNotNull(back)
+        assertTrue(mic.sameAs(back))
+        assertFalse(mic.sameAs(cal))
+        // A line someone has edited doesn't make the measurement unreadable.
+        for (broken in listOf("", "100", "100:1", "a:b;c:d", "200:1;100:2")) {
+            val edited = text.lines().joinToString("\n") { if (it.startsWith("# calibration_curve=")) "# calibration_curve=$broken" else it }
+            val result = MeasurementFile.read(edited).result
+            assertEquals("umik, 90°.txt", result.calibration)
+            assertNull(result.calibrationCurve, broken)
+        }
     }
 }

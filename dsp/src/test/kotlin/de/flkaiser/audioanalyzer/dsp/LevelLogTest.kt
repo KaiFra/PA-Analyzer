@@ -116,6 +116,164 @@ class LevelLogTest {
     }
 
     @Test
+    fun theCsvHasTheMovingLevelOfEveryRow() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        // A very loud half hour, then near silence, and a gap in between.
+        log.fill(t, 1800, 130.0)
+        log.fill(t + 1900, 1850, 20.0)
+        val rows = log.toCsv().lines().filter { it.startsWith("2026") && it.count { c -> c == ',' } == 5 }
+        assertEquals(3650, rows.size)
+        for ((i, s) in log.entries.withIndex()) if (i % 97 == 0 || i > 3600) {
+            val expected = String.format(java.util.Locale.ROOT, "%.1f", log.movingLaeq(nowEpochSec = s.epochSec))
+            assertEquals(expected, rows[i].substringAfterLast(','), "row $i")
+        }
+        assertTrue(rows.last().endsWith(",20.0"), rows.last())
+    }
+
+    @Test
+    fun gapsAreListedAndLeaveTheLevelsAlone() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.fill(t, 60, 90.0)
+        log.fill(t + 61, 60, 90.0) // one second missing: no gap
+        assertTrue(log.gaps().isEmpty())
+        log.fill(t + 721, 10, 90.0) // ten minutes later
+        assertEquals(listOf(LogGap(t + 121, t + 721)), log.gaps())
+        assertEquals(600L, log.gaps().single().seconds)
+        assertEquals(600L, log.missingSec())
+        assertEquals(90.0, log.movingLaeq(), 1e-9)
+        assertTrue(log.toCsv().contains("# Not logged\nstart,end,seconds\n2026-07-04 20:02:01,2026-07-04 20:12:01,600\n"), log.toCsv().takeLast(300))
+        // Only what lies in the last 30 minutes counts as missing there.
+        log.fill(t + 731, 1700, 90.0)
+        assertEquals(1800L - 1710, log.missingSec())
+        log.fill(t + 2431, 600, 90.0)
+        assertEquals(0L, log.missingSec())
+        assertEquals(1, log.gaps().size)
+    }
+
+    @Test
+    fun aSecondIsLoggedOnceWhenTheMeterRestartsWithinIt() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        for (r in 0 until 5) log.add(reading(90.0), t * 1000 + r * 100)
+        log.flush() // the meter stops
+        log.flush()
+        for (r in 5 until 10) log.add(reading(80.0), t * 1000 + r * 100)
+        log.flush()
+        assertEquals(1, log.size)
+        assertEquals(10 * log10((1e9 + 1e8) / 2), log.entries.single().laeqDb, 1e-9)
+    }
+
+    @Test
+    fun aSecondWithTwoMicrophonesKeepsBoth() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.add(reading(100.0, peak = 137.0), t * 1000 + 100, "usb")
+        log.add(reading(60.0, peak = 70.0), t * 1000 + 900, "built-in") // unplugged
+        log.add(reading(60.0, peak = 70.0), (t + 1) * 1000, "built-in")
+        log.flush()
+        assertEquals(listOf("usb", "built-in", "built-in"), log.entries.map { it.microphone })
+        assertEquals(137.0, log.maxLcPeak(), 1e-9)
+        assertEquals(LevelStatus.EXCEEDED, log.status())
+        assertTrue(log.gaps().isEmpty())
+    }
+
+    @Test
+    fun theCsvIsRightAfterTheClockWasSetBack() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.fill(t, 1800, 100.0)
+        log.fill(t - 1800, 3600, 80.0) // the clock goes back an hour
+        assertEquals(80.0, log.movingLaeq(), 1e-6)
+        val last = log.toCsv().lines().last { it.count { c -> c == ',' } == 5 }
+        assertTrue(last.endsWith(",80.0"), last)
+    }
+
+    @Test
+    fun aNewCorrectionAppliesToTheWholeLog() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.fill(t, 5, 90.0)
+        log.add(reading(90.0), (t + 5) * 1000)
+        log.correctionDb = 3.0
+        log.fill(t + 5, 5, 90.0)
+        assertEquals(10, log.size)
+        for (s in log.entries) {
+            assertEquals(93.0, s.laeqDb, 1e-9)
+            assertEquals(108.0, s.lcPeakDb, 1e-9)
+        }
+        log.correctionDb = 0.0
+        assertEquals(90.0, log.totalLaeq(), 1e-9)
+    }
+
+    @Test
+    fun aNewCalibrationCorrectsWhatItsMicrophoneHasLogged() {
+        val log = LevelLog(correctionDb = 1.0, zone = zone)
+        val t = epoch(20, 0)
+        log.add(reading(90.0), t * 1000, "built-in")
+        log.add(reading(80.0), (t + 1) * 1000, "usb")
+        log.add(reading(80.0), (t + 2) * 1000, "usb") // still open
+        log.recalibrate("usb", 10.0)
+        log.add(reading(90.0), (t + 2) * 1000 + 100, "usb") // taken with the new calibration
+        log.flush()
+        assertEquals(listOf(91.0, 91.0, 91.0), log.entries.map { Math.round(it.laeqDb * 1e6) / 1e6 })
+        assertEquals(listOf(106.0, 106.0, 106.0), log.entries.map { Math.round(it.lcPeakDb * 1e6) / 1e6 })
+        assertEquals(listOf("built-in", "usb"), log.microphones())
+    }
+
+    @Test
+    fun aSnapshotCanBeExportedWhileTheMeterLogsOn() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.fill(t, 2_000, 90.0)
+        val stop = java.util.concurrent.atomic.AtomicBoolean()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable>()
+        val writer = Thread {
+            var s = 2_000
+            while (!stop.get()) {
+                log.add(reading(90.0), (t + s++) * 1000)
+                started.countDown()
+                Thread.sleep(1) // seconds come much faster than in the meter, but the log doesn't run away on a slow machine
+            }
+        }.apply {
+            isDaemon = true
+            setUncaughtExceptionHandler { _, e -> failure.set(e) }
+            start()
+        }
+        started.await()
+        try {
+            repeat(20) {
+                val copy = log.snapshot()
+                val size = copy.size
+                val record = SoundLevelRecords.from(copy, "Log", 0L, emptyList())
+                assertEquals(size, record.curves.first().x.size)
+                assertEquals(size, copy.size)
+                log.blocks()
+                log.status()
+            }
+        } finally {
+            stop.set(true)
+        }
+        writer.join(10_000)
+        assertEquals(null, failure.get())
+    }
+
+    @Test
+    fun theSavedCurveIsInterruptedInAGap() {
+        val log = LevelLog(zone = zone)
+        val t = epoch(20, 0)
+        log.fill(t, 3, 90.0)
+        log.fill(t + 63, 2, 80.0)
+        val record = SoundLevelRecords.from(log.snapshot(), "Log", 0L, emptyList())
+        val curve = record.curves.first { it.key == "laeq_1s" }
+        assertEquals(listOf(0.0, 1.0, 2.0, 3.0, 63.0, 64.0), curve.x.toList())
+        assertEquals(listOf(false, false, false, true, false, false), curve.y.map { it.isNaN() })
+        assertEquals(1.0, record.values.first { it.key == "not_logged" }.value, 1e-9)
+    }
+
+    @Test
     fun emptyLogHasNoValues() {
         val log = LevelLog(zone = zone)
         assertTrue(log.isEmpty)

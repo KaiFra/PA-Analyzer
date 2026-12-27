@@ -84,10 +84,16 @@ interface DatabaseActions {
     fun switchDatabase(fileName: String)
     fun renameDatabase(name: String)
     fun deleteDatabase(fileName: String)
+
+    /** Tries again to open a database when none is open. */
+    fun retryDatabase()
     fun importDatabase(uri: Uri)
 
     /** Copies the open database to a file for sharing and hands it to [share] with its name. */
     fun exportDatabase(share: (File, String) -> Unit)
+
+    /** Copies a file that can't be opened (see [DatabasesState.unreadable]) for sharing. */
+    fun exportUnreadable(fileName: String, share: (File, String) -> Unit)
 
     /** The open record as CSV (curves, values, setup) for sharing. */
     fun exportRecord(): ExportData?
@@ -243,6 +249,8 @@ class DatabaseViewModel(application: Application) : AndroidViewModel(application
 
     override fun deleteDatabase(fileName: String) = launch("Could not delete the database") { databases.deleteDatabase(fileName) }
 
+    override fun retryDatabase() = launch("Could not open a database") { databases.retry() }
+
     override fun importDatabase(uri: Uri) = launch("Could not open the file") {
         val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw java.io.IOException("The file could not be read.")
         databases.import(input)
@@ -250,14 +258,24 @@ class DatabaseViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun exportDatabase(share: (File, String) -> Unit) = launch("Could not export the database") {
-        val dir = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        val dir = emptyExportDir()
         val tmp = File(dir, "database.tmp")
         val name = databases.exportTo(tmp)
         val safe = name.replace(Regex("[^\\p{L}\\p{N} ._-]+"), "_").trim().ifEmpty { "measurements" }.take(80)
         val file = File(dir, "$safe.${de.flkaiser.audioanalyzer.data.MeasurementDatabase.EXTENSION}")
         tmp.renameTo(file)
         share(file, name)
+    }
+
+    override fun exportUnreadable(fileName: String, share: (File, String) -> Unit) = launch("Could not share the file") {
+        val file = File(emptyExportDir(), fileName)
+        databases.exportUnreadable(fileName, file)
+        share(file, fileName)
+    }
+
+    private fun emptyExportDir(): File = File(getApplication<Application>().cacheDir, "exports").apply {
+        mkdirs()
+        listFiles()?.forEach { it.delete() }
     }
 
     override fun exportRecord(): ExportData? {
@@ -308,7 +326,9 @@ object NoDatabaseActions : DatabaseActions {
     override fun switchDatabase(fileName: String) = Unit
     override fun renameDatabase(name: String) = Unit
     override fun deleteDatabase(fileName: String) = Unit
+    override fun retryDatabase() = Unit
     override fun importDatabase(uri: Uri) = Unit
     override fun exportDatabase(share: (File, String) -> Unit) = Unit
+    override fun exportUnreadable(fileName: String, share: (File, String) -> Unit) = Unit
     override fun exportRecord(): ExportData? = null
 }

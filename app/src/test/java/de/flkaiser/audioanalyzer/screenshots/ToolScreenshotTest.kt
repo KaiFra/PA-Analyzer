@@ -74,12 +74,13 @@ class ToolScreenshotTest {
     }
 
     private object NoSpl : SplActions {
-        override fun setVisible(visible: Boolean) {}
+        override fun setVisible(visible: Boolean, logging: Boolean) {}
+        override fun setFullScale(offsetDb: Double) {}
         override fun updateSettings(settings: SplSettings) {}
         override fun calibrateTo(referenceDb: Double) {}
         override fun resetCalibration() {}
         override fun clearLog() {}
-        override fun logCsv(): String? = null
+        override suspend fun logCsv(): String? = null
         override fun save(name: String, target: SaveTarget) {}
     }
 
@@ -143,7 +144,10 @@ class ToolScreenshotTest {
     fun steppedInterrupted() = capture("tool-stepped-continue") { SteppedScreen(DemoTools.steppedInterrupted, NoSteps) }
 
     @Test
-    fun steppedSettings() = capture("tool-stepped-settings") { SteppedSettingsContent(DemoTools.stepped.settings, {}) }
+    fun steppedSettings() {
+        capture("tool-stepped-settings") { SteppedSettingsContent(DemoTools.stepped.settings, {}) }
+        capture("tool-stepped-settings-running") { SteppedSettingsContent(DemoTools.stepped.settings, {}, running = true) }
+    }
 
     @Test
     fun multitone() {

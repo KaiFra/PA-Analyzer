@@ -314,6 +314,7 @@ class AudioEngine(private val context: Context) {
             fill(position, count, frames)
             var written = 0
             while (written < 2 * count) {
+                ensureActive() // an output that takes nothing must not keep Stop waiting
                 val n = track.write(frames, written, 2 * count - written, AudioTrack.WRITE_BLOCKING)
                 if (n < 0) throw AudioException("Playback failed (error $n).")
                 written += n

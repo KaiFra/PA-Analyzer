@@ -30,7 +30,7 @@ Output, output channel, input, sample rate and microphone processing are set onc
 
 With a USB measurement microphone (for example miniDSP UMIK-1/UMIK-2), load its calibration file under **Settings → Microphone** (for a UMIK: the 90° file when the mic points up, the 0° file when it points at the speaker). Text files with frequency and dB per line are read (tab, space, comma or semicolon separated; phase columns and comment lines are ignored).
 
-The calibration applies to new measurements, when analysing again and to the live spectrum. The measurement details show which calibration was used, and it is stored in the CSV. How it is applied: [Microphone calibration](../../app/src/main/assets/wiki/mic-calibration.md).
+The calibration applies to new measurements and to the live spectrum. It is stored with every measurement and in its CSV, so analysing again uses the same one unless you choose another in the analysis dialog. The measurement details show which calibration was used. How it is applied: [Microphone calibration](../../app/src/main/assets/wiki/mic-calibration.md).
 
 ## Dark mode and colours
 
