@@ -39,9 +39,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -145,7 +142,7 @@ fun LiveScreen(
     if (landscape) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                ChartWithPrompt(state, frame, chart, view, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.6f))
+                ChartWithPrompt(state, frame, chart, view, viewModel, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.6f))
                 ColorBar(chart.yRange ?: LIVE_Y)
                 WaterfallView(frame, chart, Modifier.fillMaxWidth().weight(0.4f))
             }
@@ -153,14 +150,14 @@ fun LiveScreen(
                 Modifier.width(232.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                LiveHeader(state, frame, viewModel, compact = true, onPhoneAudio = askForPhoneAudio)
+                LiveHeader(state, frame, viewModel, compact = true)
                 LiveReadout(frame, chart, vertical = true)
             }
         }
     } else {
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-            LiveHeader(state, frame, viewModel, compact = false, onPhoneAudio = askForPhoneAudio)
-            ChartWithPrompt(state, frame, chart, view, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.56f))
+            LiveHeader(state, frame, viewModel, compact = false)
+            ChartWithPrompt(state, frame, chart, view, viewModel, askForPhoneAudio, Modifier.fillMaxWidth().weight(0.56f))
             LiveReadout(frame, chart, vertical = false)
             ColorBar(chart.yRange ?: LIVE_Y)
             WaterfallView(frame, chart, Modifier.fillMaxWidth().weight(0.44f).padding(bottom = 4.dp))
@@ -191,7 +188,9 @@ internal fun PermissionPrompt(onAllow: () -> Unit) {
 
 /** The chart, with a button on top when phone audio is chosen but not yet allowed. */
 @Composable
-private fun ChartWithPrompt(state: UiState, frame: State<LiveFrame?>, chart: ChartState, view: LiveViewState, onPhoneAudio: () -> Unit, modifier: Modifier) {
+private fun ChartWithPrompt(
+    state: UiState, frame: State<LiveFrame?>, chart: ChartState, view: LiveViewState, viewModel: AppActions, onPhoneAudio: () -> Unit, modifier: Modifier,
+) {
     Box(modifier) {
         SpectrumChart(frame, chart, view.spectrumView, Modifier.fillMaxSize())
         Surface(
@@ -212,10 +211,19 @@ private fun ChartWithPrompt(state: UiState, frame: State<LiveFrame?>, chart: Cha
                             "Apps that block capture stay silent.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Button(onClick = onPhoneAudio) { Text("Start capture") }
+                    StartCapture(viewModel, onPhoneAudio)
                 }
             }
         }
+    }
+}
+
+/** Phone audio is chosen, but Android has to be asked again (or the choice changed). */
+@Composable
+internal fun StartCapture(viewModel: AppActions, onPhoneAudio: () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onPhoneAudio) { Text("Start capture") }
+        OutlinedButton(onClick = { viewModel.selectLiveSource(LiveSource.MICROPHONE) }) { Text("Use microphone") }
     }
 }
 
@@ -225,7 +233,6 @@ private fun LiveHeader(
     frame: State<LiveFrame?>,
     viewModel: AppActions,
     compact: Boolean,
-    onPhoneAudio: () -> Unit,
 ) {
     val live = state.live
     val s = live.settings
@@ -244,23 +251,6 @@ private fun LiveHeader(
             }
             IconButton(onClick = viewModel::resetLivePeaks, enabled = s.peakHold != PeakHold.OFF) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Reset peak hold")
-            }
-        }
-        if (PlaybackCapture.supported) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                LiveSource.entries.forEachIndexed { i, source ->
-                    SegmentedButton(
-                        selected = live.source == source,
-                        onClick = {
-                            when {
-                                source == LiveSource.MICROPHONE -> viewModel.selectLiveSource(source)
-                                live.source != LiveSource.PHONE || !live.phoneCaptureActive -> onPhoneAudio()
-                            }
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(i, LiveSource.entries.size),
-                        label = { Text(source.label, maxLines = 1) },
-                    )
-                }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
@@ -291,7 +281,7 @@ private fun statusText(state: UiState): String {
         "FFT ${s.fftSize}",
         "${formatNumber(s.finestBinWidthHz)} Hz/bin",
     )
-    if (!PlaybackCapture.supported) parts.add(0, state.live.source.label)
+    if (state.live.source == LiveSource.PHONE) parts.add(0, state.live.source.label)
     if (state.live.source == LiveSource.MICROPHONE && state.audio.micSource != MicSource.AUTO) parts.add(0, state.audio.micSource.label)
     if (state.live.source == LiveSource.MICROPHONE && state.calibration != null) parts += "calibrated"
     return parts.joinToString(" · ")
@@ -511,10 +501,28 @@ private fun LiveSettingsPage(state: UiState, viewModel: AppActions) {
     val live = state.live
     ToolSettingsPage(state, onChangeAudio = { viewModel.selectPage(Page.SETTINGS) }, note = liveAudioNote(live)) {
         when (live.mode) {
-            LiveMode.SPECTRUM -> SpectrumSettingsContent(live.settings, viewModel::updateLiveSettings)
-            LiveMode.BPM -> TempoSettingsContent(live.tempo, viewModel::updateTempoSettings)
+            LiveMode.SPECTRUM -> SpectrumSettingsContent(live.settings, viewModel::updateLiveSettings) { SourceSetting(live, viewModel) }
+            LiveMode.BPM -> TempoSettingsContent(live.tempo, viewModel::updateTempoSettings) {
+                // Tapping needs no sound at all.
+                if (live.bpmMethod == BpmMethod.LISTEN) SourceSetting(live, viewModel)
+            }
         }
     }
+}
+
+/** What the live tool listens to: the global input, or what the phone plays (Android 10+), for which Android asks at once. */
+@Composable
+private fun SourceSetting(live: LiveUiState, viewModel: AppActions) {
+    if (!PlaybackCapture.supported) return
+    val askForPhoneAudio = rememberPhoneAudioRequest(viewModel::startPhoneCapture, viewModel::phoneCaptureDeclined)
+    SettingsHeading("Source", help = WikiTopic.LIVE_SPECTRUM)
+    ChoiceChips(null, LiveSource.entries, live.source, { it.label }) { source ->
+        when {
+            source == LiveSource.MICROPHONE -> viewModel.selectLiveSource(source)
+            live.source != LiveSource.PHONE || !live.phoneCaptureActive -> askForPhoneAudio()
+        }
+    }
+    Hint("Phone audio is what this phone plays, e.g. music from another app. Android asks for permission each time.")
 }
 
 /** Which of the global audio settings the live tool doesn't use at the moment; null if it uses them all. */
@@ -531,9 +539,10 @@ internal fun liveAudioNote(live: LiveUiState): String? {
 }
 
 @Composable
-fun SpectrumSettingsContent(settings: LiveSettings, onChange: (LiveSettings) -> Unit, modifier: Modifier = Modifier) {
+fun SpectrumSettingsContent(settings: LiveSettings, onChange: (LiveSettings) -> Unit, modifier: Modifier = Modifier, source: @Composable () -> Unit = {}) {
     val s = settings
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        source()
         SettingsHeading("Resolution", help = WikiTopic.FFT)
         ChoiceChips("FFT size", LiveSettings.FFT_SIZES, s.fftSize, { "${it / 1024}k" }) { onChange(s.copy(fftSize = it)) }
         Hint("${formatNumber(s.binWidthHz)} Hz resolution, ${s.blockMs.roundToInt()} ms per block. Larger is finer in the bass but slower.")

@@ -75,7 +75,6 @@ import de.flkaiser.audioanalyzer.dsp.TempoFilterPreset
 import de.flkaiser.audioanalyzer.dsp.TempoSettings
 import de.flkaiser.audioanalyzer.live.BpmFrame
 import de.flkaiser.audioanalyzer.live.LiveSource
-import de.flkaiser.audioanalyzer.live.PlaybackCapture
 import de.flkaiser.audioanalyzer.tools.ChoiceChips
 import de.flkaiser.audioanalyzer.tools.LabeledSlider
 import de.flkaiser.audioanalyzer.tools.SettingsHeading
@@ -203,24 +202,8 @@ private fun BpmReadout(bpm: Double?, caption: String, dimmed: Boolean) {
 private fun ListenInfo(state: UiState, frame: State<BpmFrame?>, viewModel: AppActions, onPhoneAudio: () -> Unit, onFilters: () -> Unit) {
     val live = state.live
     val f = frame.value
-    if (PlaybackCapture.supported) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            LiveSource.entries.forEachIndexed { i, source ->
-                SegmentedButton(
-                    selected = live.source == source,
-                    onClick = {
-                        when {
-                            source == LiveSource.MICROPHONE -> viewModel.selectLiveSource(source)
-                            live.source != LiveSource.PHONE || !live.phoneCaptureActive -> onPhoneAudio()
-                        }
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(i, LiveSource.entries.size),
-                    label = { Text(source.label, maxLines = 1) },
-                )
-            }
-        }
-    }
     BpmReadout(f?.bpm, listenCaption(state, f), dimmed = !live.running || f == null || f.confidence < 0.2)
+    if (live.source == LiveSource.PHONE && !live.phoneCaptureActive) StartCapture(viewModel, onPhoneAudio)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EnvelopeGraph(if (live.running) f?.envelope else null, Modifier.fillMaxWidth().height(48.dp))
@@ -229,7 +212,7 @@ private fun ListenInfo(state: UiState, frame: State<BpmFrame?>, viewModel: AppAc
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            describeTempoFilter(live.tempo),
+            (if (live.source == LiveSource.PHONE) "${live.source.label} · " else "") + describeTempoFilter(live.tempo),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
@@ -244,7 +227,7 @@ private fun listenCaption(state: UiState, f: BpmFrame?): String {
     return when {
         live.error != null -> live.error
         state.busy -> "A measurement is running."
-        phone && !live.phoneCaptureActive -> "Tap Phone audio to allow capturing what the phone plays"
+        phone && !live.phoneCaptureActive -> "Phone audio needs your permission each time"
         live.paused -> "Paused - tap ▶ to continue"
         !live.running || f == null -> if (phone) "Starting capture…" else "Starting microphone…"
         f.warmUp < 1 -> "Listening… ${(f.warmUp * 100).roundToInt()} %"
@@ -418,9 +401,10 @@ private fun TapPad(taps: TapSession, pulse: Int, onTap: () -> Unit, modifier: Mo
 
 /** Settings of the BPM counter: what of the sound it listens to, and which tempos it expects. */
 @Composable
-fun TempoSettingsContent(settings: TempoSettings, onChange: (TempoSettings) -> Unit, modifier: Modifier = Modifier) {
+fun TempoSettingsContent(settings: TempoSettings, onChange: (TempoSettings) -> Unit, modifier: Modifier = Modifier, source: @Composable () -> Unit = {}) {
     val s = settings
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        source()
         SettingsHeading("Filters", help = WikiTopic.BPM)
         ChoiceChips("Presets", TempoFilterPreset.entries, TempoFilterPreset.of(s), { it?.label ?: "" }) { if (it != null) onChange(it.applyTo(s)) }
         Hint("Kick & bass works for most pop and dance music. Hi-hats for music without strong bass, full range for acoustic music.")

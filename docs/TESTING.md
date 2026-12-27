@@ -51,7 +51,7 @@ Turn the speaker down before the first sweep.
 
 ## Live tools
 
-- [ ] Spectrum with the phone's audio: Android asks for notifications once, then for the capture; the notification shows while it runs.
+- [ ] Spectrum settings, **Source**, **Phone audio**: Android asks for notifications once, then for the capture; the notification shows while it runs.
 - [ ] Transfer function with music over Bluetooth: the delay is found, the coherence is high where the music has energy.
 - [ ] BPM counter with music from the microphone, and tapping.
 - [ ] Feedback finder with a whistle or a sine tone: it finds the frequency.
