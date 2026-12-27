@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import de.flkaiser.audioanalyzer.audio.AudioSetup
 import de.flkaiser.audioanalyzer.data.ActiveDatabase
+import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import de.flkaiser.audioanalyzer.ui.SaveToDatabaseButton
 import de.flkaiser.audioanalyzer.ui.defaultRecordName
 import de.flkaiser.audioanalyzer.dsp.MultitoneResult
@@ -62,6 +63,7 @@ fun MultitoneScreen(
 ) {
     val s = state.settings.forRate(audio?.sampleRate ?: state.settings.sampleRate)
     val tones = remember(s) { MultitoneSignal.toneBins(s).size }
+    KeepScreenOn(state.running)
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

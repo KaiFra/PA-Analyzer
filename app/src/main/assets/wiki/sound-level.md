@@ -50,7 +50,9 @@ $$
 L = 20 \log_{10} \hat{a} + L_\text{offset}
 $$
 
-for a sine of peak amplitude $\hat{a}$ (full scale = 1). The default of 120 dB is only a rough guess. **Calibrate** in the tool's settings sets the offset so the meter agrees with a calibrator (94 dB at 1 kHz) or a class 1 or 2 meter next to the phone. The calibration holds only for that phone and microphone setting, and phone microphones and their [processing](mic-processing.md) may compress above about 100 to 110 dB.
+for a sine of peak amplitude $\hat{a}$ (full scale = 1). The default of 120 dB is only a rough guess. **Calibrate** in the tool's settings sets the offset so the meter agrees with a calibrator (94 dB at 1 kHz) or a class 1 or 2 meter next to the phone. The settings show the level while you calibrate; wait until it is steady.
+
+The calibration belongs to the microphone and its processing: a USB microphone has its own, and after changing the microphone the meter says if that one is not calibrated yet. The [stepped measurement](stepped.md) uses the same calibrations. What the microphone has logged before is corrected too, since its sensitivity was the same. Phone microphones and their [processing](mic-processing.md) may compress above about 100 to 110 dB.
 
 > A phone is no class 1 or class 2 instrument. The readings are a good guide at the mixing desk, not a certified measurement.
 

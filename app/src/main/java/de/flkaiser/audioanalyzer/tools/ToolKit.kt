@@ -16,11 +16,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,7 @@ class ToolPrefs(context: Context) {
         fun put(key: String, value: Int) = e.putInt(key, value)
         fun put(key: String, value: Boolean) = e.putBoolean(key, value)
         fun put(key: String, value: String) = e.putString(key, value)
+        fun remove(key: String) = e.remove(key)
     }
 }
 
@@ -80,6 +83,19 @@ fun shareExistingFile(context: Context, file: File, mime: String, title: String)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, title))
+}
+
+/**
+ * Keeps the display on while [on]. When it turns off, Android stops the page and with it the microphone
+ * of a listening tool, and some phones throttle the audio of a measurement.
+ */
+@Composable
+fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
+    }
 }
 
 /** Digits of equal width, so readouts that change often don't jitter. */

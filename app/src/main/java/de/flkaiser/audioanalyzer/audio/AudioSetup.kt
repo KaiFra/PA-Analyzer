@@ -24,6 +24,12 @@ data class AudioSetup(
     /** What changes the recording: a running live tool restarts when this changes. */
     val recordingKey: Any get() = listOf(input?.id, sampleRate, micSource)
 
+    /**
+     * The microphone and its processing, i.e. what decides which sound pressure gives which level. The same
+     * after a reconnect or restart. [supportsUnprocessed] resolves [MicSource.AUTO] ([AudioEngine.supportsUnprocessed]).
+     */
+    fun microphoneKey(supportsUnprocessed: Boolean): String = "${input?.key ?: "default"}/${micSource.androidSource(supportsUnprocessed)}"
+
     /** One line for the tools: "48 kHz, out: Speaker (Bluetooth), in: UMIK-1 (USB)". */
     fun summary(withOutput: Boolean = true): String = buildList {
         add(formatRate(sampleRate))

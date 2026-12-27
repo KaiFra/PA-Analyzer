@@ -7,8 +7,10 @@ import de.flkaiser.audioanalyzer.dsp.DelayEstimate
 import de.flkaiser.audioanalyzer.dsp.EqFilter
 import de.flkaiser.audioanalyzer.dsp.FeedbackFinder
 import de.flkaiser.audioanalyzer.dsp.FilterType
+import de.flkaiser.audioanalyzer.dsp.LevelCalibration
 import de.flkaiser.audioanalyzer.dsp.LevelReading
 import de.flkaiser.audioanalyzer.dsp.LevelStatus
+import de.flkaiser.audioanalyzer.dsp.LogGap
 import de.flkaiser.audioanalyzer.dsp.LiveSettings
 import de.flkaiser.audioanalyzer.dsp.LiveSpectrum
 import de.flkaiser.audioanalyzer.dsp.LiveSpectrumAnalyzer
@@ -82,11 +84,14 @@ object DemoTools {
             blocks = listOf(
                 AssessmentBlock(at(20, 0), 92.8, 122.0, 0.5),
                 AssessmentBlock(at(20, 30), 96.9, 127.5, 1.0),
-                AssessmentBlock(at(21, 0), 99.6, 128.4, 1.0),
+                AssessmentBlock(at(21, 0), 99.6, 128.4, 0.98),
                 AssessmentBlock(at(21, 30), 97.3, 126.1, 0.4),
             ),
             loggedSeconds = 5_160,
-        ).let { it.copy(settings = it.settings.copy(calibration = it.settings.calibration.copy(calibrated = true, offsetDb = 118.5))) }
+            calibration = LevelCalibration(118.5, calibrated = true),
+            gaps = listOf(LogGap(at(21, 8) + 12, at(21, 8) + 40)),
+            missingSec = 0,
+        )
     }
 
     // ---- Sub/top alignment ----

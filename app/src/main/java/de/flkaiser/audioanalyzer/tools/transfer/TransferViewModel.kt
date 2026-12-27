@@ -17,10 +17,10 @@ import de.flkaiser.audioanalyzer.dsp.LiveTransferFunction
 import de.flkaiser.audioanalyzer.dsp.TransferEstimate
 import de.flkaiser.audioanalyzer.live.PlaybackCapture
 import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.audio.LiveJob
 import de.flkaiser.audioanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -72,16 +72,15 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     private val prefs = ToolPrefs(application)
     private val _state = MutableStateFlow(TransferUiState(settings = load()))
     val state: StateFlow<TransferUiState> = _state.asStateFlow()
-    private var job: Job? = null
+    private val listening = LiveJob(viewModelScope)
     private var visible = false
     /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
     var audio = AudioSetup()
         set(value) {
-            val restart = value.recordingKey != field.recordingKey && job?.isActive == true
+            val restart = value.recordingKey != field.recordingKey && listening.isActive
             field = value
             if (restart) {
-                job?.cancel()
-                job = null
+                listening.stop()
                 PlaybackCapture.projection.value?.takeIf { visible }?.let { start(it) }
             }
         }
@@ -94,7 +93,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             PlaybackCapture.projection.collect { p ->
                 _state.update { it.copy(captureActive = p != null) }
-                job?.cancel()
+                listening.stop()
                 if (visible && p != null) start(p)
             }
         }
@@ -115,8 +114,8 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         }
         _state.update { it.copy(settings = settings) }
         synchronized(lock) { tf?.averaging = settings.averaging }
-        if (restart && job?.isActive == true) {
-            job?.cancel()
+        if (restart && listening.isActive) {
+            listening.stop()
             PlaybackCapture.projection.value?.let { start(it) }
         }
     }
@@ -146,16 +145,16 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     override fun setVisible(visible: Boolean) {
         this.visible = visible
         val p = PlaybackCapture.projection.value
-        if (visible && p != null) start(p) else job?.cancel()
+        if (visible && p != null) start(p) else listening.stop()
     }
 
     private fun start(projection: MediaProjection) {
-        if (job?.isActive == true) return
+        if (listening.isActive) return
         val s = _state.value.settings
         val audio = audio
         val input = audio.input(engine)
         delayRequested = true
-        job = viewModelScope.launch {
+        listening.start(onEnd = { _state.update { it.copy(running = false, searchingDelay = false) } }) {
             _state.update { it.copy(running = true, error = null, estimate = null, delay = null) }
             try {
                 withContext(Dispatchers.IO) { run(projection, audio, input, s) }
@@ -163,8 +162,6 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
-            } finally {
-                _state.update { it.copy(running = false, searchingDelay = false) }
             }
         }
     }
@@ -189,8 +186,9 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                     var collected = 0
                     var lastUpdate = 0L
                     while (true) {
-                        currentCoroutineContext().ensureActive()
                         val n = mic.read(buffer)
+                        // After the read: a stopped input must not answer the next one's search for the delay.
+                        currentCoroutineContext().ensureActive()
                         collected += n
                         val updated = synchronized(lock) {
                             if (resetRequested) {
@@ -221,7 +219,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
-        job?.cancel()
+        listening.stop()
     }
 
     companion object {

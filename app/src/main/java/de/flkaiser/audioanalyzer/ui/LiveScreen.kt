@@ -3,6 +3,7 @@
 package de.flkaiser.audioanalyzer.ui
 
 import androidx.compose.material3.Surface
+import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import de.flkaiser.audioanalyzer.tools.bands.SpectrumView
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import de.flkaiser.audioanalyzer.tools.bands.BandBars
@@ -133,6 +134,7 @@ fun LiveScreen(
     }
     val frame = viewModel.liveFrames.collectAsStateWithLifecycle()
     val live = state.live
+    KeepScreenOn(live.running)
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) viewModel.startPhoneCapture(result.resultCode, data) else viewModel.phoneCaptureDeclined()
