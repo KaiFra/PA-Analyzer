@@ -32,6 +32,15 @@ data class RoomSurvey(
     val points: List<RoomPoint> = emptyList(),
     val speaker: FloorPosition? = null,
 ) {
+    /** Nothing is on the plan yet. */
+    val isEmpty: Boolean get() = points.isEmpty() && speaker == null
+
+    /** Two spots are far enough apart to see how the plan is turned against the room. */
+    val showsRotation: Boolean get() {
+        val spots = points.map { it.position } + listOfNotNull(speaker)
+        return spots.any { a -> spots.any { a.distanceTo(it) >= FloorTransform.MIN_DISTANCE } }
+    }
+
     val nextId: Int get() = (points.maxOfOrNull { it.id } ?: 0) + 1
 
     fun withPoint(point: RoomPoint) = copy(points = points + point)

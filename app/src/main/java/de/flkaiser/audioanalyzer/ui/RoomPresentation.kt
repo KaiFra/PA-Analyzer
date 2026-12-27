@@ -62,6 +62,15 @@ object RoomPresentation {
         return RoomMap(bounds, grid, range, points)
     }
 
+    /** What to do before the camera positions fit the plan again (see [RoomUiState.needsAlignment]); null if they do. */
+    fun alignText(state: RoomUiState): String? = when {
+        !state.needsAlignment -> null
+        state.survey.points.isEmpty() -> "Stand at the speaker and press Speaker here to align the map."
+        state.alignedAt.isEmpty() -> "Stand on a measured point, tap it and choose \"I'm standing here\" to align the map."
+        state.alignsAtSpeaker -> "Stand at the speaker and press Speaker here, so the map isn't turned."
+        else -> "Stand on a second point a few metres away, tap it and choose \"I'm standing here\", so the map isn't turned."
+    }
+
     /** One line about the camera tracking for the status row. */
     fun trackingText(status: TrackingStatus): String = when (status) {
         TrackingStatus.Off -> "Camera tracking is off."

@@ -2,7 +2,7 @@
 
 ## Install
 
-Open [Audio-Analyzer-nightly-arm64.apk](https://github.com/KaiFra/PA-Analyzer/releases/download/nightly/Audio-Analyzer-nightly-arm64.apk) on the phone and install it (Android 8 or newer, 64-bit ARM). It is the newest signed build of `main`, replaced on every change, and needs no GitHub login. Android asks once to allow installs from the browser. Updates install over the previous version and keep measurements and settings.
+Open [Audio-Analyzer-nightly-arm64.apk](https://github.com/KaiFra/PA-Analyzer/releases/download/nightly/Audio-Analyzer-nightly-arm64.apk) on the phone and install it (Android 8 or newer, 64-bit ARM). It is the newest signed build of `main`, replaced on every change, and needs no GitHub login. Android asks once to allow installs from the browser. Updates install over the previous version and keep measurements and settings. Only versions up to 0.4.1 are a separate app: how to [move their measurements](database.md#saving).
 
 ## The welcome page
 

@@ -91,6 +91,7 @@ internal object NoRoomActions : RoomActions {
     override fun deletePoint(id: Int) {}
     override fun renamePoint(id: Int, label: String) {}
     override fun alignToPoint(id: Int) {}
+    override fun useWithoutAligning() {}
     override fun selectQuantity(quantity: RoomQuantity) {}
     override fun selectBand(band: BandSelection) {}
     override fun updateSweep(sweep: RoomSweep) {}

@@ -48,7 +48,7 @@ class Quantity(val id: String, val label: String, val unit: String, val axis: Re
 
     companion object {
         /**
-         * Level over frequency: frequency responses (dB SPL with a calibrated microphone), distortion
+         * Level over frequency: frequency responses (dB re digital full scale), distortion
          * and noise at their absolute level, transfer function magnitude.
          */
         val LEVEL = Quantity("level", "Level", "dB")

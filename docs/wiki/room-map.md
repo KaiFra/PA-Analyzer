@@ -15,7 +15,7 @@ The room map shows how speakers cover a room: walk through the listening area, m
 
 ## Measuring
 
-1. Connect the speakers as for a normal measurement (see [Getting started](getting-started.md#first-measurement)) and set the level with the Frequency response tool first.
+1. Connect the speakers as for a normal measurement (see [Getting started](getting-started.md#first-measurement)) and set the level with the Frequency response tool first. The room map uses the same level and length unless its settings (gear) say otherwise; **As Measure** goes back to them.
 2. Open the **Room map** tile on the welcome page.
 3. Choose how the app knows where you are:
    - **Camera** (default where supported): Google Play Services for AR (ARCore) follows the phone with the camera and the motion sensors. Hold the phone upright with the camera facing into the room and walk slowly. The dot and wedge (in the text colour, with a light or dark ring) show where you are and where the camera looks; the small camera image shows what the tracking sees.
@@ -23,13 +23,13 @@ The room map shows how speakers cover a room: walk through the listening area, m
 4. Optional: stand at the speaker and press **Speaker here**, so the map shows it.
 5. At each spot stand still and press **Measure here**. The sweep plays, the room decays in the silence after it (at least 3 s), and the point appears on the map. 5-10 spots spread over the listening area are a good start; more spots give a finer map.
 
-Every room is saved automatically after each point, into the open [database](database.md). Tap the room's name to open another one, start a new one or rename it; the share button exports it as CSV (one row per point and octave band, plus the low-frequency responses), readable by spreadsheets.
+Every room is saved automatically after each point, into the open [database](database.md). Tap the room's name to open another one, start a new one, rename or delete it; the share button exports it as CSV (one row per point and octave band, plus the low-frequency responses), readable by spreadsheets.
 
 ### Alignment
 
-Camera positions are relative to where tracking started. If tracking is restarted (gear → **Restart tracking**, a new app start, or after opening a saved room), the map and the camera no longer agree. Stand on a measured point, tap it and choose **I'm standing here**: the first point shifts the map, a second point a few metres away also fixes the rotation.
+Camera positions are relative to where tracking started. If tracking is restarted (gear → **Restart tracking**, a new app start, or after opening a saved room), the map and the camera no longer agree. The status line says so, and **Measure here** asks before it adds a point in the wrong place. Stand on a measured point, tap it and choose **I'm standing here**: the first point shifts the map, a second point a few metres away (at least 1 m) also fixes the rotation. With a single point on the map, the marked speaker is the second spot: stand there and press **Speaker here**. Or start a **New room**. The same applies when points placed by hand are followed by camera points.
 
-Tracking needs light and some visual detail. Plain walls, darkness and fast movement interrupt it; the status line says what to do. Like any visual odometry it drifts a little over long walks (typically a few percent of the distance), so align again on a known point after long walks. The tool's settings (gear) don't interrupt it; the global settings and the wiki pause it until you return.
+Tracking needs light and some visual detail. Plain walls, darkness and fast movement interrupt it; the status line says what to do. Like any visual odometry it drifts a little over long walks (typically a few percent of the distance), so align again on a known point after long walks; one point is enough then. The tool's settings (gear) don't interrupt it; the global settings and the wiki pause it until you return.
 
 ## What the map shows
 

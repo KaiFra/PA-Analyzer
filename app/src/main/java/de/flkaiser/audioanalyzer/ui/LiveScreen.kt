@@ -4,11 +4,11 @@ package de.flkaiser.audioanalyzer.ui
 
 import androidx.compose.material3.Surface
 import de.flkaiser.audioanalyzer.tools.KeepScreenOn
+import de.flkaiser.audioanalyzer.live.rememberPhoneAudioRequest
 import de.flkaiser.audioanalyzer.tools.bands.SpectrumView
 import de.flkaiser.audioanalyzer.wiki.WikiTopic
 import de.flkaiser.audioanalyzer.tools.bands.BandBars
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -135,15 +135,7 @@ fun LiveScreen(
     val frame = viewModel.liveFrames.collectAsStateWithLifecycle()
     val live = state.live
     KeepScreenOn(live.running)
-    val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val data = result.data
-        if (result.resultCode == Activity.RESULT_OK && data != null) viewModel.startPhoneCapture(result.resultCode, data) else viewModel.phoneCaptureDeclined()
-    }
-    val askForPhoneAudio = {
-        runCatching { capture.launch(PlaybackCapture.consentIntent(context)) }
-            .onFailure { viewModel.phoneCaptureDeclined() }
-        Unit
-    }
+    val askForPhoneAudio = rememberPhoneAudioRequest(viewModel::startPhoneCapture, viewModel::phoneCaptureDeclined)
     if (live.mode == LiveMode.BPM) {
         BpmScreen(state, viewModel, landscape, view.taps, askForPhoneAudio, onOpenSettings)
         return

@@ -65,3 +65,7 @@ What every result of Audio Analyzer means, how the app computes it and the physi
 - [Clarity and definition](clarity.md) - C50, C80 and D50
 - [Room modes](room-modes.md) - Standing waves in the bass
 - [Room map](room-map.md) - Heatmaps of a room from many positions
+
+## About the app
+
+- [Licences](licences.md) - Libraries in the app and their licences

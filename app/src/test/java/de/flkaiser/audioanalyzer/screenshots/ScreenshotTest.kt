@@ -225,6 +225,7 @@ class ScreenshotTest {
         surveyId = "room-1.csv",
         quantity = quantity,
         band = band,
+        aligned = true,
         selectedPointId = selected,
     )
 

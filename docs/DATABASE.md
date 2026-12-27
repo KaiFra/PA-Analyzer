@@ -1,6 +1,6 @@
 # Measurement databases
 
-Every tool saves its results into the open **measurement database**: one SQLite file (extension
+Every measuring tool saves its results into the open **measurement database**: one SQLite file (extension
 `.aadb`) with objects (what was measured: a speaker, a position, a venue) and their measurements of
 any type. The user can create, switch, share and open databases on the database page; the welcome
 page shows the open one. How to use it: [wiki/database.md](wiki/database.md); how comparing works:
@@ -71,7 +71,8 @@ quantities this version doesn't know still shows correctly.
 ## Where the files are
 
 `files/measurement-databases/db-<time>.aadb` in the app's private storage; the open one is remembered
-in the preferences `databases`. On the first start of a version with databases, the measurements
-(`files/measurements/*.csv` and `*.wav`) and room surveys (`files/rooms/*.csv`) of earlier versions
-are copied into a new database *My measurements*, object *Earlier measurements*. The old files stay
-in place. Android backup is off for the app, so a database is kept by sharing its file.
+in the preferences `databases`. On the first start, measurements (`files/measurements/*.csv` and
+`*.wav`) and room surveys (`files/rooms/*.csv`) of 0.5.0 builds from before the databases are copied
+into *My measurements*, object *Earlier measurements*. Versions up to 0.4.1 had another application
+ID (`de.flkaiser.paanalyzer`): Android installs 0.5.0 next to them, and their files can only be moved
+by sharing and importing CSV and WAV. Android backup is off for the app, so a database is kept by sharing its file.

@@ -20,7 +20,7 @@ $$
 | --- | --- | --- | --- |
 | Flat | 0 | 0 | Monitors, speech, neutral reference |
 | Gentle tilt | -0.7 dB/oct | 0 | Music in a room, usually sounds natural |
-| Live | 0 | +6 dB below 100 Hz | Dance and pop at high level |
+| Bass boost | 0 | +6 dB below 100 Hz | Dance and pop at high level |
 
 A tilt of -0.7 dB per octave makes 10 kHz about 2.3 dB quieter and 100 Hz 2.3 dB louder than 1 kHz.
 

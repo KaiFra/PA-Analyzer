@@ -421,7 +421,7 @@ private fun BandUsage(s: EqSuggestion) {
 @Composable
 private fun Caveat() {
     Text(
-        "The suggestion is based on one microphone position and the phone's uncalibrated microphone. " +
+        "The suggestion is only as good as the measurement: a single position or an uncalibrated microphone can mislead it. " +
             "Measure where people listen (or several positions and compare), apply the filters, then measure again. " +
             "EQ can reduce resonances and correct the tonal balance, but it can't fill dips caused by room reflections " +
             "or fix timing between speakers.",

@@ -60,6 +60,9 @@ enum class WikiTopic(val id: String) {
     CLARITY("clarity"),
     ROOM_MODES("room-modes"),
     ROOM_MAP("room-map"),
+
+    // About the app
+    LICENCES("licences"),
     ;
 
     companion object {

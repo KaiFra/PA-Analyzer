@@ -288,14 +288,15 @@ private fun About() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "Measurements stay on this phone; the app has no internet access.",
+                "Measurements stay on this phone unless you share them. The app uses the network only to play on network speakers and to send EQ to a mixer, both on your local network.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row {
+            FlowRow {
                 val openWiki = LocalWikiOpener.current
                 TextButton(onClick = { openWiki(null) }) { Text("How it works (wiki)") }
                 TextButton(onClick = { uriHandler.openUri(SOURCE_URL) }) { Text("Source code") }
+                TextButton(onClick = { openWiki(WikiTopic.LICENCES) }) { Text("Licences") }
             }
         }
     }

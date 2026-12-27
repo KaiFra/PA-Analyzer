@@ -11,7 +11,7 @@ How to use the app, tool by tool. What a result means and how it is computed is 
 - [Tuning tools](tuning-tools.md) - sub/top alignment, stepped measurement, multitone distortion, feedback finder, transfer function
 - [Sound level meter](sound-level-meter.md) - LAeq, LCpeak and the DIN 15905-5 log
 - [Room map](room-map.md) - level, reverberation time, clarity and room modes as heatmaps
-- [Measurement databases](database.md) - save from every tool, open, compare across tools, share the file
+- [Measurement databases](database.md) - save from every measuring tool, open, compare across tools, share the file
 
 ## Reference
 

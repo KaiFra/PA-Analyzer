@@ -73,7 +73,7 @@ class ToolScreenshotTest {
         }
     }
 
-    private object NoSpl : SplActions {
+    internal object NoSpl : SplActions {
         override fun setVisible(visible: Boolean, logging: Boolean) {}
         override fun setFullScale(offsetDb: Double) {}
         override fun updateSettings(settings: SplSettings) {}

@@ -1,11 +1,9 @@
 package de.flkaiser.audioanalyzer.tools.transfer
 
 import de.flkaiser.audioanalyzer.data.ActiveDatabase
+import de.flkaiser.audioanalyzer.live.rememberPhoneAudioRequest
 import de.flkaiser.audioanalyzer.ui.SaveToDatabaseButton
 import de.flkaiser.audioanalyzer.ui.defaultRecordName
-import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,10 +46,7 @@ import de.flkaiser.audioanalyzer.wiki.WikiTopic
 @Composable
 fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: Modifier = Modifier, database: ActiveDatabase? = null) {
     val context = LocalContext.current
-    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val data = result.data
-        if (result.resultCode == Activity.RESULT_OK && data != null) PlaybackCapture.start(context, result.resultCode, data)
-    }
+    val askForPhoneAudio = rememberPhoneAudioRequest(onAllowed = { resultCode, data -> PlaybackCapture.start(context, resultCode, data) })
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -62,10 +57,10 @@ fun TransferScreen(state: TransferUiState, actions: TransferActions, modifier: M
         }
         if (!state.captureActive) {
             Text(
-                "Play music from any app on this phone to the speaker (e.g. over Bluetooth). The app compares what the phone sends with what the microphone hears, so you can tune the EQ with music instead of sweeps. Android asks once for permission to capture the phone's audio.",
+                "Play music from any app on this phone to the speaker (e.g. over Bluetooth). The app compares what the phone sends with what the microphone hears, so you can tune the EQ with music instead of sweeps. Android asks for permission to capture the phone's audio each time.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Button(onClick = { runCatching { consent.launch(PlaybackCapture.consentIntent(context)) } }) { Text("Allow phone audio") }
+            Button(onClick = askForPhoneAudio) { Text("Allow phone audio") }
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

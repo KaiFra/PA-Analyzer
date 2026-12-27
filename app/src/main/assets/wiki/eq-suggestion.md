@@ -6,7 +6,7 @@ The EQ page turns a measurement into parametric EQ settings for a mixer or speak
 
 - **Measured**: the response, smoothed to 1/6 octave and shifted onto the target in the mid band.
 - **EQ**: the combined response of all suggested filters.
-- **Result**: measured plus EQ, what to expect after applying it.
+- **With EQ**: measured plus EQ, what to expect after applying it.
 - The filter list, and the RMS deviation from the target before and after.
 
 ## How the filters are found

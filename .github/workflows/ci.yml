@@ -40,6 +40,11 @@ jobs:
         with:
           ref: ${{ inputs.release_tag || github.ref }}
 
+      # Before anything else, so a release without its changelog section fails right away.
+      - name: Check release notes (pushed tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: .github/scripts/release-notes.sh "$RELEASE_TAG" > /dev/null
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -230,6 +235,7 @@ jobs:
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" dist/*.apk --clobber
           else
-            gh release create "$RELEASE_TAG" dist/*.apk --verify-tag --generate-notes
+            .github/scripts/release-notes.sh "$RELEASE_TAG" > release-notes.md
+            gh release create "$RELEASE_TAG" dist/*.apk --verify-tag --title "Audio Analyzer ${RELEASE_TAG#v}" --notes-file release-notes.md
           fi
           echo "::notice title=Release::$(ls dist/*.apk | xargs -n1 basename) attached to $RELEASE_TAG"

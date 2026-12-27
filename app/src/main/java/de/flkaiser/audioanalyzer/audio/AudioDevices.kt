@@ -100,22 +100,28 @@ object DeviceSelection {
         all.filter { it.type !in HIDDEN_INPUT_TYPES }.distinctBy { it.id }
 
     /**
-     * Keeps the current choice while it is connected, then the one remembered as [savedKey] (chosen
-     * before, e.g. in an earlier session), otherwise picks the first Bluetooth output, then a cable or USB output.
+     * The one remembered as [savedKey] (chosen before, e.g. in an earlier session) once it is there, until
+     * then the current one while it is connected, otherwise the first Bluetooth output, then a cable or USB output.
      * Network renderers are never picked on their own: they only play when chosen.
      */
     fun chooseOutput(options: List<DeviceOption>, currentId: Int?, savedKey: String? = null): DeviceOption? =
-        options.firstOrNull { it.id == currentId }
-            ?: savedKey?.let { key -> options.firstOrNull { it.key == key } }
+        chosen(options, currentId, savedKey)
             ?: options.firstOrNull { it.isBluetooth }
             ?: options.firstOrNull { it.type in WIRED_OUTPUT_TYPES }
 
-    /** Keeps the current or remembered choice, otherwise prefers a USB measurement mic over the built-in mic. */
+    /** The remembered or current choice as for the output, otherwise prefers a USB measurement mic over the built-in mic. */
     fun chooseInput(options: List<DeviceOption>, currentId: Int?, savedKey: String? = null): DeviceOption? {
-        options.firstOrNull { it.id == currentId }?.let { return it }
-        savedKey?.let { key -> options.firstOrNull { it.key == key } }?.let { return it }
+        chosen(options, currentId, savedKey)?.let { return it }
         for (type in PREFERRED_INPUT_ORDER) options.firstOrNull { it.type == type }?.let { return it }
         return options.firstOrNull()
+    }
+
+    /** What the user chose is always remembered, so a current device with another key only stands in for it. */
+    private fun chosen(options: List<DeviceOption>, currentId: Int?, savedKey: String?): DeviceOption? {
+        val current = options.firstOrNull { it.id == currentId }
+        // Two devices can have the same key (built-in microphones): then the current one stays.
+        if (current != null && current.key == savedKey) return current
+        return savedKey?.let { key -> options.firstOrNull { it.key == key } } ?: current
     }
 }
 

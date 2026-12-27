@@ -161,7 +161,7 @@ fun DatabaseScreen(state: DatabaseUiState, actions: DatabaseActions, app: AppAct
             if (active.records.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        "No measurements yet. Every tool has a Save button that puts its result here, into the object chosen above. " +
+                        "No measurements yet. The measuring tools have a Save button that puts their result here, into the object chosen above; the room map saves by itself. " +
                             "Objects are what you measure: a speaker, a position, a venue.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

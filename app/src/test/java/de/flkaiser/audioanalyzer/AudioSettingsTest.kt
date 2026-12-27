@@ -66,8 +66,10 @@ class AudioSettingsTest {
         assertEquals(network, DeviceSelection.chooseOutput(outputs, currentId = null, savedKey = network.key))
         // Not found (yet): fall back to Bluetooth rather than the phone speaker.
         assertEquals(a2dp, DeviceSelection.chooseOutput(listOf(speaker, a2dp), currentId = null, savedKey = network.key))
-        // The current choice still wins over the remembered one.
-        assertEquals(speaker, DeviceSelection.chooseOutput(outputs, currentId = speaker.id, savedKey = network.key))
+        // ... and take it as soon as the search has found it: Bluetooth only stood in.
+        assertEquals(network, DeviceSelection.chooseOutput(outputs, currentId = a2dp.id, savedKey = network.key))
+        // While it is gone, the one standing in stays.
+        assertEquals(speaker, DeviceSelection.chooseOutput(listOf(speaker, a2dp), currentId = speaker.id, savedKey = network.key))
     }
 
     @Test
@@ -75,6 +77,11 @@ class AudioSettingsTest {
         val inputs = listOf(builtinMic, usbMic)
         assertEquals(usbMic, DeviceSelection.chooseInput(inputs, currentId = null))
         assertEquals(builtinMic, DeviceSelection.chooseInput(inputs, currentId = null, savedKey = builtinMic.copy(id = 77).key))
+        // Plugged in again while the phone's microphone stood in.
+        assertEquals(usbMic, DeviceSelection.chooseInput(inputs, currentId = builtinMic.id, savedKey = usbMic.key))
+        // Two microphones of the phone with the same name: the chosen one stays.
+        val second = builtinMic.copy(id = 78)
+        assertEquals(second, DeviceSelection.chooseInput(listOf(builtinMic, second), currentId = 78, savedKey = second.key))
     }
 
     @Test

@@ -27,6 +27,13 @@ The room map uses [ARCore](https://developers.google.com/ar) (`com.google.ar:cor
 
 Pushing a tag like `v0.5.0` also publishes a GitHub release with the signed APK; the tag becomes the version name.
 
+## Releasing
+
+1. In [CHANGELOG.md](../../CHANGELOG.md), replace *unreleased* in the version's heading with the date, and add its link at the end of the file (`[0.5.0]: https://github.com/KaiFra/PA-Analyzer/releases/tag/v0.5.0`). Name under *Not tested with real hardware* what was only simulated.
+2. Set the next version in `app/build.gradle.kts` if it isn't there yet, and merge to `main`.
+3. Go through the [phone checklist](../TESTING.md) with the nightly build.
+4. Tag `main` and push the tag. The release notes are the version's section of the changelog (`.github/scripts/release-notes.sh`); without it, or while it says *unreleased*, the run fails before it builds.
+
 ## Release signing
 
 Release signing uses these repository secrets; the build job stops with a specific error if one is missing or wrong (bad base64, wrong keystore password, unknown alias, wrong key password):

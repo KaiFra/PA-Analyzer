@@ -281,6 +281,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refreshDevices() {
         val inputs = DeviceSelection.visibleInputs(engine.inputDevices().map { it.toOption() })
+        val recording = _state.value.audioSetup.recordingKey
         _state.update {
             val outputs = DeviceSelection.visibleOutputs(engine.outputDevices().map { o -> o.toOption() }, it.networkRenderers)
             it.copy(
@@ -290,6 +291,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 selectedInput = DeviceSelection.chooseInput(inputs, it.selectedInput?.id, it.audio.inputKey),
             )
         }
+        if (liveVisible && recording != _state.value.audioSetup.recordingKey) restartLive()
     }
 
     override fun selectOutput(option: DeviceOption) {

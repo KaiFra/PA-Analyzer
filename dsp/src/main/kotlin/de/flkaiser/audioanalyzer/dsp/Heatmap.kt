@@ -162,6 +162,9 @@ data class FloorTransform(val angleRad: Double = 0.0, val dx: Double = 0.0, val 
     companion object {
         val IDENTITY = FloorTransform()
 
+        /** Two spots closer than this (metres) don't tell reliably how the plan is turned. */
+        const val MIN_DISTANCE = 1.0
+
         /** Keeps the rotation of [current] and shifts so that [tracked] lands on [onPlan]. */
         fun onePoint(tracked: FloorPosition, onPlan: FloorPosition, current: FloorTransform = IDENTITY): FloorTransform {
             val rotated = current.copy(dx = 0.0, dy = 0.0).apply(tracked)
@@ -174,7 +177,7 @@ data class FloorTransform(val angleRad: Double = 0.0, val dx: Double = 0.0, val 
          * Falls back to [onePoint] when the two spots are less than [minDistance] apart.
          */
         fun twoPoints(
-            a1: FloorPosition, b1: FloorPosition, a2: FloorPosition, b2: FloorPosition, minDistance: Double = 1.0,
+            a1: FloorPosition, b1: FloorPosition, a2: FloorPosition, b2: FloorPosition, minDistance: Double = MIN_DISTANCE,
         ): FloorTransform {
             if (a1.distanceTo(a2) < minDistance || b1.distanceTo(b2) < minDistance) return onePoint(a2, b2)
             val angle = kotlin.math.atan2(b2.y - b1.y, b2.x - b1.x) - kotlin.math.atan2(a2.y - a1.y, a2.x - a1.x)

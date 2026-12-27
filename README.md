@@ -24,7 +24,7 @@ Android app that turns a phone into a measurement tool for loudspeakers and room
 - **Sound level meter** with the DIN 15905-5 log
 - **Transfer function** with music instead of sweeps
 
-Every tool saves into measurement databases, where measurements of all tools can be opened and compared. Every result is explained in a built-in wiki, one tap away from each tool.
+Every measuring tool saves into measurement databases, where measurements of all tools can be opened and compared. Every result is explained in a built-in wiki, one tap away from each tool.
 
 ## Download
 
@@ -36,3 +36,7 @@ Newest build for Android 8 or newer (arm64), no login needed: [Audio-Analyzer-ni
 - [In-app wiki articles](app/src/main/assets/wiki/index.md): what each result means and how it is computed
 - [Changelog](CHANGELOG.md) and [roadmap](docs/ROADMAP.md)
 - [Development](docs/wiki/development.md): building, tests and CI
+
+## Licence
+
+The project has no licence yet, so the usual copyright applies. The libraries it uses keep [their own licences](app/src/main/assets/wiki/licences.md).

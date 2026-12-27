@@ -377,7 +377,7 @@ private fun EmptyResults(state: UiState, viewModel: AppActions, actions: ResultA
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Button(onClick = { viewModel.selectPage(Page.MEASURE) }) { Text("Measure") }
-        OutlinedButton(onClick = actions.onLibrary, enabled = state.library.isNotEmpty()) {
+        OutlinedButton(onClick = actions.onLibrary) {
             Text("Saved measurements (${state.library.size})")
         }
         TextButton(onClick = actions.onImport) { Text("Import CSV file") }

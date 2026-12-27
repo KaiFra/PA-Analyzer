@@ -44,6 +44,6 @@ More: [Feedback](../../app/src/main/assets/wiki/feedback.md).
 
 ## Transfer function
 
-Plays music from another app on the phone, captures it (phone audio, Android 10+) and compares it with the microphone: magnitude, phase and coherence, live. The output delay is found automatically after a few seconds (or again with **Find delay** after moving the mic). Points with low coherence (noise, reflections) are greyed out. Good for checking the EQ during the event, without sweeps.
+Plays music from another app on the phone, captures it (phone audio, Android 10+) and compares it with the microphone: magnitude, phase and coherence, live. The output delay is found automatically after a few seconds (or again with **Find delay** after moving the mic). Points with low coherence (noise, reflections) are hidden. Good for checking the EQ during the event, without sweeps.
 
 More: [Transfer function](../../app/src/main/assets/wiki/transfer-function.md).
