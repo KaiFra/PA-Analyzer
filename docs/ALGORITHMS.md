@@ -78,29 +78,38 @@ step is played.
 
 **Noise.** A limit only sees the part of a metric that is certainly not noise
 (`StepObservation.certain`). For sweeps, `PreparedMeasurement.noiseOnly()` repeats the silence
-before the sweep (forwards and backwards in turn) to the length of the recording and sends it
-through the same deconvolution and harmonic windows, averaged over four places of the impulse
-response; per frequency the larger of the value smoothed like the curve and over one octave is
-taken. Averages (THD, multitone distortion) count when they are at least twice their noise-only
-reading, otherwise only their part from frequencies clearly above the noise counts. Worst values
-are the highest among the frequencies clearly above their own noise: + 10 dB for THD and H2-H5
-(a narrow band fluctuates), + 6 dB for rub & buzz RMS and multitone tones, + 18 dB for the rub &
-buzz peak (6 dB and 12 dB crest). In simulated rooms with a linear speaker no limit was reached.
+before the sweep, and the one from 1 s after it, (forwards and backwards in turn) to the length
+of the recording and sends each through the same deconvolution and harmonic windows, averaged
+over four places of the impulse response. A third reading puts the same windows into the end of
+the sweep's own impulse response, which has heard only the noise during the sweep, but also the
+room's decay. In each, the larger of the value smoothed like the curve and over one octave is
+taken; per frequency the lowest of the three counts, so a voice before or after the sweep hides
+nothing. For multitones, the noise of the silent periods is scaled down to what differs between
+the periods of the tone when it is more than twice that. Averages (THD, multitone distortion)
+count when they are at least twice their noise-only reading, otherwise only their part from
+frequencies clearly above the noise counts. Worst values are the highest among the frequencies
+clearly above their own noise: + 10 dB for THD and H2-H5 (a narrow band fluctuates), + 6 dB for
+rub & buzz RMS and multitone tones, + 18 dB for the rub & buzz peak (6 dB and 12 dB crest). In
+simulated rooms with a linear speaker no limit was reached.
 
 **Disturbances** (`StepSeries.disturbed`, `StepTries`). A step is measured again, at most three
 times, when its signal-to-noise ratio (sweep: peak of the impulse response over its noise;
 multitone: tones over everything that differs between the periods) falls 10 dB short of the
-expected one, or 3 dB if the step reaches a limit. Expected is the ratio of the step before, plus
+expected one, or 3 dB if the step reaches a limit other than compression (gain that gives in
+during the signal lowers the ratio by itself). Expected is the ratio of the step before, plus
 the rise of the output while the background noise sets it. The first step is compared with the
-silence before the signal. A coherent part of the response (1/12 octave) more than 10 dB plus the
-level step below the step before is a dropout. Two tries that agree within 3 dB count as they are,
-else the one with the best ratio. Recordings without a sweep (peak less than 6 dB above the largest
-noise sample) or cut off count as failed; digital silence ends the series.
+silence around the signal, by 10 dB. A coherent part of the response (1/12 octave) more than 10
+dB plus the level step below the step before is a dropout. A dropout in the first step shows
+only against the second one; the series then begins again, once. Two tries that agree within 3
+dB count as they are (the one that reaches a limit, if only one does), else the one with the
+best ratio, unless the last try failed altogether. Recordings without a sweep (peak less than 6
+dB above the largest noise sample) or cut off count as failed; digital silence ends the series.
 
 With fine steps the step halves (down to 0.5 dB) once a value passes half its limit or the
 next step would pass the output target. The summary
 gives the last clean step and, per limit, where it was crossed, interpolated linearly between
-the steps around it. The series keeps its observations: `replace()` puts a step measured again
+the steps around it (or at the later one, if the earlier was over the limit from noise alone). The
+series keeps its observations: `replace()` puts a step measured again
 in place, `withPlan()` applies changed limits, and both evaluate the whole series anew. It can go
 on after an interruption with the same signal; `StepPlan.continuedAs()` says what may change.
 

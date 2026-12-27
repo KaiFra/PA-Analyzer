@@ -7,10 +7,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -45,8 +47,6 @@ import de.flkaiser.audioanalyzer.tools.steps.SteppedViewModel
 import de.flkaiser.audioanalyzer.tools.transfer.TransferScreen
 import de.flkaiser.audioanalyzer.tools.transfer.TransferSettingsContent
 import de.flkaiser.audioanalyzer.tools.transfer.TransferViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /** The pages of the tools that keep their own ViewModel, and their titles. */
 internal val TOOL_PAGES = mapOf(
@@ -77,7 +77,7 @@ fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean)
     }
     val audio = state.audioSetup
     if (showSettings) {
-        ToolSettingsPage(state, onChangeAudio = { app.selectPage(Page.SETTINGS) }, withOutput = page in PLAYING_TOOLS) {
+        ToolSettingsPage(state, onChangeAudio = { app.selectPage(Page.SETTINGS) }, withOutput = page in PLAYING_TOOLS, enabled = !(page == Page.STEPPED && steppedSeriesRuns())) {
             ToolContent(page, state, audio, showSettings = true, micAllowed = granted)
         }
     } else {
@@ -111,6 +111,14 @@ fun ToolSettingsPage(
         }
         Box(Modifier.weight(1f)) { content() }
     }
+}
+
+@Composable
+private fun steppedSeriesRuns(): Boolean {
+    val vm: SteppedViewModel = viewModel()
+    val state = vm.state.collectAsStateWithLifecycle()
+    val running by remember(state) { derivedStateOf { state.value.running } }
+    return running
 }
 
 @Composable
@@ -154,7 +162,13 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             val s by vm.state.collectAsStateWithLifecycle()
             // The display stays on for as long as a series runs, see [SteppedSeriesGuard].
             LaunchedEffect(Unit) { vm.refreshCalibration() }
-            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate, s.running, vm::stop) else SteppedScreen(s, vm, devices, database = state.database)
+            if (showSettings) {
+                // While it runs, what is measured now: a step measured again belongs to a series that may differ from the next one.
+                val shown = if (s.running) s.measured else s.settings
+                SteppedSettingsContent(shown, vm::updateSettings, lastSweep = state.lastSweep, sampleRate = devices.sampleRate, running = s.running, onStop = vm::stop)
+            } else {
+                SteppedScreen(s, vm, devices, database = state.database)
+            }
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()
@@ -188,8 +202,12 @@ internal fun keepsSeries(page: Page): Boolean = page == Page.STEPPED || page == 
  */
 @Composable
 fun SteppedSeriesGuard(page: Page) {
+    // Before the tool was opened nothing can run, and its settings start from those of the multitone tool then.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    if (page == Page.STEPPED) opened = true
+    if (!opened) return
     val vm: SteppedViewModel = viewModel()
-    val running by remember(vm) { vm.state.map { it.running }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    val running = steppedSeriesRuns()
     val activity = LocalActivity.current
     LaunchedEffect(page) { if (!keepsSeries(page)) vm.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) vm.leave() }

@@ -335,4 +335,14 @@ class SteppingTest {
         assertTrue(StepPlan(limits = listOf(StepLimit(StepMetric.H2, dbToPercent(-60.0)))).validate().isEmpty())
         assertTrue(StepPlan(limits = listOf(StepLimit(StepMetric.H2, dbToPercent(-70.0)))).validate().isNotEmpty())
     }
+
+    @Test
+    fun aLimitIsNotReachedAtAStepThatOnlyReadNoise() {
+        val series = StepSeries(plan.copy(startDbfs = -30.0, limits = listOf(StepLimit(StepMetric.THD, 10.0))))
+        series.add(observation(-30.0, 0.0, mapOf(StepMetric.THD to 12.0), certain = mapOf(StepMetric.THD to 0.0)))
+        series.add(observation(-27.0, 0.0, mapOf(StepMetric.THD to 13.0)))
+        val summary = series.summary()
+        assertEquals(-30.0, summary.lastClean!!.levelDbfs)
+        assertEquals(mapOf(StepMetric.THD to -27.0), summary.reached)
+    }
 }

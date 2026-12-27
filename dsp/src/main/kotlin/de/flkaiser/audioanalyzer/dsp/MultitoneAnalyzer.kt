@@ -168,8 +168,15 @@ class MultitoneAnalyzer(private val signal: MultitoneSignal) {
         val reference = (signal.toneAmplitude * n / 2).pow(2)
         val power = DoubleArray(n / 2 + 1) { spectra.averagePower(it) / reference }
         val residual = DoubleArray(n / 2 + 1) { spectra.residualPower(it) / reference }
-        val noisePower = noise?.let { p -> DoubleArray(p.size) { p[it] / reference } }
         val excited = BooleanArray(n / 2 + 1).also { e -> for (k in bins) e[k] = true }
+        val betweenResidual = bandSum(residual, excited, bins.first() - 1, bins.last() + 1)
+        val noisePower = noise?.let { p ->
+            // Noise differs from period to period. If the silence was much louder than that (somebody
+            // talked until the tone started), it must not hide the distortion.
+            val silence = bandSum(p, excited, bins.first() - 1, bins.last() + 1) / reference
+            val scale = if (silence > NOISE_TOLERANCE * betweenResidual) betweenResidual / silence else 1.0
+            DoubleArray(p.size) { p[it] / reference * scale }
+        }
 
         val k = bins.size
         val fundamental = DoubleArray(k) { powerToDb(power[bins[it]]) }
@@ -186,7 +193,6 @@ class MultitoneAnalyzer(private val signal: MultitoneSignal) {
 
         // Non-coherent parts: what changes between periods although the signal played is the same.
         val linesChanged = bins.sumOf { residual[it] }
-        val betweenResidual = bandSum(residual, excited, bins.first() - 1, bins.last() + 1)
         val changed = max(linesChanged + betweenResidual, POWER_FLOOR)
         val changedByNoise = noisePower?.let { p -> noiseSum!! + bins.sumOf { p[it] } }
 
@@ -473,6 +479,9 @@ class MultitoneAnalyzer(private val signal: MultitoneSignal) {
         private const val NO_CORRELATION = 0.1
         private const val WEAK_CORRELATION = 0.5
         private const val UNSTABLE_LINES = 1e-4
+
+        /** The silence may hold this much more noise power than the tone's periods; more is taken off. */
+        private const val NOISE_TOLERANCE = 2.0
         private const val SPECTRUM_FRACTION = 96
         private const val SPECTRUM_TOP_FRACTION = 0.45
     }

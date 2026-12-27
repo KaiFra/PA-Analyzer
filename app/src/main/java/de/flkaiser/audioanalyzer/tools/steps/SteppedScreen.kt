@@ -499,11 +499,11 @@ private fun thinLabels(labels: List<Pair<Double, TextLayoutResult>>, x: (Double)
 fun SteppedSettingsContent(
     settings: SteppedSettings,
     onChange: (SteppedSettings) -> Unit,
+    modifier: Modifier = Modifier,
     lastSweep: LastSweep? = null,
     sampleRate: Int = 48_000,
     running: Boolean = false,
     onStop: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (running) {

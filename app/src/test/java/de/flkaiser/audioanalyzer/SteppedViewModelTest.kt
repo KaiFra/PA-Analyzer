@@ -2,10 +2,24 @@ package de.flkaiser.audioanalyzer
 
 import android.Manifest
 import android.app.Application
+import android.media.AudioDeviceInfo
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.audio.DeviceOption
+import de.flkaiser.audioanalyzer.audio.OutputChannel
 import de.flkaiser.audioanalyzer.dsp.PlaybackPlan
 import de.flkaiser.audioanalyzer.dsp.StepLimit
 import de.flkaiser.audioanalyzer.dsp.StepMetric
@@ -16,12 +30,15 @@ import de.flkaiser.audioanalyzer.dsp.SweepSettings
 import de.flkaiser.audioanalyzer.tools.steps.SteppedSettings
 import de.flkaiser.audioanalyzer.tools.steps.SteppedViewModel
 import de.flkaiser.audioanalyzer.tools.steps.stopText
+import de.flkaiser.audioanalyzer.ui.Page
+import de.flkaiser.audioanalyzer.ui.SteppedSeriesGuard
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,6 +58,9 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], shadows = [SteppedViewModelTest.Output::class])
 class SteppedViewModelTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
     /** An output that takes everything at once (Robolectric's own takes no float samples). */
     @Implements(AudioTrack::class)
     class Output : ShadowAudioTrack() {
@@ -210,12 +230,126 @@ class SteppedViewModelTest {
     }
 
     @Test
+    fun anOutputThatGivesUpGetsNoLouderStep() {
+        // It cuts out during the second step and stays silent: the first try could still be measured, the others not.
+        disturb = { n, y ->
+            val random = Random(9)
+            val from = if (n == 1) 57_600 else if (n > 1) 0 else y.size
+            for (i in from until y.size) y[i] = (1e-4 * random.nextGaussian()).toFloat()
+        }
+        runToTheEnd()
+        assertEquals(listOf(-30.0, -24.0, -24.0, -24.0), played)
+        val s = vm.state.value
+        assertTrue(s.error!!, s.error!!.startsWith("Step 2 (-24 dBFS) failed 3 times: no sweep in the recording."))
+        assertEquals(1, s.summary!!.points.size)
+        assertEquals(-24.0, s.continueLevel!!, 0.0)
+        // Measured again, the good step stays.
+        val before = s.summary!!.points[0]
+        vm.remeasure(1)
+        until("the step is measured again") { !vm.state.value.running }
+        assertEquals(before[StepMetric.OUTPUT_LEVEL], vm.state.value.summary!!.points[0][StepMetric.OUTPUT_LEVEL], 0.0)
+    }
+
+    @Test
+    fun anIncompleteFirstStepBeginsTheSeriesAgain() {
+        // The output wakes up during the first sweep; only the second step shows that something was missing.
+        vm.updateSettings(settings.copy(plan = settings.plan.copy(limits = listOf(StepLimit(StepMetric.COMPRESSION_LOW, 3.0)))))
+        // (In a silent room the step would look disturbed by itself.)
+        disturb = { n, y ->
+            if (n == 0) for (i in 0 until 33_600) y[i] *= 1e-3f
+            val random = Random(20L + n)
+            for (i in y.indices) y[i] += (2e-3 * random.nextGaussian()).toFloat()
+        }
+        runToTheEnd()
+        assertEquals(listOf(-30.0, -24.0, -30.0, -24.0, -18.0), played)
+        val s = vm.state.value
+        assertTrue(s.summary!!.complete)
+        assertEquals(3, s.curves.size)
+        assertTrue(s.summary!!.points.all { kotlin.math.abs(it.lowCompressionDb) < 1 })
+    }
+
+    @Test
+    fun anotherOutputNeedsANewSeries() {
+        holdAt = 2
+        vm.start()
+        until("the third step plays") { played.size == 3 }
+        vm.stop()
+        until("the series ends") { !vm.state.value.running }
+        assertEquals(-18.0, vm.state.value.continueLevel!!, 0.0)
+        vm.audio = AudioSetup(channel = OutputChannel.RIGHT)
+        with(vm.state.value) {
+            assertNull(continueLevel)
+            assertFalse(canRemeasure)
+            assertEquals("The output channel was changed since this series. Start a new series.", continueBlocked)
+        }
+        vm.resume()
+        vm.audio = AudioSetup(output = DeviceOption(7, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Other"))
+        assertEquals("The output was changed since this series. Start a new series.", vm.state.value.continueBlocked)
+        // Back to the first one.
+        vm.audio = AudioSetup()
+        assertEquals(-18.0, vm.state.value.continueLevel!!, 0.0)
+        assertEquals(3, played.size)
+    }
+
+    @Test
+    fun aLostOutputEndsTheSeries() {
+        vm.audio = AudioSetup(output = DeviceOption(7, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Gone"))
+        runToTheEnd()
+        assertEquals("The output was disconnected.", vm.state.value.error)
+        assertTrue(played.isEmpty())
+    }
+
+    @Test
     fun theSettingsOfARunningSeriesAreLocked() {
         holdAt = 0
         vm.start()
         until("the first step plays") { played.size == 1 }
         vm.updateSettings(settings.copy(plan = settings.plan.copy(stopDbfs = -12.0)))
         assertEquals(settings, vm.state.value.settings)
+    }
+
+    /** The pages as the app shows them, with this test's view model behind the stepped tool. */
+    private val page = mutableStateOf(Page.STEPPED)
+
+    private fun runBehind(page: Page) {
+        this.page.value = page
+        val owner = object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+        ViewModelProvider(owner, viewModelFactory { initializer { vm } })[SteppedViewModel::class.java]
+        compose.setContent { CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { SteppedSeriesGuard(this.page.value) } }
+        compose.waitForIdle()
+        holdAt = 1
+        vm.start()
+        until("the second step plays") { played.size == 2 }
+    }
+
+    private fun show(page: Page) {
+        this.page.value = page
+        compose.waitForIdle()
+        looper.idleFor(200, TimeUnit.MILLISECONDS)
+    }
+
+    @Test
+    fun theSeriesRunsBehindItsSettingsAndTheWikiOnly() {
+        runBehind(Page.STEPPED)
+        show(Page.SETTINGS)
+        show(Page.WIKI)
+        show(Page.STEPPED)
+        assertTrue(vm.state.value.running)
+        show(Page.HOME)
+        until("the series ends") { !vm.state.value.running }
+        assertEquals("the tool was left", vm.state.value.interrupted)
+    }
+
+    @Test
+    fun leavingTheAppStopsTheSeries() {
+        runBehind(Page.STEPPED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        assertTrue(vm.state.value.running)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        until("the series ends") { !vm.state.value.running }
+        assertEquals("the tool was left", vm.state.value.interrupted)
     }
 
     @Test
