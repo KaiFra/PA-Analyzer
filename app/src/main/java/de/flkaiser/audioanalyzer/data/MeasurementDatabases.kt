@@ -2,6 +2,8 @@ package de.flkaiser.audioanalyzer.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import androidx.core.content.edit
 import de.flkaiser.audioanalyzer.dsp.FrequencyResponseRecords
 import de.flkaiser.audioanalyzer.dsp.MeasurementDocument
@@ -34,6 +36,9 @@ data class SaveTarget(val objectId: Long?, val newObjectName: String? = null) {
 /** A database file as listed for switching. */
 data class DatabaseSummary(val fileName: String, val name: String, val measurements: Int, val modifiedMillis: Long)
 
+/** A database file that can't be opened: it is kept, so that it can be shared and maybe repaired. */
+data class UnreadableDatabase(val fileName: String, val modifiedMillis: Long, val reason: String)
+
 /** The open database: its objects and measurements, and the object new measurements go to. */
 data class ActiveDatabase(
     val fileName: String,
@@ -51,6 +56,10 @@ data class DatabasesState(
     /** Null until the databases are ready (the first start also takes over older measurements). */
     val active: ActiveDatabase? = null,
     val all: List<DatabaseSummary> = emptyList(),
+    /** Damaged files, and files written by a newer version of the app. */
+    val unreadable: List<UnreadableDatabase> = emptyList(),
+    /** Why no database is open: none could be opened, and no new one created. */
+    val problem: String? = null,
 )
 
 /**
@@ -110,6 +119,12 @@ class MeasurementDatabases private constructor(private val context: Context, pri
     /** Replaces the results of a saved measurement (object, notes and other raw data stay). */
     suspend fun replace(id: Long, record: MeasurementRecord) = write { it.replace(id, record) }
 
+    /** The same, unless another database than [fileName] was opened meanwhile: there, [id] is another measurement. */
+    suspend fun replace(id: Long, record: MeasurementRecord, fileName: String) = write {
+        if (it.file.name != fileName) throw MissingRecordException()
+        it.replace(id, record)
+    }
+
     suspend fun load(id: Long, attachments: Collection<String>? = null): MeasurementRecord = read { it.load(id, attachments) }
 
     suspend fun attachment(id: Long, name: String): ByteArray? = read { it.attachment(id, name) }
@@ -146,8 +161,19 @@ class MeasurementDatabases private constructor(private val context: Context, pri
     }
 
     suspend fun switchTo(fileName: String) = manage {
-        if (fileName != open?.file?.name) openFile(MeasurementDatabase.open(fileIn(fileName)))
+        if (fileName != open?.file?.name) {
+            try {
+                openFile(MeasurementDatabase.open(fileIn(fileName)))
+            } catch (e: Exception) {
+                // It was fine when it was listed.
+                open?.let(::publish)
+                throw e
+            }
+        }
     }
+
+    /** Tries again to open a database when none is open (see [DatabasesState.problem]). */
+    suspend fun retry() = manage { if (open == null) openAny() }
 
     suspend fun renameDatabase(name: String) = write { it.name = name }
 
@@ -158,9 +184,9 @@ class MeasurementDatabases private constructor(private val context: Context, pri
             open?.close()
             open = null
         }
-        file.delete()
-        File(file.path + "-journal").delete()
-        if (open == null) openFallback()
+        // Deletes the journal files beside it, too.
+        SQLiteDatabase.deleteDatabase(file)
+        open?.let(::publish) ?: openAny()
     }
 
     /** Copies a database file (e.g. shared from another phone) into the app and opens it. */
@@ -169,12 +195,18 @@ class MeasurementDatabases private constructor(private val context: Context, pri
         val tmp = File(dir, target.name + ".tmp")
         try {
             input.use { src -> tmp.outputStream().use { src.copyTo(it) } }
-            MeasurementDatabase.open(tmp).close()
+            MeasurementDatabase.open(tmp, check = true).close()
             if (!tmp.renameTo(target)) throw java.io.IOException("Could not store the database.")
         } finally {
-            tmp.delete()
+            SQLiteDatabase.deleteDatabase(tmp)
         }
-        openFile(MeasurementDatabase.open(target))
+        try {
+            openFile(MeasurementDatabase.open(target))
+        } catch (e: Exception) {
+            // Only the copy; the file it came from is untouched.
+            SQLiteDatabase.deleteDatabase(target)
+            throw e
+        }
     }
 
     /** Copies the open database to [target] (for sharing); returns its name. */
@@ -183,11 +215,17 @@ class MeasurementDatabases private constructor(private val context: Context, pri
         db.name
     }
 
+    /** Copies a file that can't be opened as it is (see [DatabasesState.unreadable]). */
+    suspend fun exportUnreadable(fileName: String, target: File) {
+        ready.await()
+        lock.withLock { withContext(Dispatchers.IO) { fileIn(fileName).copyTo(target, overwrite = true) } }
+    }
+
     // ---- Internals ----
 
     private suspend fun <T> read(block: (MeasurementDatabase) -> T): T {
         ready.await()
-        return lock.withLock { withContext(Dispatchers.IO) { block(current()) } }
+        return lock.withLock { withContext(Dispatchers.IO) { reportingDamage { block(current()) } } }
     }
 
     /** A change inside the open database; the state is refreshed afterwards. */
@@ -195,10 +233,19 @@ class MeasurementDatabases private constructor(private val context: Context, pri
         ready.await()
         return lock.withLock {
             withContext(Dispatchers.IO) {
-                val db = current()
-                block(db).also { publish(db) }
+                reportingDamage {
+                    val db = current()
+                    block(db).also { publish(db) }
+                }
             }
         }
+    }
+
+    /** A database opens as long as its lists can be read; a damaged part shows only when it is needed. */
+    private inline fun <T> reportingDamage(block: () -> T): T = try {
+        block()
+    } catch (e: SQLiteDatabaseCorruptException) {
+        throw DatabaseFormatException("The database is damaged. Share its file to save what is left, and go on in another database.")
     }
 
     /** A change of the set of databases or of the open one. */
@@ -216,8 +263,7 @@ class MeasurementDatabases private constructor(private val context: Context, pri
         dir.mkdirs()
         val migrate = !prefs.getBoolean(KEY_MIGRATED, false)
         val last = prefs.getString(KEY_ACTIVE, null)?.let { fileIn(it) }?.takeIf { it.isFile }
-        val opened = last?.let { runCatching { MeasurementDatabase.open(it) }.getOrNull() }
-        if (opened != null) openFile(opened) else openFallback()
+        if (last == null || !tryOpen(last)) openAny()
         if (migrate) {
             open?.let { db ->
                 runCatching { migrateOldFiles(db) }
@@ -227,39 +273,69 @@ class MeasurementDatabases private constructor(private val context: Context, pri
         }
     }
 
+    /** Like [openFallback], but goes on without a database if that fails (storage full), and says why. */
+    private fun openAny() = try {
+        openFallback()
+    } catch (e: Exception) {
+        val (all, unreadable) = files(null)
+        _state.value = DatabasesState(null, all, unreadable, e.message ?: e.javaClass.simpleName)
+    }
+
     /** Opens the newest database that can be opened, or creates "My measurements". */
     private fun openFallback() {
         val candidates = databaseFiles().sortedByDescending { it.lastModified() }
-        for (file in candidates) {
-            val db = runCatching { MeasurementDatabase.open(file) }.getOrNull() ?: continue
-            openFile(db)
-            return
-        }
+        if (candidates.any(::tryOpen)) return
         openFile(MeasurementDatabase.create(newFile(), DEFAULT_NAME, FIRST_OBJECT))
     }
 
+    private fun tryOpen(file: File): Boolean = runCatching { openFile(MeasurementDatabase.open(file)) }.isSuccess
+
+    /** Makes [db] the open database. If it can't be read, the one open so far stays open. */
     private fun openFile(db: MeasurementDatabase) {
-        if (open !== db) open?.close()
+        val active = try {
+            contents(db)
+        } catch (e: Exception) {
+            db.close()
+            throw e
+        }
+        open?.close()
         open = db
         prefs.edit { putString(KEY_ACTIVE, db.file.name) }
-        publish(db)
+        publish(db, active)
     }
 
-    private fun publish(db: MeasurementDatabase) {
-        val active = ActiveDatabase(db.file.name, db.name, db.objects(), db.records(), activeObjectId(db))
-        _state.value = DatabasesState(active, summaries(db, active))
+    private fun contents(db: MeasurementDatabase): ActiveDatabase = try {
+        ActiveDatabase(db.file.name, db.name, db.objects(), db.records(), activeObjectId(db))
+    } catch (e: Exception) {
+        throw MeasurementDatabase.explain(e)
     }
 
-    private fun summaries(openDb: MeasurementDatabase, active: ActiveDatabase): List<DatabaseSummary> =
-        databaseFiles().mapNotNull { file ->
-            if (file == openDb.file) {
-                DatabaseSummary(file.name, active.name, active.records.size, file.lastModified())
-            } else {
-                runCatching {
-                    MeasurementDatabase.open(file).use { DatabaseSummary(file.name, it.name, it.records().size, file.lastModified()) }
-                }.getOrNull()
+    private fun publish(db: MeasurementDatabase, active: ActiveDatabase = contents(db)) {
+        val (all, unreadable) = files(active)
+        _state.value = DatabasesState(active, all, unreadable)
+    }
+
+    /** The databases that can be opened, and the files that can't. */
+    private fun files(active: ActiveDatabase?): Pair<List<DatabaseSummary>, List<UnreadableDatabase>> {
+        val summaries = ArrayList<DatabaseSummary>()
+        val unreadable = ArrayList<UnreadableDatabase>()
+        for (file in databaseFiles()) {
+            if (file.name == active?.fileName) {
+                summaries += DatabaseSummary(file.name, active.name, active.records.size, file.lastModified())
+                continue
             }
-        }.sortedBy { it.name.lowercase() }
+            try {
+                MeasurementDatabase.open(file).use { db ->
+                    // Everything that opening it needs.
+                    db.objects()
+                    summaries += DatabaseSummary(file.name, db.name, db.records().size, file.lastModified())
+                }
+            } catch (e: Exception) {
+                unreadable += UnreadableDatabase(file.name, file.lastModified(), MeasurementDatabase.explain(e).message ?: e.javaClass.simpleName)
+            }
+        }
+        return summaries.sortedBy { it.name.lowercase() } to unreadable.sortedByDescending { it.modifiedMillis }
+    }
 
     private fun activeObjectId(db: MeasurementDatabase): Long {
         val objects = db.objects()

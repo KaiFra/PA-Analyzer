@@ -2,7 +2,12 @@ package de.flkaiser.audioanalyzer.data
 
 import android.content.ContentValues
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.database.sqlite.SQLiteException
+import android.database.sqlite.SQLiteFullException
+import android.os.Build
 import de.flkaiser.audioanalyzer.dsp.Attachment
 import de.flkaiser.audioanalyzer.dsp.CurveData
 import de.flkaiser.audioanalyzer.dsp.CurveRoleId
@@ -323,11 +328,45 @@ class MeasurementDatabase private constructor(val file: File, private val db: SQ
                 PRIMARY KEY (measurement_id, name, chunk))""",
         )
 
+        /**
+         * What Android does with a damaged file is to delete it, and everything in it. This keeps the file:
+         * the failing call reports the damage, and a computer may still save what is left.
+         */
+        private val keepDamagedFile = DatabaseErrorHandler { }
+
+        /**
+         * One file holds everything: without a write-ahead log beside it, a copy of the file is complete.
+         * Android 9 switches the log on unless told otherwise; older versions don't.
+         */
+        private fun openSqlite(file: File, flags: Int): SQLiteDatabase =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val params = SQLiteDatabase.OpenParams.Builder().setOpenFlags(flags).setErrorHandler(keepDamagedFile).setJournalMode("TRUNCATE")
+                SQLiteDatabase.openDatabase(file, params.build())
+            } else {
+                SQLiteDatabase.openDatabase(file.path, null, flags, keepDamagedFile)
+            }
+
+        /** Says in words for the user why a file can't be used. Only a damaged one is called damaged: the others may be fine. */
+        fun explain(e: Exception): Exception = when {
+            e !is SQLiteException -> e
+            generateSequence<Throwable>(e) { it.cause }.any { it is SQLiteDatabaseCorruptException } -> DatabaseFormatException(DAMAGED)
+            generateSequence<Throwable>(e) { it.cause }.any { it is SQLiteFullException } -> DatabaseFormatException("The phone's storage is full.")
+            else -> DatabaseFormatException("The file could not be read (${e.message}).")
+        }
+
+        private const val DAMAGED = "The file is damaged."
+
         /** Creates a new database file named [name], with one object to save into. */
         fun create(file: File, name: String, firstObject: String, nowMillis: Long = System.currentTimeMillis()): MeasurementDatabase {
             require(!file.exists()) { "${file.name} exists already" }
             file.parentFile?.mkdirs()
-            val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.OPEN_READWRITE)
+            val db = try {
+                openSqlite(file, SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.OPEN_READWRITE)
+            } catch (e: SQLiteException) {
+                // An empty file may be left (storage full).
+                SQLiteDatabase.deleteDatabase(file)
+                throw explain(e)
+            }
             try {
                 db.beginTransaction()
                 try {
@@ -345,22 +384,32 @@ class MeasurementDatabase private constructor(val file: File, private val db: SQ
                 }
             } catch (e: Exception) {
                 db.close()
-                file.delete()
-                throw e
+                SQLiteDatabase.deleteDatabase(file)
+                throw explain(e)
             }
         }
 
-        /** Opens an existing database file; fails for files that aren't one (or were written by a newer version). */
-        fun open(file: File): MeasurementDatabase {
+        /**
+         * Opens an existing database file; fails for files that aren't one (or were written by a newer version).
+         * [check] reads the whole file and fails if a part of it is damaged, which takes a moment for a large one.
+         */
+        fun open(file: File, check: Boolean = false): MeasurementDatabase {
             if (!looksLikeSqlite(file)) throw DatabaseFormatException("Not a measurement database.")
-            val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE)
+            val db = try {
+                openSqlite(file, SQLiteDatabase.OPEN_READWRITE)
+            } catch (e: SQLiteException) {
+                throw explain(e)
+            }
             try {
                 val appId = db.rawQuery("PRAGMA application_id", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
                 if (appId != APPLICATION_ID) throw DatabaseFormatException("Not an Audio Analyzer measurement database.")
                 if (db.version > SCHEMA_VERSION) throw DatabaseFormatException("The database was written by a newer version of the app.")
+                if (check && db.rawQuery("PRAGMA quick_check(1)", null).use { c -> if (c.moveToFirst()) c.getString(0) else "" } != "ok") {
+                    throw DatabaseFormatException(DAMAGED)
+                }
             } catch (e: Exception) {
                 db.close()
-                throw e
+                throw explain(e)
             }
             return MeasurementDatabase(file, db)
         }

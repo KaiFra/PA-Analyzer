@@ -37,6 +37,8 @@ Below the chart, a table puts the results of all measurements side by side and h
 
 A database is a single SQLite file (extension `.aadb`). **Share file** in the database menu sends it to another phone, a computer or a cloud folder; *Open database file* takes one in. On a computer, any SQLite tool (for example DB Browser for SQLite) can open it: the tables `objects` and `measurements` list what was measured, `result_values` and `setup` hold the numbers and settings as text, `curves` the curves as lists of 64-bit numbers and `attachments` the raw data such as recordings.
 
+A database file is never deleted by itself. If it is too damaged to open, or was written by a newer version of the app, the database page shows *A database can't be opened*, and another database, or a new one, is open instead. **Share file** sends the file to a computer, where SQLite's `.recover` command can often save most of it; **Delete** removes it from the phone. If only a part is damaged, the database still opens, but saving, or opening the measurements in that part, says that it is damaged: share the file and go on in a new database. A copy shared to a safe place now and then is still the best protection.
+
 Measurements and room maps saved by earlier versions of the app were copied into a database *My measurements*, object *Earlier measurements*, on the first start.
 
 ## See also

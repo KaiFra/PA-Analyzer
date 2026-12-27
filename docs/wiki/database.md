@@ -19,6 +19,7 @@ Every tool saves into the open **database**: one file per venue, tour or speaker
 Open it with the database card on the welcome page.
 
 - **Switch** opens another database or creates a new one; the menu renames, shares or deletes the open one. **Open database file** takes in a shared `.aadb` file.
+- *A database can't be opened* appears for a file that is too damaged to open, or comes from a newer version of the app. It is kept: **Share file** sends it to a computer to save what is left, **Delete** removes it. A database with a smaller damage opens, but says so when saving or opening a measurement fails.
 - The chips filter by type. The menu of an object renames or deletes it, ticks all its measurements or makes it the object for new measurements.
 - Tap a measurement to see its curves, results, setup and notes. Frequency responses and room maps also have **Open in tool**. The share button exports the measurement as CSV.
 - Long-press or tick measurements to **Compare**, **Move** to another object or **Delete** them.
