@@ -181,6 +181,19 @@ data class StepPlan(
 
     fun withoutLimit(metric: StepMetric): StepPlan = copy(limits = limits.filter { it.metric != metric })
 
+    /**
+     * This plan, going on as [new] says: limits, stop level, step size and number of runs may change within a
+     * series. Everything else stays, because the steps so far were measured with it.
+     */
+    fun continuedAs(new: StepPlan): StepPlan =
+        copy(limits = new.limits, stopDbfs = new.stopDbfs, stepDb = new.stepDb, fineSteps = new.fineSteps, repeats = new.repeats)
+
+    /** True if a series with the plan [other] can go on with this one (see [continuedAs]). */
+    fun canContinue(other: StepPlan): Boolean = parameter == other.parameter && when (parameter) {
+        StepParameter.LEVEL -> startDbfs == other.startDbfs
+        StepParameter.REPEAT -> repeatLevelDbfs == other.repeatLevelDbfs && pauseSec == other.pauseSec
+    }
+
     /** The limits that apply to [kind], in the order they were added. */
     fun limitsFor(kind: StepKind): List<StepLimit> = limits.filter { it.enabled && it.metric in kind.metrics }
 
@@ -235,13 +248,21 @@ class StepObservation(
     /** Numbers the measurement computes itself (THD, distortion, output level). */
     val metrics: Map<StepMetric, Double>,
     /**
-     * What a metric would read from the background noise alone. A limit is only taken as reached when
-     * the value is clearly above it ([StepSeries.NOISE_MARGIN] times), so a quiet first step in a
-     * noisy room doesn't stop the series.
+     * The part of a metric that is certainly not background noise: what is left of it when everything
+     * that isn't clearly above the noise is taken out (0 when nothing is left). Only this part reaches a
+     * limit, so a quiet first step in a noisy room doesn't stop the series, and noise at one frequency
+     * doesn't hide distortion at another. A metric that is missing here counts as it is.
      */
-    val noiseLimits: Map<StepMetric, Double> = emptyMap(),
+    val certain: Map<StepMetric, Double> = emptyMap(),
     val inputPeakDbfs: Double,
-)
+    /** Signal over everything that isn't the signal's response (noise, bursts, dropouts), dB; NaN if unknown. */
+    val snrDb: Double = Double.NaN,
+    /** How much noisier it was during the signal than in the silence before it, dB; NaN if unknown. */
+    val excessNoiseDb: Double = Double.NaN,
+) {
+    /** The value of [metric] that counts for a limit. */
+    fun certain(metric: StepMetric): Double = certain[metric] ?: metrics[metric] ?: Double.NaN
+}
 
 /** The evaluated step. [x] is the value of the stepped parameter: the level (dBFS) or the time (s). */
 class StepPoint(
@@ -256,7 +277,7 @@ class StepPoint(
     val midCompressionDb: Double,
     val highCompressionDb: Double,
     val inputPeakDbfs: Double,
-    /** Metrics that are over their limit but within the noise, so they didn't stop the series. */
+    /** Metrics that are over their limit only because of the noise, so they didn't stop the series. */
     val inNoise: Set<StepMetric> = emptySet(),
 ) {
     val clipped: Boolean get() = inputPeakDbfs > StepSeries.CLIP_DBFS
@@ -287,9 +308,55 @@ class StepSummary(
     /** Where each limit that was reached was crossed, interpolated linearly between the steps around it. */
     val reached: Map<StepMetric, Double>,
     val stop: StopReason?,
-    /** True when every planned step was played (no limit, no manual stop). */
+    /** True when every planned step was played (no limit, no interruption). */
     val complete: Boolean,
-)
+) {
+    /** What ended the series: a limit, the last planned step, or [interrupted], the reason why it broke off (null if unknown). */
+    fun ending(interrupted: String? = null, distortion: DistortionUnit = DistortionUnit.PERCENT): String = when {
+        stop != null -> stop.describe(parameter, distortion)
+        complete -> "All steps measured, no limit reached"
+        else -> {
+            val reason = interrupted ?: "no more than ${StepPlan.MAX_STEPS} in one series".takeIf { points.size >= StepPlan.MAX_STEPS }
+            "Ended early after ${points.size} ${if (points.size == 1) "step" else "steps"}" + if (reason == null) "" else ": $reason"
+        }
+    }
+}
+
+/**
+ * The tries of step [number] of [series]: a disturbed one is measured again. Use: [add] every try that
+ * could be measured; it returns the one to keep, or null when another try is needed. After the last
+ * try, [best] is the least disturbed one.
+ *
+ * Two tries that came out alike were not disturbed, so if one of them reaches a limit (a rattle that
+ * doesn't sound every time), it counts.
+ */
+class StepTries<T : Any>(private val series: StepSeries, private val number: Int, private val observation: (T) -> StepObservation) {
+    private val tries = ArrayList<T>()
+
+    /** The try with the best signal-to-noise ratio, null when there is none. */
+    val best: T? get() = tries.maxByOrNull { t -> observation(t).snrDb.let { if (it.isNaN()) Double.NEGATIVE_INFINITY else it } }
+
+    fun add(step: T): T? {
+        val o = observation(step)
+        val twin = tries.firstOrNull { series.alike(observation(it), o) }
+        if (twin != null) return keep(twin, step)
+        if (!series.disturbed(number, o)) return step
+        tries += step
+        return null
+    }
+
+    private fun keep(first: T, second: T): T {
+        val a = observation(first)
+        val b = observation(second)
+        val limit = series.reachesLimit(number, a)
+        return when {
+            limit != series.reachesLimit(number, b) -> if (limit) first else second
+            // The reference of a repeated level is the run of the cold system.
+            number == 1 && series.plan.parameter == StepParameter.REPEAT -> first
+            else -> if (a.snrDb > b.snrDb) first else second
+        }
+    }
+}
 
 /**
  * Collects the steps of one series, checks them against the limits of [plan] and says which level
@@ -312,20 +379,23 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
 
     private val activeLimits: List<StepLimit> get() = plan.limitsFor(kind)
 
+    /** True when the last planned step was played. */
+    private val allPlayed: Boolean
+        get() = when (plan.parameter) {
+            StepParameter.REPEAT -> _points.size >= plan.repeats
+            StepParameter.LEVEL -> _points.lastOrNull().let { it != null && it.levelDbfs >= plan.stopDbfs - 1e-6 }
+        }
+
     /** True when no further step will be played. */
     val finished: Boolean get() = nextLevel() == null
 
     /** Level of the next step, null when the series is complete or stopped. */
     fun nextLevel(): Double? {
-        if (stop != null || _points.size >= StepPlan.MAX_STEPS) return null
+        if (stop != null || allPlayed || _points.size >= StepPlan.MAX_STEPS) return null
         val last = _points.lastOrNull()
         return when (plan.parameter) {
-            StepParameter.REPEAT -> if (_points.size < plan.repeats) plan.repeatLevelDbfs else null
-            StepParameter.LEVEL -> when {
-                last == null -> plan.startDbfs
-                last.levelDbfs >= plan.stopDbfs - 1e-6 -> null
-                else -> min(last.levelDbfs + stepAfter(last), plan.stopDbfs)
-            }
+            StepParameter.REPEAT -> plan.repeatLevelDbfs
+            StepParameter.LEVEL -> if (last == null) plan.startDbfs else min(last.levelDbfs + stepAfter(last), plan.stopDbfs)
         }
     }
 
@@ -333,7 +403,8 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
     private fun stepAfter(point: StepPoint): Double {
         if (!plan.fineSteps) return plan.stepDb
         val near = activeLimits.any { l ->
-            val v = point[l.metric]
+            // Noise near a limit says nothing about the next, louder step.
+            val v = if (l.metric.isCompression) point[l.metric] else observations[point.number - 1].certain(l.metric)
             when {
                 !v.isFinite() -> false
                 // A level rises with the drive: would the next full step pass the target?
@@ -378,7 +449,7 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
     fun withOutputShift(db: Double): StepSeries = StepSeries(plan, kind).also { s ->
         observations.mapTo(s.observations) { o ->
             val output = o.metrics[StepMetric.OUTPUT_LEVEL] ?: return@mapTo o
-            StepObservation(o.levelDbfs, o.timeSec, o.frequencies, o.gainDb, o.metrics + (StepMetric.OUTPUT_LEVEL to output + db), o.noiseLimits, o.inputPeakDbfs)
+            StepObservation(o.levelDbfs, o.timeSec, o.frequencies, o.gainDb, o.metrics + (StepMetric.OUTPUT_LEVEL to output + db), o.certain, o.inputPeakDbfs, o.snrDb, o.excessNoiseDb)
         }
         s.evaluate()
     }
@@ -416,11 +487,10 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
         metrics[StepMetric.COMPRESSION_LOW] = low
         metrics[StepMetric.COMPRESSION_MID] = mid
         metrics[StepMetric.COMPRESSION_HIGH] = high
-        // Over the limit, but not clearly above what the noise alone would read: doesn't count.
+        // Over the limit, but not with the part that is certainly no noise: doesn't count.
         val inNoise = activeLimits.filter { l ->
-            val v = metrics[l.metric] ?: Double.NaN
-            val noise = observation.noiseLimits[l.metric]
-            v.isFinite() && v >= l.threshold && noise != null && noise.isFinite() && v < NOISE_MARGIN * noise
+            val certain = observation.certain[l.metric]
+            (metrics[l.metric] ?: Double.NaN) >= l.threshold && certain != null && !(certain >= l.threshold)
         }.map { it.metric }.toSet()
         return StepPoint(
             number = number,
@@ -438,6 +508,76 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
 
     private fun overLimit(p: StepPoint, l: StepLimit): Boolean = l.metric !in p.inNoise && p[l.metric] >= l.threshold
 
+    /**
+     * True when [observation], just measured as step [number], looks disturbed, so it should be measured
+     * again before it counts: suddenly much noisier than the step before (a door, a voice), or with a
+     * part of the signal missing (a dropout). A step that reaches a limit needs less of a sign, because
+     * a disturbance would end the series there. A limit without any such sign is taken as it is, and so
+     * is one for compression: noise hardly moves it, but a system that gives in while the signal plays
+     * looks a little unsteady.
+     *
+     * The first step has nothing before it; there the silence around the signal has to do. Reverberation
+     * and distortion raise it as well, so only a clear excess counts. See also [firstStepDroppedOut].
+     */
+    fun disturbed(number: Int, observation: StepObservation): Boolean {
+        val before = observations.getOrNull(number - 2) ?: return observation.excessNoiseDb >= NOISE_JUMP_DB
+        val jump = expectedSnrDb(before, observation) - observation.snrDb
+        if (jump >= NOISE_JUMP_DB || droppedOut(before, observation)) return true
+        return jump >= NOISE_JUMP_AT_LIMIT_DB && reachesLimit(number, observation) { !it.metric.isCompression }
+    }
+
+    /** True when [observation] as step [number] would stop the series, by one of the limits to [count]. */
+    fun reachesLimit(number: Int, observation: StepObservation, count: (StepLimit) -> Boolean = { true }): Boolean {
+        val p = point(number, observation, if (number == 1) observation else observations.first())
+        return p.clipped || activeLimits.any { count(it) && overLimit(p, it) }
+    }
+
+    /**
+     * True when the second step, just added, shows that a part of the first one was missing: its response
+     * can't be the reference for the compression then, and the series has to begin again.
+     */
+    fun firstStepDroppedOut(): Boolean = observations.size == 2 && droppedOut(before = observations[1], now = observations[0])
+
+    /**
+     * The signal-to-noise ratio [now] should have after the step [before]. As long as the background noise
+     * sets it, it rises with the output. Later it is the system itself (a lossy codec, the clock), and stays.
+     */
+    private fun expectedSnrDb(before: StepObservation, now: StepObservation): Double {
+        if (!(before.excessNoiseDb < NOISE_LIMITED_DB)) return before.snrDb
+        return before.snrDb + now.levelDbfs - before.levelDbfs + median(now.gainDb) - median(before.gainDb)
+    }
+
+    private fun median(db: DoubleArray): Double = db.filter { it.isFinite() }.sorted().let { if (it.isEmpty()) Double.NaN else it[it.size / 2] }
+
+    /**
+     * A coherent part of the response far quieter than in the step [before]. A speaker can lose as much
+     * gain as the level went up (then it plays no louder), but not suddenly far more. Notches and the
+     * ends of the range, where noise moves the curve around, don't count.
+     */
+    private fun droppedOut(before: StepObservation, now: StepObservation): Boolean {
+        val f = now.frequencies
+        val gain = if (before.frequencies.size == f.size) before.gainDb else PositionAverage.interpolate(before.frequencies, before.gainDb, f)
+        val usual = median(gain)
+        val allowed = DROPOUT_DB + max(0.0, now.levelDbfs - before.levelDbfs)
+        var from = -1
+        for (i in f.indices) {
+            val missing = gain[i] >= usual - NOTCH_DB && gain[i] - now.gainDb[i] > allowed
+            if (!missing) from = -1
+            else {
+                if (from < 0) from = i
+                if (f[i] / f[from] >= DROPOUT_WIDTH) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * True when two measurements of the same step came out alike: then neither was disturbed, it just
+     * is this way at this level (a neighbour started to mow, a limiter pumps).
+     */
+    fun alike(a: StepObservation, b: StepObservation): Boolean =
+        !(abs(a.snrDb - b.snrDb) >= NOISE_JUMP_AT_LIMIT_DB) && !droppedOut(a, b) && !droppedOut(b, a)
+
     fun summary(): StepSummary {
         val pts = points.toList()
         val firstBad = pts.indexOfFirst { p -> p.clipped || activeLimits.any { overLimit(p, it) } }
@@ -448,7 +588,7 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
         }
         val reached = LinkedHashMap<StepMetric, Double>()
         for (l in activeLimits) crossing(pts, l)?.let { reached[l.metric] = it }
-        return StepSummary(plan.parameter, pts, lastClean, reached, stop, complete = stop == null && nextLevel() == null)
+        return StepSummary(plan.parameter, pts, lastClean, reached, stop, complete = stop == null && allPlayed)
     }
 
     /** Where [limit] was first reached, linearly between the steps around it; the first step's x if already there. */
@@ -460,7 +600,8 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
         val b = pts[i]
         val va = a[limit.metric]
         val vb = b[limit.metric]
-        if (!va.isFinite() || abs(vb - va) < 1e-12) return b.x
+        // A step before that already read as much from noise alone says nothing about where it was reached.
+        if (!va.isFinite() || va >= limit.threshold) return b.x
         val t = ((limit.threshold - va) / (vb - va)).coerceIn(0.0, 1.0)
         return a.x + t * (b.x - a.x)
     }
@@ -469,8 +610,24 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
         /** Input peak from which the microphone counts as clipped. */
         const val CLIP_DBFS = -0.5
 
-        /** A value must be this many times its noise-only reading to count as over a limit. */
+        /** A value must be this many times its noise-only reading to be certain. */
         const val NOISE_MARGIN = 2.0
+
+        /** Falling this far short of the expected signal-to-noise ratio is a disturbance ([disturbed]). */
+        const val NOISE_JUMP_DB = 10.0
+
+        /** The same for a step that reaches a limit. */
+        const val NOISE_JUMP_AT_LIMIT_DB = 3.0
+
+        /** Up to this excess ([StepObservation.excessNoiseDb]) the background noise sets the signal-to-noise ratio. */
+        private const val NOISE_LIMITED_DB = 6.0
+
+        /** A dropout: this much quieter than the step before, over at least [DROPOUT_WIDTH] (a frequency ratio). */
+        const val DROPOUT_DB = 10.0
+        private val DROPOUT_WIDTH = Math.pow(2.0, 1.0 / 12.0)
+
+        /** Frequencies this far below the median response are left out of the search for dropouts. */
+        private const val NOTCH_DB = 20.0
         const val LOW_HZ = 200.0
         const val HIGH_HZ = 2_000.0
     }

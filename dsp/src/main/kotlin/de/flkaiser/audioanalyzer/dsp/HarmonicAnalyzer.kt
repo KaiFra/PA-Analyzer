@@ -58,32 +58,43 @@ class HarmonicAnalyzer(
      * @param peak position of the linear impulse response peak in [ir]
      * @return power spectra for orders 1..maxHarmonic (index 0 = fundamental)
      */
-    fun analyze(ir: DoubleArray, peak: Double): List<PowerSpectrum> {
+    fun analyze(ir: DoubleArray, peak: Double): List<PowerSpectrum> =
+        (1..maxHarmonic).map { k -> spectrum(ir, (peak - sweep.harmonicOffsetSec(k) * fs).roundToInt(), windows[k - 1]) }
+
+    /**
+     * The power the noise between [from] and [to] of [ir], where no response is, puts into the window of
+     * [order]: the average over up to [places] positions, as functions of frequency and smoothing fraction.
+     * Null if the window doesn't fit.
+     */
+    fun noise(ir: DoubleArray, from: Double, to: Double, order: Int, places: Int): ((Double, Int) -> Double)? {
+        val window = windows[order - 1]
+        val room = to - from - window.pre - window.post
+        if (room < 0) return null
+        val spectra = List(places) { spectrum(ir, (from + window.pre + room * it / max(1, places - 1)).roundToInt(), window) }
+        return { f, fraction -> spectra.sumOf { it.powerAt(f, fraction) } / places }
+    }
+
+    private fun spectrum(ir: DoubleArray, center: Int, window: Window): PowerSpectrum {
         val n = ir.size
-        val binHz = fs / spectrumSize
-        return (1..maxHarmonic).map { k ->
-            val window = windows[k - 1]
-            val center = (peak - sweep.harmonicOffsetSec(k) * fs).roundToInt()
-            val re = DoubleArray(spectrumSize)
-            val im = DoubleArray(spectrumSize)
-            for (o in -window.pre until window.post) {
-                val src = Math.floorMod(center + o, n)
-                // Tukey window: flat, with raised-cosine tapers over the outer 20 % of each side.
-                val gain = if (o < 0) {
-                    val taper = max(1, window.pre / 5)
-                    val fromStart = o + window.pre
-                    if (fromStart < taper) 0.5 * (1.0 - cos(PI * fromStart / taper)) else 1.0
-                } else {
-                    val taper = max(2, window.post / 5)
-                    val fromEnd = window.post - 1 - o
-                    if (fromEnd < taper) 0.5 * (1.0 - cos(PI * fromEnd / taper)) else 1.0
-                }
-                re[Math.floorMod(o, spectrumSize)] = ir[src] * gain
+        val re = DoubleArray(spectrumSize)
+        val im = DoubleArray(spectrumSize)
+        for (o in -window.pre until window.post) {
+            val src = Math.floorMod(center + o, n)
+            // Flat, with raised-cosine tapers over the outer 20 % of each side.
+            val gain = if (o < 0) {
+                val taper = max(1, window.pre / 5)
+                val fromStart = o + window.pre
+                if (fromStart < taper) 0.5 * (1.0 - cos(PI * fromStart / taper)) else 1.0
+            } else {
+                val taper = max(2, window.post / 5)
+                val fromEnd = window.post - 1 - o
+                if (fromEnd < taper) 0.5 * (1.0 - cos(PI * fromEnd / taper)) else 1.0
             }
-            fft.forward(re, im)
-            val power = DoubleArray(spectrumSize / 2 + 1) { re[it] * re[it] + im[it] * im[it] }
-            PowerSpectrum(power, binHz)
+            re[Math.floorMod(o, spectrumSize)] = ir[src] * gain
         }
+        fft.forward(re, im)
+        val power = DoubleArray(spectrumSize / 2 + 1) { re[it] * re[it] + im[it] * im[it] }
+        return PowerSpectrum(power, fs / spectrumSize)
     }
 
     companion object {

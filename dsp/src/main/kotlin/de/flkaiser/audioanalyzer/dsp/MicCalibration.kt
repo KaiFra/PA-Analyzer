@@ -61,6 +61,7 @@ class MicCalibration(
             irSnrDb = result.irSnrDb,
             warnings = result.warnings,
             calibration = name,
+            problem = result.problem,
         )
     }
 

@@ -1,6 +1,5 @@
 package de.flkaiser.audioanalyzer.dsp
 
-import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -39,50 +38,70 @@ object SweepSteps {
      * [splOffsetDb] maps the microphone to sound pressure: the SPL of a full-scale sine (the sound
      * level meter's calibration). The output level is the sine level at the microphone, energy
      * average from 200 Hz to 2 kHz, as the sound level meter would show it while the sweep passes.
+     *
+     * [noise] is the same measurement with nothing but the background noise
+     * ([PreparedMeasurement.noiseOnly]); without it, harmonic distortion counts as it is read.
      */
-    fun observe(result: MeasurementResult, timeSec: Double, splOffsetDb: Double): StepObservation {
+    fun observe(result: MeasurementResult, timeSec: Double, splOffsetDb: Double, noise: MeasurementResult? = null): StepObservation {
         val f = result.frequencies
-        var sum = 0.0
-        var n = 0
-        var worst = Double.NEGATIVE_INFINITY
-        for (i in f.indices) {
-            val t = result.thdDb[i]
-            if (t.isNaN()) continue
-            sum += 10.0.pow(t / 10.0)
-            n++
-            worst = max(worst, t)
-        }
         val mid = f.indices.filter { f[it] in StepSeries.LOW_HZ..StepSeries.HIGH_HZ && result.fundamentalDb[it].isFinite() }
             .ifEmpty { f.indices.filter { result.fundamentalDb[it].isFinite() } }
         val gain = if (mid.isEmpty()) Double.NaN else energyAverageDb(DoubleArray(mid.size) { result.fundamentalDb[mid[it]] })
         val level = result.settings.levelDbfs
         val metrics = HashMap<StepMetric, Double>()
-        metrics[StepMetric.THD] = if (n == 0) Double.NaN else 100.0 * sqrt(sum / n)
-        metrics[StepMetric.THD_MAX] = if (n == 0) Double.NaN else dbToPercent(worst)
-        for ((metric, order) in HARMONICS) {
-            metrics[metric] = result.harmonics.firstOrNull { it.order == order }?.let { h -> worstPercent(h.levelDb) } ?: Double.NaN
-        }
+        val certain = HashMap<StepMetric, Double>()
         metrics[StepMetric.OUTPUT_LEVEL] = level + gain + splOffsetDb
-        // Rub & buzz: the frame with the most residual, and what the noise alone reads there.
-        val noise = HashMap<StepMetric, Double>()
-        val rb = result.rubBuzz
-        val rms = worstIndex(rb.rmsDb)
-        metrics[StepMetric.RUB_BUZZ] = rms?.let { dbToPercent(rb.rmsDb[it]) } ?: Double.NaN
-        rms?.let { i -> rb.noiseFloorDb.getOrNull(i)?.takeIf { it.isFinite() }?.let { noise[StepMetric.RUB_BUZZ] = dbToPercent(it) } }
-        val peak = worstIndex(rb.peakDb)
-        metrics[StepMetric.RUB_BUZZ_PEAK] = peak?.let { dbToPercent(rb.peakDb[it]) } ?: Double.NaN
-        peak?.let { i ->
-            rb.noiseFloorDb.getOrNull(i)?.takeIf { it.isFinite() }?.let { noise[StepMetric.RUB_BUZZ_PEAK] = dbToPercent(it + NOISE_CREST_DB) }
+
+        // THD averaged over the range. If that is mostly noise, the part from frequencies clearly above it remains.
+        val measured = f.indices.filter { !result.thdDb[it].isNaN() }
+        fun average(db: DoubleArray, from: List<Int>) = 100.0 * sqrt(from.sumOf { 10.0.pow(db[it] / 10.0) } / measured.size)
+        val thd = if (measured.isEmpty()) Double.NaN else average(result.thdDb, measured)
+        metrics[StepMetric.THD] = thd
+        if (noise != null && thd < StepSeries.NOISE_MARGIN * average(noise.thdDb, measured)) {
+            certain[StepMetric.THD] = average(result.thdDb, measured.filter { result.thdDb[it] >= noise.thdDb[it] + SINGLE_FREQUENCY_DB })
         }
+
+        fun worst(metric: StepMetric, db: DoubleArray, noiseDb: DoubleArray?, marginDb: Double) {
+            val w = worstOf(db, noiseDb, marginDb)
+            metrics[metric] = w.percent
+            if (!w.certain) certain[metric] = 0.0
+        }
+        worst(StepMetric.THD_MAX, result.thdDb, noise?.thdDb, SINGLE_FREQUENCY_DB)
+        for ((metric, order) in HARMONICS) {
+            val h = result.harmonics.firstOrNull { it.order == order }
+            if (h == null) metrics[metric] = Double.NaN
+            else worst(metric, h.levelDb, noise?.harmonics?.firstOrNull { it.order == order }?.levelDb, SINGLE_FREQUENCY_DB)
+        }
+        val rb = result.rubBuzz
+        worst(StepMetric.RUB_BUZZ, rb.rmsDb, rb.noiseFloorDb, NOISE_MARGIN_DB)
+        worst(StepMetric.RUB_BUZZ_PEAK, rb.peakDb, rb.noiseFloorDb, NOISE_MARGIN_DB + NOISE_CREST_DB)
         return StepObservation(
             levelDbfs = level,
             timeSec = timeSec,
             frequencies = f,
             gainDb = result.fundamentalDb,
             metrics = metrics,
-            noiseLimits = noise,
+            certain = certain,
             inputPeakDbfs = result.inputPeakDbfs,
+            snrDb = result.irSnrDb,
+            excessNoiseDb = if (noise == null) Double.NaN else noise.irSnrDb - result.irSnrDb,
         )
+    }
+
+    /** The highest value over frequency in percent, and whether it is [certain] to be more than noise. */
+    internal class Worst(val percent: Double, val certain: Boolean)
+
+    /**
+     * The highest of [db] among the frequencies at least [marginDb] above what the noise alone reads
+     * there; the highest of all when there are none. A frequency with little signal (the bass below the
+     * speaker's range) reads high from noise alone and must not hide one that really distorts. Where
+     * [noiseDb] is unknown, the value counts.
+     */
+    internal fun worstOf(db: DoubleArray, noiseDb: DoubleArray?, marginDb: Double): Worst {
+        fun highest(keep: (Int) -> Boolean) = db.indices.filter { db[it].isFinite() && keep(it) }.maxByOrNull { db[it] }
+        val clear = highest { i -> noiseDb?.getOrNull(i)?.takeIf { it.isFinite() }?.let { db[i] >= it + marginDb } ?: true }
+        val i = clear ?: highest { true }
+        return Worst(if (i == null) Double.NaN else dbToPercent(db[i]), certain = clear != null)
     }
 
     private val HARMONICS = listOf(StepMetric.H2 to 2, StepMetric.H3 to 3, StepMetric.H4 to 4, StepMetric.H5 to 5)
@@ -93,8 +112,12 @@ object SweepSteps {
      */
     const val NOISE_CREST_DB = 12.0
 
-    private fun worstIndex(db: DoubleArray): Int? = db.indices.filter { db[it].isFinite() }.maxByOrNull { db[it] }
+    /** [StepSeries.NOISE_MARGIN] in dB. */
+    internal val NOISE_MARGIN_DB = percentToDb(100.0 * StepSeries.NOISE_MARGIN)
 
-    private fun worstPercent(db: DoubleArray): Double = worstIndex(db)?.let { dbToPercent(db[it]) } ?: Double.NaN
-
+    /**
+     * The margin for harmonics at one single frequency. The noise in so narrow a band fluctuates by
+     * several dB, and among some hundred frequencies one is always unlucky.
+     */
+    internal const val SINGLE_FREQUENCY_DB = 10.0
 }

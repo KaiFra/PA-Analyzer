@@ -70,7 +70,7 @@ class SteppedRecordsTest {
     fun repeatedRunsRunOverTime() {
         val plan = StepPlan(parameter = StepParameter.REPEAT, repeatLevelDbfs = -20.0, repeats = 3, pauseSec = 30.0)
         val (series, results) = series(plan)
-        val record = SteppedRecords.from(series.summary(), plan, StepKind.SWEEP, results.map { StepData.sweep(it, "x", 0L) }, "Heat", 0L, emptyList(), stoppedByHand = false)
+        val record = SteppedRecords.from(series.summary(), plan, StepKind.SWEEP, results.map { StepData.sweep(it, "x", 0L) }, "Heat", 0L, emptyList())
         val compression = record.curve("compression")!!
         assertEquals(Quantity.COMPRESSION_OVER_TIME, compression.quantity)
         assertEquals(ResultAxis.TIME, compression.quantity.axis)
@@ -81,13 +81,15 @@ class SteppedRecordsTest {
     }
 
     @Test
-    fun stoppedByHandIsSaid() {
+    fun aSeriesThatBrokeOffIsNotSavedAsComplete() {
         val plan = StepPlan(startDbfs = -30.0, stopDbfs = -12.0, stepDb = 6.0, fineSteps = false)
         val series = StepSeries(plan)
         val s = sweep.sweepFor(-30.0, base)
         val r = MeasurementAnalyzer(s).analyze(SimulatedSystem.record(s, noiseDbfs = -100.0, system = SimulatedSystem.memoryless { 0.5 * it }))
         series.add(SweepSteps.observe(r, 0.0, 120.0))
-        val record = SteppedRecords.from(series.summary(), plan, StepKind.SWEEP, listOf(StepData.sweep(r, "x", 0L)), "Cut", 0L, emptyList(), stoppedByHand = true)
-        assertEquals("Stopped by hand", record.value("stopped_by")!!.text)
+        fun ending(interrupted: String?) =
+            SteppedRecords.from(series.summary(), plan, StepKind.SWEEP, listOf(StepData.sweep(r, "x", 0L)), "Cut", 0L, emptyList(), interrupted).value("stopped_by")!!.text
+        assertEquals("Ended early after 1 step: stopped by hand", ending("stopped by hand"))
+        assertEquals("Ended early after 1 step", ending(null))
     }
 }

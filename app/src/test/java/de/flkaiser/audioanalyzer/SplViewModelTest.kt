@@ -27,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAudioRecord
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
@@ -55,20 +56,21 @@ class SplViewModelTest {
     @Before
     fun microphone() {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        ShadowAudioRecord.setSourceProvider {
-            object : ShadowAudioRecord.AudioRecordSource {
-                private val number = inputs++
-                private var n = 0L
-                override fun readInFloatArray(audioData: FloatArray, offset: Int, size: Int, blocking: Boolean): Int {
-                    read(number)?.let { return it }
-                    Thread.sleep(1) // ten times real time
-                    for (i in 0 until size) audioData[offset + i] = (amplitude * sin(2 * PI * 1000 * n++ / 48_000)).toFloat()
-                    return size
-                }
-            }
-        }
+        // The provider is asked at every read; each microphone opened gets one source.
+        val sources = ConcurrentHashMap<AudioRecord, ShadowAudioRecord.AudioRecordSource>()
+        ShadowAudioRecord.setSourceProvider { record -> sources.computeIfAbsent(record) { tone(inputs++) } }
         vm = SplViewModel(app)
         vm.audio = builtIn
+    }
+
+    private fun tone(number: Int) = object : ShadowAudioRecord.AudioRecordSource {
+        private var n = 0L
+        override fun readInFloatArray(audioData: FloatArray, offset: Int, size: Int, blocking: Boolean): Int {
+            read(number)?.let { return it }
+            Thread.sleep(1) // ten times real time
+            for (i in 0 until size) audioData[offset + i] = (amplitude * sin(2 * PI * 1000 * n++ / 48_000)).toFloat()
+            return size
+        }
     }
 
     @After

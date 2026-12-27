@@ -1,17 +1,22 @@
 package de.flkaiser.audioanalyzer.ui
 
 import android.Manifest
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -72,7 +77,7 @@ fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean)
     }
     val audio = state.audioSetup
     if (showSettings) {
-        ToolSettingsPage(state, onChangeAudio = { app.selectPage(Page.SETTINGS) }, withOutput = page in PLAYING_TOOLS) {
+        ToolSettingsPage(state, onChangeAudio = { app.selectPage(Page.SETTINGS) }, withOutput = page in PLAYING_TOOLS, enabled = !(page == Page.STEPPED && steppedSeriesRuns())) {
             ToolContent(page, state, audio, showSettings = true, micAllowed = granted)
         }
     } else {
@@ -106,6 +111,14 @@ fun ToolSettingsPage(
         }
         Box(Modifier.weight(1f)) { content() }
     }
+}
+
+@Composable
+private fun steppedSeriesRuns(): Boolean {
+    val vm: SteppedViewModel = viewModel()
+    val state = vm.state.collectAsStateWithLifecycle()
+    val running by remember(state) { derivedStateOf { state.value.running } }
+    return running
 }
 
 @Composable
@@ -147,9 +160,15 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 vm.distortionUnit = unit
             }
             val s by vm.state.collectAsStateWithLifecycle()
-            KeepScreenOn(s.running)
+            // The display stays on for as long as a series runs, see [SteppedSeriesGuard].
             LaunchedEffect(Unit) { vm.refreshCalibration() }
-            if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate) else SteppedScreen(s, vm, devices, database = state.database)
+            if (showSettings) {
+                // While it runs, what is measured now: a step measured again belongs to a series that may differ from the next one.
+                val shown = if (s.running) s.measured else s.settings
+                SteppedSettingsContent(shown, vm::updateSettings, lastSweep = state.lastSweep, sampleRate = devices.sampleRate, running = s.running, onStop = vm::stop)
+            } else {
+                SteppedScreen(s, vm, devices, database = state.database)
+            }
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()
@@ -172,6 +191,27 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
         }
         else -> Unit
     }
+}
+
+/** Pages a stepped series runs on behind: the tool itself, and what it opens for a moment. */
+internal fun keepsSeries(page: Page): Boolean = page == Page.STEPPED || page == Page.SETTINGS || page == Page.WIKI
+
+/**
+ * Stops a running stepped series when its tool ([page] is another one) or the app is left: it gets louder
+ * step by step, so it must not go on where nobody sees it or can stop it. Rotating the phone is not leaving.
+ */
+@Composable
+fun SteppedSeriesGuard(page: Page) {
+    // Before the tool was opened nothing can run, and its settings start from those of the multitone tool then.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    if (page == Page.STEPPED) opened = true
+    if (!opened) return
+    val vm: SteppedViewModel = viewModel()
+    val running = steppedSeriesRuns()
+    val activity = LocalActivity.current
+    LaunchedEffect(page) { if (!keepsSeries(page)) vm.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) vm.leave() }
+    KeepScreenOn(running)
 }
 
 /**
