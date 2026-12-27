@@ -17,7 +17,7 @@ All notable changes to Audio Analyzer. Versions follow [Semantic Versioning](htt
 - **Sound level meter** with A/C weighting, Fast/Slow, LAeq, LCpeak, 30-minute blocks and CSV log after DIN 15905-5. Every microphone has its own level calibration, also used by the stepped measurement; the settings show the level while calibrating. The log runs while the page is open, and times without levels are listed as gaps.
 - **Live transfer function**: phone audio against microphone with automatic delay, magnitude, phase and coherence.
 - **1/3-octave and octave bars** in the live spectrum.
-- **Send EQ to the mixer** (X32/M32, X Air) over OSC, and a **PDF report** of a measurement, from the EQ tab.
+- **Send EQ to the mixer** (X32/M32, X Air, WING) over OSC, and a **PDF report** of a measurement, from the EQ tab. The settings are read back from the mixer, and any it did not take over are listed. The WING support follows the published protocol and has not been tried on a real mixer yet.
 - docs/ALGORITHMS.md describes the methods.
 - **User guide** in [docs/wiki](docs/wiki/README.md): one page per tool with screenshots; the README is now a short overview.
 - **Dark mode**: Settings → Appearance → *System*, *Light* or *Dark*; status and navigation bar follow. *Colours from the wallpaper* (Android 12+) can be switched off.

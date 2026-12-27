@@ -6,7 +6,7 @@ How to use the app, tool by tool. What a result means and how it is computed is 
 
 - [Getting started](getting-started.md) - install, first measurement, audio settings, microphone calibration, dark mode, limitations
 - [Frequency response](frequency-response.md) - results, compare, average positions, save and share, sweep settings
-- [EQ suggestions](eq.md) - filters for your mixer, send to an X32 or X Air, PDF report
+- [EQ suggestions](eq.md) - filters for your mixer, send to an X32, X Air or WING, PDF report
 - [Live spectrum and BPM counter](live.md) - real-time analyzer, waterfall, RTA bars, tempo
 - [Tuning tools](tuning-tools.md) - sub/top alignment, stepped measurement, multitone distortion, feedback finder, transfer function
 - [Sound level meter](sound-level-meter.md) - LAeq, LCpeak and the DIN 15905-5 log

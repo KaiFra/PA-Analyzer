@@ -142,6 +142,20 @@ Filters that don't fit are dropped (the weakest first) and the remaining bands s
 mapping follows the published X AIR protocol and the community X32 OSC documentation; it has not
 been tested on every mixer model.
 
+The Behringer WING (`WingEq`, port 2223) takes plain values (Hz, dB, Q) and text for enums. Its
+standard EQ (`mdl` STD) has a low and a high band (`l`, `h`: bell or shelf) around 4 bells on
+channels and 6 on buses and mains. Shelves go to the low or high band; bells fill the bands
+between them by frequency and use the low and high band only when those are full. The high-pass is
+the channel's low cut (`flt/lc`, 24 dB/oct); on buses and mains it is the low band as LR24. The
+WING gives up another band for a cut that steep. The documentation doesn't say which one; band 1
+is assumed and left empty. The mapping follows "WING Remote Protocols" (P.-G. Maillot, firmware
+3.0.5) and has not been tested on a WING.
+
+`MixerEq.send` asks the mixer who it is, sends the settings, reads each one back and sends those
+that don't match again, up to three rounds and 10 s. What is still missing then is reported. On
+the WING the EQ model is sent and confirmed first, as the other models use the same addresses for
+other things.
+
 ## PDF report (`PdfDocument`, `ReportRenderer`)
 
 A small PDF 1.4 writer (vector graphics, standard Helvetica fonts, WinAnsi text) and a layout
