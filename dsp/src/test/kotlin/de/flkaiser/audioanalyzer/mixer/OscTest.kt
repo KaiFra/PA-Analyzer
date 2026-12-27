@@ -6,6 +6,7 @@ import de.flkaiser.audioanalyzer.dsp.HighPassSuggestion
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -70,16 +71,24 @@ class OscTest {
     fun addressesPerModelAndTarget() {
         assertEquals("/ch/05", MixerModel.X32.prefix(MixerTarget.Channel(5)))
         assertEquals("/bus/03", MixerModel.X32.prefix(MixerTarget.Bus(3)))
-        assertEquals("/main/st", MixerModel.X32.prefix(MixerTarget.Main))
+        assertEquals("/main/st", MixerModel.X32.prefix(MixerTarget.Main()))
         assertEquals("/bus/3", MixerModel.X_AIR.prefix(MixerTarget.Bus(3)))
-        assertEquals("/lr", MixerModel.X_AIR.prefix(MixerTarget.Main))
+        assertEquals("/lr", MixerModel.X_AIR.prefix(MixerTarget.Main()))
+        val locale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            assertEquals("/ch/05", MixerModel.X32.prefix(MixerTarget.Channel(5)))
+        } finally {
+            Locale.setDefault(locale)
+        }
         assertEquals(4, MixerModel.X_AIR.bands(MixerTarget.Channel(1)))
-        assertEquals(6, MixerModel.X32.bands(MixerTarget.Main))
+        assertEquals(6, MixerModel.X32.bands(MixerTarget.Main()))
         assertEquals(10_023, MixerModel.X32.port)
         assertEquals(10_024, MixerModel.X_AIR.port)
         assertTrue(MixerModel.X_AIR.validate(MixerTarget.Bus(7)) != null)
         assertNull(MixerModel.X32.validate(MixerTarget.Channel(32)))
-        assertEquals("Main LR", MixerTarget.Main.label)
+        assertEquals("Main LR", MixerModel.X32.label(MixerTarget.Main()))
+        assertTrue(MixerModel.X32.validate(MixerTarget.Main(2)) != null)
     }
 
     @Test
@@ -88,14 +97,19 @@ class OscTest {
             EqFilter(FilterType.PEAK, 2_500.0, -4.0, 2.0),
             EqFilter(FilterType.LOW_SHELF, 100.0, 3.0),
         )
-        val plan = MixerEq.plan(MixerModel.X32, MixerTarget.Main, filters)
+        val plan = MixerEq.plan(MixerModel.X32, MixerTarget.Main(), filters)
         val addresses = plan.messages.map { it.address }
         // Sorted by frequency: the shelf goes to band 1.
         assertEquals(OscMessage("/main/st/eq/1/type", MixerEqType.LOW_SHELF.value), plan.messages[0])
         assertEquals(OscMessage("/main/st/eq/2/type", MixerEqType.PEQ.value), plan.messages[4])
         assertEquals(MixerEq.gainValue(-4.0), plan.messages[6].arguments.single())
         // Bands 3..6 set flat, then EQ on.
-        for (b in 3..6) assertTrue("/main/st/eq/$b/g" in addresses)
+        for (b in 3..6) {
+            assertTrue("/main/st/eq/$b/g" in addresses)
+            // A cut left over from before ignores the gain, so the type has to go too.
+            // After the gain, so the band doesn't come alive with an old one.
+            assertTrue(addresses.indexOf("/main/st/eq/$b/g") < plan.messages.indexOf(OscMessage("/main/st/eq/$b/type", MixerEqType.PEQ.value)))
+        }
         assertEquals(OscMessage("/main/st/eq/on", 1), plan.messages.last())
         assertEquals(2, plan.bandsUsed)
         assertTrue(plan.notes.isEmpty())
@@ -116,7 +130,7 @@ class OscTest {
         val ch = MixerEq.plan(MixerModel.X32, MixerTarget.Channel(2), emptyList(), HighPassSuggestion(80.0))
         assertEquals(OscMessage("/ch/02/preamp/hpon", 1), ch.messages[0])
         assertEquals("/ch/02/preamp/hpf", ch.messages[1].address)
-        val main = MixerEq.plan(MixerModel.X_AIR, MixerTarget.Main, listOf(EqFilter(FilterType.PEAK, 1000.0, -3.0, 4.0)), HighPassSuggestion(500.0))
+        val main = MixerEq.plan(MixerModel.X_AIR, MixerTarget.Main(), listOf(EqFilter(FilterType.PEAK, 1000.0, -3.0, 4.0)), HighPassSuggestion(500.0))
         assertEquals(OscMessage("/lr/eq/1/type", MixerEqType.LOW_CUT.value), main.messages[0])
         assertEquals("/lr/eq/2/type", main.messages[4].address)
         assertEquals(2, main.bandsUsed)

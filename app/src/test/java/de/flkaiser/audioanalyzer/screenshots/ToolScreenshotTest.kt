@@ -23,6 +23,8 @@ import de.flkaiser.audioanalyzer.tools.align.AlignUiState
 import de.flkaiser.audioanalyzer.tools.bands.BandBars
 import de.flkaiser.audioanalyzer.tools.feedback.FeedbackActions
 import de.flkaiser.audioanalyzer.tools.feedback.FeedbackScreen
+import de.flkaiser.audioanalyzer.mixer.MixerModel
+import de.flkaiser.audioanalyzer.tools.mixer.MixerConnection
 import de.flkaiser.audioanalyzer.tools.mixer.MixerSendDialog
 import de.flkaiser.audioanalyzer.dsp.MultitoneSettings
 import de.flkaiser.audioanalyzer.tools.multitone.MultitoneActions
@@ -47,6 +49,7 @@ import de.flkaiser.audioanalyzer.dsp.EqSettings
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -171,6 +174,15 @@ class ToolScreenshotTest {
     fun mixerDialog() = capture("tool-mixer") {
         val eq = EqDesigner.design(DemoMeasurement.result.frequencies, DemoMeasurement.result.fundamentalDb, EqSettings())
         MixerSendDialog(eq.filters, eq.highPass, onDismiss = {})
+    }
+
+    @Test
+    fun mixerDialogWing() {
+        MixerConnection(model = MixerModel.WING, host = "192.168.1.71").save(RuntimeEnvironment.getApplication())
+        capture("tool-mixer-wing") {
+            val eq = EqDesigner.design(DemoMeasurement.result.frequencies, DemoMeasurement.result.fundamentalDb, EqSettings())
+            MixerSendDialog(eq.filters, eq.highPass, onDismiss = {})
+        }
     }
 
     /** The PDF report of the demo measurement, as a file next to the screenshots. */

@@ -3,36 +3,52 @@ package de.flkaiser.audioanalyzer.mixer
 import de.flkaiser.audioanalyzer.dsp.EqFilter
 import de.flkaiser.audioanalyzer.dsp.FilterType
 import de.flkaiser.audioanalyzer.dsp.HighPassSuggestion
+import java.io.IOException
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Digital mixers that take EQ over OSC. Both families use the same parameter encoding (from
+ * Digital mixers that take EQ over OSC. X32 and X Air use the same parameter encoding (from
  * Behringer's published X AIR protocol and the community X32 OSC documentation): floats 0..1,
- * frequency logarithmic 20 Hz..20 kHz, gain linear ±15 dB, Q logarithmic 10..0.3.
+ * frequency logarithmic 20 Hz..20 kHz, gain linear ±15 dB, Q logarithmic 10..0.3. The WING takes
+ * plain values and has other bands, see [WingEq].
  */
-enum class MixerModel(val label: String, val port: Int, val channels: Int, val buses: Int) {
-    X32("Behringer X32 / Midas M32", 10_023, 32, 16),
-    X_AIR("Behringer X Air (XR12/16/18, X18)", 10_024, 16, 6),
+enum class MixerModel(val label: String, val port: Int, val channels: Int, val buses: Int, val mains: Int) {
+    X32("Behringer X32 / Midas M32", 10_023, 32, 16, 1),
+    X_AIR("Behringer X Air (XR12/16/18, X18)", 10_024, 16, 6, 1),
+    WING("Behringer WING (full size, Compact, Rack)", 2_223, 40, 16, 4),
     ;
 
-    /** Parametric bands of the EQ of [target]. */
-    fun bands(target: MixerTarget): Int = when (target) {
-        is MixerTarget.Channel -> 4
-        is MixerTarget.Bus, MixerTarget.Main -> 6
+    /** Bands of the EQ of [target]; on the WING including its low and high band. */
+    fun bands(target: MixerTarget): Int {
+        val bands = if (target is MixerTarget.Channel) 4 else 6
+        return if (this == WING) bands + 2 else bands
     }
 
     fun prefix(target: MixerTarget): String = when (target) {
-        is MixerTarget.Channel -> "/ch/%02d".format(target.number)
-        is MixerTarget.Bus -> if (this == X32) "/bus/%02d".format(target.number) else "/bus/${target.number}"
-        MixerTarget.Main -> if (this == X32) "/main/st" else "/lr"
+        is MixerTarget.Channel -> if (this == WING) "/ch/${target.number}" else "/ch/%02d".format(Locale.ROOT, target.number)
+        is MixerTarget.Bus -> if (this == X32) "/bus/%02d".format(Locale.ROOT, target.number) else "/bus/${target.number}"
+        is MixerTarget.Main -> when (this) {
+            X32 -> "/main/st"
+            X_AIR -> "/lr"
+            WING -> "/main/${target.number}"
+        }
+    }
+
+    fun label(target: MixerTarget): String = when (target) {
+        is MixerTarget.Channel -> "Channel ${target.number}"
+        is MixerTarget.Bus -> "Bus ${target.number}"
+        is MixerTarget.Main -> if (mains == 1) "Main LR" else "Main ${target.number}"
     }
 
     fun validate(target: MixerTarget): String? = when (target) {
         is MixerTarget.Channel -> if (target.number in 1..channels) null else "Channel must be 1 to $channels."
         is MixerTarget.Bus -> if (target.number in 1..buses) null else "Bus must be 1 to $buses."
-        MixerTarget.Main -> null
+        is MixerTarget.Main -> if (target.number in 1..mains) null else "Main must be 1 to $mains."
     }
 }
 
@@ -40,21 +56,25 @@ enum class MixerModel(val label: String, val port: Int, val channels: Int, val b
 sealed class MixerTarget {
     data class Channel(val number: Int) : MixerTarget()
     data class Bus(val number: Int) : MixerTarget()
-    data object Main : MixerTarget()
 
-    val label: String
-        get() = when (this) {
-            is Channel -> "Channel $number"
-            is Bus -> "Bus $number"
-            Main -> "Main LR"
-        }
+    /** The main mix; only the WING has more than one. */
+    data class Main(val number: Int = 1) : MixerTarget()
 }
 
 /** EQ band types of the X32/X Air family, in the order of their OSC enum values. */
 enum class MixerEqType(val value: Int) { LOW_CUT(0), LOW_SHELF(1), PEQ(2), VEQ(3), HIGH_SHELF(4), HIGH_CUT(5) }
 
-/** What will be sent, with notes on anything that had to be changed to fit the mixer. */
-data class MixerEqPlan(val messages: List<OscMessage>, val notes: List<String>, val bandsUsed: Int)
+/**
+ * What will be sent, with notes on anything that had to be changed to fit the mixer. [eqModel]
+ * selects the kind of EQ the [messages] are for, on mixers with several; it has to be in place
+ * before them, as the same address means something else in another model.
+ */
+data class MixerEqPlan(val messages: List<OscMessage>, val notes: List<String>, val bandsUsed: Int, val eqModel: OscMessage? = null) {
+    val all: List<OscMessage> get() = listOfNotNull(eqModel) + messages
+}
+
+/** What came of sending a plan to [mixer]: [missing] are the settings it did not take over. */
+data class MixerSendResult(val mixer: String, val missing: List<OscMessage>)
 
 /** Turns suggested EQ filters into OSC messages for a [MixerModel]. */
 object MixerEq {
@@ -69,6 +89,14 @@ object MixerEq {
     private const val GAIN_STEPS = 120
     private const val Q_STEPS = 71
     private const val HPF_STEPS = 100
+
+    /** How often settings the mixer has not taken over are sent. */
+    private const val SEND_ROUNDS = 3
+
+    /** Reading back: how long to wait for an answer, how many missing ones in a row end it, and the limit for everything. */
+    private const val ANSWER_MS = 500
+    private const val MAX_SILENT = 3
+    private const val MAX_SEND_NS = 10_000_000_000
 
     fun frequencyValue(hz: Double): Float = quantize(ln(hz.coerceIn(MIN_HZ, MAX_HZ) / MIN_HZ) / ln(MAX_HZ / MIN_HZ), FREQUENCY_STEPS)
     fun gainValue(db: Double): Float = quantize((db.coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB) + MAX_GAIN_DB) / (2 * MAX_GAIN_DB), GAIN_STEPS)
@@ -90,6 +118,7 @@ object MixerEq {
      */
     fun plan(model: MixerModel, target: MixerTarget, filters: List<EqFilter>, highPass: HighPassSuggestion? = null): MixerEqPlan {
         model.validate(target)?.let { throw IllegalArgumentException(it) }
+        if (model == MixerModel.WING) return WingEq.plan(target, filters, highPass)
         val notes = mutableListOf<String>()
         val prefix = model.prefix(target)
         val messages = mutableListOf<OscMessage>()
@@ -111,12 +140,11 @@ object MixerEq {
 
         val kept = if (filters.size > bands) {
             notes += "${filters.size} filters, but only $bands bands: the ${filters.size - bands} weakest are left out."
-            filters.sortedByDescending { kotlin.math.abs(it.gainDb) }.take(bands)
+            filters.sortedByDescending { abs(it.gainDb) }.take(bands)
         } else filters
         val sorted = kept.sortedBy { it.frequencyHz }
         for ((i, f) in sorted.withIndex()) {
-            if (kotlin.math.abs(f.gainDb) > MAX_GAIN_DB) notes += "%.0f Hz: gain limited to ±%.0f dB.".format(f.frequencyHz, MAX_GAIN_DB)
-            if (f.q > MAX_Q) notes += "%.0f Hz: Q limited to %.0f.".format(f.frequencyHz, MAX_Q)
+            notes += limitNotes(f, MAX_GAIN_DB, MAX_Q)
             val type = when (f.type) {
                 FilterType.PEAK -> MixerEqType.PEQ
                 FilterType.LOW_SHELF -> MixerEqType.LOW_SHELF
@@ -124,9 +152,11 @@ object MixerEq {
             }
             messages += band(prefix, firstBand + i, type, f.frequencyHz, f.gainDb, f.q)
         }
-        // Remaining bands flat, so old settings don't stay behind.
+        // Remaining bands flat, so old settings don't stay behind. A cut has no gain, so the type is
+        // reset too, after the gain: the band must not come alive with an old one.
         for (b in firstBand + sorted.size until firstBand + bands) {
             messages += OscMessage("$prefix/eq/$b/g", gainValue(0.0))
+            messages += OscMessage("$prefix/eq/$b/type", MixerEqType.PEQ.value)
         }
         messages += OscMessage("$prefix/eq/on", 1)
         return MixerEqPlan(messages, notes, sorted.size + if (highPass != null && target !is MixerTarget.Channel) 1 else 0)
@@ -139,10 +169,76 @@ object MixerEq {
         OscMessage("$prefix/eq/$band/q", qValue(q)),
     )
 
-    /** Asks the mixer who it is: /info (X32) or /xinfo (X Air). Returns its model and name, or null. */
+    internal fun limitNotes(f: EqFilter, maxGainDb: Double, maxQ: Double): List<String> = buildList {
+        if (abs(f.gainDb) > maxGainDb) add("%.0f Hz: gain limited to ±%.0f dB.".format(f.frequencyHz, maxGainDb))
+        if (f.q > maxQ) add("%.0f Hz: Q limited to %.0f.".format(f.frequencyHz, maxQ))
+    }
+
+    /**
+     * Asks the mixer who it is: /info (X32), /xinfo (X Air) or /? (WING). Returns its name, model
+     * and firmware, or null when nobody answers.
+     */
     fun identify(client: OscClient, model: MixerModel): String? {
-        val address = if (model == MixerModel.X32) "/info" else "/xinfo"
-        val reply = client.query(OscMessage(address)) ?: return null
-        return reply.arguments.filterIsInstance<String>().drop(1).joinToString(" ").ifBlank { null }
+        val address = when (model) {
+            MixerModel.X32 -> "/info"
+            MixerModel.X_AIR -> "/xinfo"
+            MixerModel.WING -> "/?"
+        }
+        val texts = (client.query(OscMessage(address)) ?: return null).arguments.filterIsInstance<String>()
+        val parts = if (model == MixerModel.WING) {
+            // One string: WING,<ip>,<name>,<model>,<serial>,<firmware>
+            texts.firstOrNull().orEmpty().split(',').filterIndexed { i, _ -> i == 2 || i == 3 || i == 5 }
+        } else texts.drop(1)
+        return parts.joinToString(" ").ifBlank { null }
+    }
+
+    /**
+     * Sends [plan] and reads every setting back, as UDP reports neither a wrong address nor a lost
+     * packet. Settings the mixer has not taken over are sent again. Returns null, with nothing
+     * sent, when no mixer answers. One at a time: a second call waits, so the checks of the first
+     * can't undo its settings.
+     */
+    @Synchronized
+    fun send(client: OscClient, model: MixerModel, plan: MixerEqPlan): MixerSendResult? {
+        val mixer = identify(client, model) ?: return null
+        val end = System.nanoTime() + MAX_SEND_NS
+        if (plan.eqModel != null && write(client, model, listOf(plan.eqModel), end).isNotEmpty()) return MixerSendResult(mixer, plan.all)
+        return MixerSendResult(mixer, write(client, model, plan.messages, end))
+    }
+
+    /** Sends [messages] until the mixer confirms them; returns those it did not. */
+    private fun write(client: OscClient, model: MixerModel, messages: List<OscMessage>, end: Long): List<OscMessage> {
+        var missing = messages
+        var silent = 0
+        fun giveUp() = silent >= MAX_SILENT || System.nanoTime() > end
+        try {
+            repeat(SEND_ROUNDS) {
+                if (missing.isEmpty() || giveUp()) return missing
+                client.sendAll(missing)
+                missing = missing.filter { m ->
+                    if (giveUp()) return@filter true
+                    val reply = client.query(OscMessage(m.address), timeoutMs = ANSWER_MS)
+                    silent = if (reply == null) silent + 1 else 0
+                    reply == null || !isSet(model, m.arguments.single(), reply)
+                }
+            }
+        } catch (_: IOException) {
+            // The network is gone; what was not confirmed until now stays open.
+        }
+        return missing
+    }
+
+    /**
+     * Whether [reply] reports the value that was sent. The value is the last argument (the WING puts
+     * its text and its position 0..1 in front). Mixers round to their own steps, so numbers only
+     * have to be close.
+     */
+    private fun isSet(model: MixerModel, sent: Any, reply: OscMessage): Boolean {
+        val value = reply.arguments.lastOrNull() ?: return false
+        if (sent is String) return value == sent
+        val want = (sent as Number).toDouble()
+        val have = (value as? Number)?.toDouble() ?: return false
+        val tolerance = if (model == MixerModel.WING) max(0.06, 0.02 * abs(want)) else 0.01
+        return abs(have - want) <= tolerance
     }
 }

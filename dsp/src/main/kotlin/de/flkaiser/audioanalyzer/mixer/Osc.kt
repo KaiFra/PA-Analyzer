@@ -106,7 +106,8 @@ class OscClient(val host: String, val port: Int, private val timeoutMs: Int = 1_
     }
 
     /** Sends [message] and waits for a reply on the same address; null on timeout. */
-    fun query(message: OscMessage, replyAddress: String = message.address): OscMessage? {
+    fun query(message: OscMessage, replyAddress: String = message.address, timeoutMs: Int = this.timeoutMs): OscMessage? {
+        socket.soTimeout = timeoutMs
         send(message)
         val buffer = ByteArray(1_536)
         val deadline = System.currentTimeMillis() + timeoutMs

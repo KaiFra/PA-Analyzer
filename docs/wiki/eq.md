@@ -16,7 +16,16 @@ The suggestion is only as good as the measurement: measure where people listen (
 
 ## Send to the mixer
 
-**Send to mixer** writes the suggested EQ to a Behringer **X32/M32** or **X Air** (XR12/16/18) over Wi-Fi (OSC, UDP port 10023 / 10024): enter the mixer's IP address, pick the channel, bus or main, test the connection, send. The phone must be in the mixer's network.
+**Send to mixer** writes the suggested EQ to a Behringer **X32/M32**, **X Air** (XR12/16/18) or **WING** (full size, Compact, Rack) over Wi-Fi (OSC, UDP port 10023 / 10024 / 2223): enter the mixer's IP address, pick the channel, bus or main, test the connection, send. The phone must be in the mixer's network. The app reads every setting back and says which ones the mixer did not confirm. A low cut that is already on in a channel stays on when the high-pass is not sent. On the X Air, the bus or main EQ has to be the parametric one, not the graphic EQ.
+
+On the **WING**:
+
+- Channels have 6 bands, buses and the four mains 8. The strip is set to the standard EQ; another EQ model on it is replaced. A shelf only fits into the low or high band.
+- The high-pass is the low cut of a channel. On a bus or main it takes the low band, so there is no room for a low shelf at the same time: the dialog says so, switch the high-pass off to send the shelf instead. The WING needs a second band for a cut this steep, so the app leaves band 1 empty.
+- *Remote lock* in the WING's setup has to be off, and the firmware should be 3.0.5 or newer.
+- The mapping follows the published protocol and has not been tried on a real WING yet.
+
+<img src="../screenshots/tool-mixer-wing.png" width="200" alt="Send EQ to a WING">
 
 ## PDF report
 
