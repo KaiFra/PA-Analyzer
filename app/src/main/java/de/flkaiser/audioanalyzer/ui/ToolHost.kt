@@ -4,9 +4,11 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import de.flkaiser.audioanalyzer.tools.align.AlignScreen
 import de.flkaiser.audioanalyzer.tools.align.AlignSettingsContent
 import de.flkaiser.audioanalyzer.tools.align.AlignViewModel
@@ -70,7 +73,7 @@ fun ToolPage(page: Page, state: UiState, app: AppActions, showSettings: Boolean)
     val audio = state.audioSetup
     if (showSettings) {
         ToolSettingsPage(state, onChangeAudio = { app.selectPage(Page.SETTINGS) }, withOutput = page in PLAYING_TOOLS) {
-            ToolContent(page, state, audio, showSettings = true)
+            ToolContent(page, state, audio, showSettings = true, micAllowed = granted)
         }
     } else {
         ToolContent(page, state, audio, showSettings = false)
@@ -106,23 +109,22 @@ fun ToolSettingsPage(
 }
 
 @Composable
-private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSettings: Boolean) {
+private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSettings: Boolean, micAllowed: Boolean = true) {
     when (page) {
         Page.SPL -> {
             val vm: SplViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
-            if (showSettings) {
-                SplSettingsContent(s, vm)
-            } else {
-                Visible(vm::setVisible)
-                SplScreen(s, vm, database = state.database)
-            }
+            // The meter goes on in its settings, which show the level to calibrate, but the log pauses there.
+            if (micAllowed) Listening(devices, { vm.audio = it }) { vm.setVisible(it, logging = !showSettings) }
+            KeepScreenOn(s.running)
+            if (showSettings) SplSettingsContent(s, vm, micAllowed = micAllowed) else SplScreen(s, vm, database = state.database)
         }
         Page.ALIGN -> {
             val vm: AlignViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
+            KeepScreenOn(s.running)
             if (showSettings) AlignSettingsContent(s.settings, vm::updateSettings, state.lastSweep) else AlignScreen(s, vm, devices, database = state.database)
         }
         Page.FEEDBACK -> {
@@ -132,7 +134,8 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             if (showSettings) {
                 FeedbackSettingsContent(s.settings, vm::updateSettings)
             } else {
-                Visible(vm::setVisible)
+                Listening(devices, { vm.audio = it }, vm::setVisible)
+                KeepScreenOn(s.running)
                 FeedbackScreen(s, vm, database = state.database)
             }
         }
@@ -144,12 +147,15 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
                 vm.distortionUnit = unit
             }
             val s by vm.state.collectAsStateWithLifecycle()
+            KeepScreenOn(s.running)
+            LaunchedEffect(Unit) { vm.refreshCalibration() }
             if (showSettings) SteppedSettingsContent(s.settings, vm::updateSettings, state.lastSweep, devices.sampleRate) else SteppedScreen(s, vm, devices, database = state.database)
         }
         Page.MULTITONE -> {
             val vm: MultitoneViewModel = viewModel()
             SideEffect { vm.audio = devices }
             val s by vm.state.collectAsStateWithLifecycle()
+            KeepScreenOn(s.running)
             if (showSettings) MultitoneSettingsContent(s.settings, vm::updateSettings, devices.sampleRate) else MultitoneScreen(s, vm, devices, database = state.database)
         }
         Page.TRANSFER -> {
@@ -159,7 +165,8 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
             if (showSettings) {
                 TransferSettingsContent(s.settings, vm::updateSettings, devices.sampleRate)
             } else {
-                Visible(vm::setVisible)
+                Listening(devices, { vm.audio = it }, vm::setVisible)
+                KeepScreenOn(s.running)
                 TransferScreen(s, vm, database = state.database)
             }
         }
@@ -167,10 +174,15 @@ private fun ToolContent(page: Page, state: UiState, devices: AudioSetup, showSet
     }
 }
 
-/** Runs the microphone only while the tool is on screen and the app in the foreground. */
+/**
+ * Runs the microphone only while the tool is on screen and the app in the foreground. [setAudio] gets
+ * [audio] first, so the microphone doesn't start with the default setup and then again with this one.
+ */
 @Composable
-private fun Visible(setVisible: (Boolean) -> Unit) {
+private fun Listening(audio: AudioSetup, setAudio: (AudioSetup) -> Unit, setVisible: (Boolean) -> Unit) {
+    val current by rememberUpdatedState(audio)
     LifecycleStartEffect(Unit) {
+        setAudio(current)
         setVisible(true)
         onStopOrDispose { setVisible(false) }
     }

@@ -1,6 +1,7 @@
 package de.flkaiser.audioanalyzer.ui
 
 import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.tools.KeepScreenOn
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +23,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -44,12 +43,7 @@ fun MeasureScreen(state: UiState, viewModel: AppActions) {
         if (granted) viewModel.start()
     }
 
-    // Keep the display on while the sweep plays; some phones throttle audio when the screen turns off.
-    val view = LocalView.current
-    DisposableEffect(state.busy) {
-        view.keepScreenOn = state.busy
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(state.busy)
 
     Column(
         Modifier

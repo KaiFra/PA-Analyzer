@@ -36,7 +36,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +48,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -106,12 +104,6 @@ fun SteppedScreen(state: SteppedUiState, actions: SteppedActions, audio: AudioSe
     val s = state.settings
     val palette = ChartTheme.palette
     val unit = ChartTheme.distortion
-    // Some phones throttle audio with the screen off; a series can take minutes.
-    val view = LocalView.current
-    DisposableEffect(state.running) {
-        view.keepScreenOn = state.running
-        onDispose { view.keepScreenOn = false }
-    }
     var remeasure by remember { mutableStateOf<StepPoint?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),

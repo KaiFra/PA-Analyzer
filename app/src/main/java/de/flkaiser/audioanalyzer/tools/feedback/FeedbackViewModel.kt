@@ -15,10 +15,10 @@ import de.flkaiser.audioanalyzer.dsp.LiveSpectrumAnalyzer
 import de.flkaiser.audioanalyzer.dsp.RingingFrequency
 import de.flkaiser.audioanalyzer.dsp.WindowFunction
 import de.flkaiser.audioanalyzer.audio.AudioSetup
+import de.flkaiser.audioanalyzer.audio.LiveJob
 import de.flkaiser.audioanalyzer.tools.ToolPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,15 +57,15 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     private val prefs = ToolPrefs(application)
     private val _state = MutableStateFlow(FeedbackUiState(settings = load()))
     val state: StateFlow<FeedbackUiState> = _state.asStateFlow()
-    private var job: Job? = null
+    private val listening = LiveJob(viewModelScope)
+    private var visible = false
     /** Input, sample rate and microphone processing from the global settings; a change restarts the microphone. */
     var audio = AudioSetup()
         set(value) {
-            val restart = value.recordingKey != field.recordingKey && job?.isActive == true
+            val restart = visible && value.recordingKey != field.recordingKey
             field = value
             if (restart) {
-                job?.cancel()
-                job = null
+                listening.stop()
                 start()
             }
         }
@@ -102,7 +102,7 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     override fun clear() {
         pending.add { it.clear() }
         _state.update { it.copy(found = emptyList(), candidates = emptyList(), latest = null) }
-        if (job?.isActive != true) drain()
+        if (!listening.isActive) drain()
     }
 
     override fun save(name: String, target: SaveTarget) {
@@ -114,7 +114,7 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     override fun remove(frequencyHz: Double) {
         pending.add { it.remove(frequencyHz) }
         _state.update { s -> s.copy(found = s.found.filterNot { FeedbackFinder.sameFrequency(it.frequencyHz, frequencyHz) }) }
-        if (job?.isActive != true) drain()
+        if (!listening.isActive) drain()
     }
 
     private fun drain() {
@@ -122,23 +122,23 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun setVisible(visible: Boolean) {
-        if (visible) start() else job?.cancel()
+        this.visible = visible
+        if (visible) start() else listening.stop()
     }
 
     private fun start() {
-        if (job?.isActive == true) return
         val audio = audio
         val input = audio.input(engine)
-        job = viewModelScope.launch {
+        listening.start(onEnd = { _state.update { it.copy(running = false) } }) {
             _state.update { it.copy(running = true, error = null) }
             try {
                 withContext(Dispatchers.IO) { run(audio, input) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Replaced meanwhile (another microphone): its error is not the new recording's.
+                currentCoroutineContext().ensureActive()
                 _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
-            } finally {
-                _state.update { it.copy(running = false) }
             }
         }
     }
@@ -151,8 +151,9 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
         engine.openLiveMic(settings.sampleRate, input, audio.micSource).use { mic ->
             val buffer = FloatArray(settings.sampleRate / 100)
             while (true) {
-                currentCoroutineContext().ensureActive()
                 val n = mic.read(buffer)
+                // After the read: a stopped input must not touch the finder of the next one.
+                currentCoroutineContext().ensureActive()
                 drain()
                 val spectrum = analyzer.process(buffer, 0, n) ?: continue
                 val started = finder.process(spectrum)
@@ -170,6 +171,6 @@ class FeedbackViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
-        job?.cancel()
+        listening.stop()
     }
 }

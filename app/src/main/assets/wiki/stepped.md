@@ -75,7 +75,7 @@ $$
 L = L_\text{drive} + \overline{H_\text{dB}} + L_\text{cal}
 $$
 
-$L_\text{cal}$ is the level of a full-scale sine from the sound level meter's calibration. Without a calibration the app uses 120 dB and marks the value as an estimate. For a multitone it is the level of the whole signal: its RMS level, plus the energy average of the response over all tones, plus 3 dB because $L_\text{cal}$ refers to a sine's peak.
+$L_\text{cal}$ is the level of a full-scale sine from the sound level meter's calibration of the microphone in use. Without one the app uses 120 dB and marks the value as an estimate. For a multitone it is the level of the whole signal: its RMS level, plus the energy average of the response over all tones, plus 3 dB because $L_\text{cal}$ refers to a sine's peak.
 
 ## Where the limit lies
 

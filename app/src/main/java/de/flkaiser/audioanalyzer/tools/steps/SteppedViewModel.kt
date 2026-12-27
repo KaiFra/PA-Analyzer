@@ -37,6 +37,7 @@ import de.flkaiser.audioanalyzer.dsp.formatX
 import de.flkaiser.audioanalyzer.settings.LastSweep
 import de.flkaiser.audioanalyzer.settings.LastSweepStore
 import de.flkaiser.audioanalyzer.tools.ToolPrefs
+import de.flkaiser.audioanalyzer.tools.spl.LevelCalibrations
 import de.flkaiser.audioanalyzer.tools.multitone.MultitoneRunner
 import de.flkaiser.audioanalyzer.tools.multitone.MultitoneStage
 import kotlinx.coroutines.CancellationException
@@ -152,13 +153,19 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
     private val engine = AudioEngine(application)
     private val prefs = ToolPrefs(application)
     private val calibrationStore = CalibrationStore(application)
+    private val levelCalibrations = LevelCalibrations(prefs)
     private val lastSweep = LastSweepStore.get(application)
-    private val _state = MutableStateFlow(SteppedUiState(settings = load(), splCalibrated = prefs.bool("spl.calibrated", false)))
+    private val _state = MutableStateFlow(SteppedUiState(settings = load()))
     val state: StateFlow<SteppedUiState> = _state.asStateFlow()
     private var job: Job? = null
 
     /** Output, channel, input and sample rate from the global settings. */
     var audio = AudioSetup()
+        set(value) {
+            if (value == field) return
+            field = value
+            publish() // whether the series can go on depends on the microphone
+        }
 
     /** Unit of distortion values in texts that are saved (stop reason, limits); set from the global settings. */
     var distortionUnit = DistortionUnit.DB
@@ -171,12 +178,14 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         val startedAtMillis: Long,
         val startedElapsed: Long,
         val sampleRate: Int,
+        /** The microphone ([AudioSetup.microphoneKey]) and its sound level calibration, the same for every step. */
+        val microphone: String,
+        var level: LevelCalibration,
         var series: StepSeries,
         val sweeps: MutableList<MeasurementResult> = ArrayList(),
         val multitones: MutableList<MultitoneResult> = ArrayList(),
         val curves: MutableList<StepCurves> = ArrayList(),
         var calibration: String? = null,
-        var splCalibrated: Boolean = false,
     )
 
     private var run: Run? = null
@@ -225,7 +234,7 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
             SetupEntry("Measurement", signal),
             SetupEntry("Sample rate", "${r.sampleRate} Hz"),
             SetupEntry("Microphone calibration", r.calibration ?: "none"),
-            SetupEntry("Output level", if (r.splCalibrated) "sound level meter calibration" else "estimate (sound level meter not calibrated)"),
+            SetupEntry("Output level", if (r.level.calibrated) "sound level meter calibration" else "estimate (sound level meter not calibrated)"),
         )
         val record = SteppedRecords.from(summary, r.settings.plan, r.settings.kind, steps, name, r.startedAtMillis, setup, s.stoppedByHand, distortionUnit)
         viewModelScope.launch { saveToolRecord(getApplication(), record, target) }
@@ -309,14 +318,14 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         _state.update { s ->
             if (r == null) return@update s
             val next = r.series.nextLevel()
-            val compatible = s.settings.canContinue(r.settings)
+            val blocked = changedSince(r)?.let { "The $it was changed since this series. Start a new series." }
+                ?: if (s.settings.canContinue(r.settings)) null else "The measurement was changed since this series. Start a new series to use it."
+            val canGoOn = !running && next != null && r.series.points.isNotEmpty()
             s.copy(
                 summary = if (r.series.points.isEmpty()) null else r.series.summary(),
                 curves = r.curves.toList(),
-                continueLevel = if (!running && compatible && r.series.points.isNotEmpty()) next else null,
-                continueBlocked = if (!running && !compatible && next != null && r.series.points.isNotEmpty()) {
-                    "The measurement was changed since this series. Start a new series to use it."
-                } else null,
+                continueLevel = if (canGoOn && blocked == null) next else null,
+                continueBlocked = if (canGoOn) blocked else null,
             )
         }
     }
@@ -326,19 +335,47 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         val settings = _state.value.settings
         settings.validate().firstOrNull()?.let { e -> _state.update { it.copy(error = e) }; return }
         if (settings.kind == StepKind.SWEEP) lastSweep.record(LastSweep.of(TOOL, settings.sweep.sweepFor(settings.plan.plannedLevels.last())))
-        run = Run(settings, System.currentTimeMillis(), SystemClock.elapsedRealtime(), audio.sampleRate, StepSeries(settings.plan, settings.kind))
+        run = Run(settings, System.currentTimeMillis(), SystemClock.elapsedRealtime(), audio.sampleRate, microphone(), levelCalibrations[microphone()], StepSeries(settings.plan, settings.kind))
         _state.update { it.copy(summary = null, curves = emptyList(), stoppedByHand = false, error = null) }
         launchSeries()
+    }
+
+    private fun microphone() = audio.microphoneKey(engine.supportsUnprocessed)
+
+    /** What was changed since [r] was measured, so that a step measured now would not compare; null if nothing. */
+    private fun changedSince(r: Run): String? = when {
+        audio.sampleRate != r.sampleRate -> "sample rate"
+        microphone() != r.microphone -> "microphone"
+        else -> null
+    }
+
+    private fun sameRecording(r: Run): Boolean {
+        val changed = changedSince(r) ?: return true
+        _state.update { it.copy(error = "The $changed was changed since this series. Start a new series.") }
+        return false
+    }
+
+    /**
+     * Takes over a sound level calibration changed since the series was measured. The steps so far are
+     * corrected too, because their microphone had the same sensitivity.
+     */
+    fun refreshCalibration() {
+        val r = run ?: return
+        if (job?.isActive == true) return
+        val now = levelCalibrations[r.microphone]
+        if (now == r.level) return
+        r.series = r.series.withOutputShift(now.offsetDb - r.level.offsetDb)
+        r.level = now
+        _state.update { it.copy(splCalibrated = now.calibrated) }
+        publish()
     }
 
     override fun resume() {
         if (job?.isActive == true) return
         val r = run ?: return
+        refreshCalibration()
         if (!_state.value.settings.canContinue(r.settings) || r.series.nextLevel() == null) return
-        if (audio.sampleRate != r.sampleRate) {
-            _state.update { it.copy(error = "The sample rate was changed since this series. Start a new series.") }
-            return
-        }
+        if (!sameRecording(r)) return
         _state.update { it.copy(stoppedByHand = false, error = null) }
         launchSeries()
     }
@@ -348,19 +385,17 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         val r = run ?: return
         val settings = r.settings
         val audio = audio
-        val splOffset = prefs.double("spl.offset", LevelCalibration.DEFAULT_OFFSET_DB)
         val calibration = calibrationStore.load()
         r.calibration = calibration?.name
-        r.splCalibrated = prefs.bool("spl.calibrated", false)
         job = viewModelScope.launch {
-            _state.update { it.copy(running = true, error = null, splCalibrated = r.splCalibrated, continueLevel = null, continueBlocked = null) }
+            _state.update { it.copy(running = true, error = null, splCalibrated = r.level.calibrated, continueLevel = null, continueBlocked = null) }
             try {
                 while (true) {
                     // Decided after the last step was evaluated: once a limit is reached there is no next step.
                     val level = r.series.nextLevel() ?: break
                     if (r.series.points.isNotEmpty() && settings.plan.parameter == StepParameter.REPEAT) pause(settings.plan.pauseSec)
                     val number = r.series.points.size + 1
-                    val step = measureStep(r, number, level, audio, calibration, splOffset)
+                    val step = measureStep(r, number, level, audio, calibration)
                     r.series.add(step.observation)
                     r.keep(number, step)
                     publish(running = true)
@@ -383,16 +418,12 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         val point = r.series.points.getOrNull(number - 1) ?: return
         if (r.settings.plan.parameter != StepParameter.LEVEL || !_state.value.settings.canContinue(r.settings)) return
         val audio = audio
-        if (audio.sampleRate != r.sampleRate) {
-            _state.update { it.copy(error = "The sample rate was changed since this series. Start a new series.") }
-            return
-        }
-        val splOffset = prefs.double("spl.offset", LevelCalibration.DEFAULT_OFFSET_DB)
+        if (!sameRecording(r)) return
         val calibration = calibrationStore.load()
         job = viewModelScope.launch {
             _state.update { it.copy(running = true, error = null, stoppedByHand = false, continueLevel = null, continueBlocked = null) }
             try {
-                val step = measureStep(r, number, point.levelDbfs, audio, calibration, splOffset)
+                val step = measureStep(r, number, point.levelDbfs, audio, calibration)
                 r.series.replace(number, step.observation)
                 r.keep(number, step)
             } catch (e: CancellationException) {
@@ -423,19 +454,20 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
      * Measures one step, and again (up to [ATTEMPTS] times) when it fails: a dropout of the output or
      * a noise burst spoils one recording, rarely the next.
      */
-    private suspend fun measureStep(r: Run, number: Int, level: Double, audio: AudioSetup, calibration: MicCalibration?, splOffset: Double): Step {
+    private suspend fun measureStep(r: Run, number: Int, level: Double, audio: AudioSetup, calibration: MicCalibration?): Step {
         val settings = r.settings
         var last: Exception? = null
         for (attempt in 1..ATTEMPTS) {
             _state.update { it.copy(currentLevel = level, currentStep = number, attempt = attempt, stepProgress = 0.0, pauseLeftSec = null) }
             val timeSec = (SystemClock.elapsedRealtime() - r.startedElapsed) / 1000.0
             val label = formatX(if (settings.plan.parameter == StepParameter.LEVEL) level else timeSec, settings.plan.parameter)
+            requireMicrophone(audio)
             try {
-                return when (settings.kind) {
+                val step = when (settings.kind) {
                     StepKind.SWEEP -> {
                         val result = measureSweep(settings.sweep, level, audio, calibration)
                         Step(
-                            SweepSteps.observe(result, timeSec, splOffset),
+                            SweepSteps.observe(result, timeSec, r.level.offsetDb),
                             StepCurves(number, label, result.frequencies, result.fundamentalDb, result.thdDb, result.rubBuzz.frequencies, result.rubBuzz.rmsDb),
                             result, null,
                         )
@@ -443,13 +475,17 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
                     StepKind.MULTITONE -> {
                         val result = measureMultitone(settings.multitone, level, audio, calibration)
                         Step(
-                            MultitoneSteps.observe(result, level, timeSec, splOffset),
+                            MultitoneSteps.observe(result, level, timeSec, r.level.offsetDb),
                             StepCurves(number, label, result.frequencies, result.fundamentalDb, result.relativeDistortionDb),
                             null, result,
                         )
                     }
                 }
+                requireMicrophone(audio)
+                return step
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: StepFailed) {
                 throw e
             } catch (e: Exception) {
                 last = e
@@ -458,6 +494,11 @@ class SteppedViewModel(application: Application) : AndroidViewModel(application)
         }
         val reason = last?.message ?: last?.javaClass?.simpleName ?: "unknown error"
         throw StepFailed("Step $number (${formatX(level, StepParameter.LEVEL)}) failed $ATTEMPTS times: $reason")
+    }
+
+    /** Without the chosen microphone Android would go on with the phone's own, at another level and without a message. */
+    private fun requireMicrophone(audio: AudioSetup) {
+        if (audio.input != null && audio.input(engine) == null) throw StepFailed("The microphone was disconnected.")
     }
 
     /** Silence between repeated runs, counted down on screen. */

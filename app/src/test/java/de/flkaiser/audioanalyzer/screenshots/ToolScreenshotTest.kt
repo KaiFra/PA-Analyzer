@@ -71,12 +71,13 @@ class ToolScreenshotTest {
     }
 
     private object NoSpl : SplActions {
-        override fun setVisible(visible: Boolean) {}
+        override fun setVisible(visible: Boolean, logging: Boolean) {}
+        override fun setFullScale(offsetDb: Double) {}
         override fun updateSettings(settings: SplSettings) {}
         override fun calibrateTo(referenceDb: Double) {}
         override fun resetCalibration() {}
         override fun clearLog() {}
-        override fun logCsv(): String? = null
+        override suspend fun logCsv(): String? = null
         override fun save(name: String, target: SaveTarget) {}
     }
 

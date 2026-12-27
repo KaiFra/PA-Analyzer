@@ -147,6 +147,21 @@ class SteppingTest {
     }
 
     @Test
+    fun aNewLevelCalibrationCorrectsTheStepsSoFar() {
+        val plan = StepPlan(startDbfs = -30.0, stopDbfs = 0.0, stepDb = 10.0, fineSteps = false, limits = listOf(StepLimit(StepMetric.OUTPUT_LEVEL, 110.0)))
+        val series = StepSeries(plan)
+        // The guess of 120 dB for full scale: 90 and 100 dB SPL.
+        for (level in listOf(-30.0, -20.0)) series.add(observation(level, 0.0, mapOf(StepMetric.OUTPUT_LEVEL to level + 120.0)))
+        assertEquals(-10.0, series.nextLevel())
+        // It is 131 dB: the second step was already over the limit, so no louder one follows.
+        val corrected = series.withOutputShift(11.0)
+        assertEquals(listOf(101.0, 111.0), corrected.points.map { it[StepMetric.OUTPUT_LEVEL] })
+        assertEquals(StepMetric.OUTPUT_LEVEL, corrected.stop?.metric)
+        assertEquals(null, corrected.nextLevel())
+        assertEquals(series.points.map { it[StepMetric.COMPRESSION] }, corrected.points.map { it[StepMetric.COMPRESSION] })
+    }
+
+    @Test
     fun distortionWithinTheNoiseDoesNotStop() {
         val plan = StepPlan(startDbfs = -40.0, stopDbfs = -20.0, stepDb = 10.0, fineSteps = false, limits = listOf(StepLimit(StepMetric.MULTITONE_DISTORTION, 5.0)))
         val series = StepSeries(plan, StepKind.MULTITONE)

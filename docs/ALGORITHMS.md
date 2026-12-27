@@ -15,12 +15,16 @@ The signal processing lives in the pure Kotlin module `:dsp` and is unit-tested 
   absolute C-weighted sample.
 - **Calibration**: levels are referred to a sine, so a full-scale sine reads the calibration
   offset (default 120 dB, a rough guess for phone microphones). "Calibrate to reference" shifts
-  the offset so the meter shows the level of a calibrator or a reference meter.
+  the offset so the meter shows the level of a calibrator or a reference meter. The offset is
+  stored per microphone and microphone processing (`AudioSetup.microphoneKey`). A new one also
+  shifts the seconds this microphone has logged.
 - **DIN 15905-5 log**: readings are collected into seconds. The rating level is the LAeq over
   30 minutes (limit 99 dB(A)), the peak limit is 135 dB(C). The log keeps the moving 30-minute
   LAeq and the 30-minute assessment blocks, which start on the full and the half hour (local
   time). When measuring away from the loudest audience position, the correction K1 (difference
-  measured beforehand with pink noise) is added. CSV export holds seconds and blocks.
+  measured beforehand with pink noise) is added. Seconds without readings are listed as gaps
+  (from two in a row); averages cover only what was measured. CSV export holds seconds, blocks
+  and gaps.
 
 A phone microphone is no class 1 or class 2 instrument. The log is a good guide for the mixing
 desk, not a certified measurement.

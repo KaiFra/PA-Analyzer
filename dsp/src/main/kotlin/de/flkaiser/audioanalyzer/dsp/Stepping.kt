@@ -371,6 +371,18 @@ class StepSeries(val plan: StepPlan, val kind: StepKind = StepKind.SWEEP) {
         return StepSeries(plan, kind).also { it.observations.addAll(observations); it.evaluate() }
     }
 
+    /**
+     * The same steps with [db] added to the output level: the sound level calibration of their microphone
+     * was changed. An output limit is checked again.
+     */
+    fun withOutputShift(db: Double): StepSeries = StepSeries(plan, kind).also { s ->
+        observations.mapTo(s.observations) { o ->
+            val output = o.metrics[StepMetric.OUTPUT_LEVEL] ?: return@mapTo o
+            StepObservation(o.levelDbfs, o.timeSec, o.frequencies, o.gainDb, o.metrics + (StepMetric.OUTPUT_LEVEL to output + db), o.noiseLimits, o.inputPeakDbfs)
+        }
+        s.evaluate()
+    }
+
     /** Points and stop from the observations: compression against the first step, limits in order. */
     private fun evaluate() {
         val ref = observations.firstOrNull() ?: run { _points = emptyList(); stop = null; return }
